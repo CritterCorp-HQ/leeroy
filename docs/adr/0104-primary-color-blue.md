@@ -15,7 +15,7 @@ identity. Budget Budget is green, CATS is yellow.
   suite.** The color is part of the app's identity, not a per-instance or per-user setting.
 - **The primary color of Leeroy is blue.** It is set once as `primaryColor: "blue"` in the Mantine
   theme (`apps/web/src/theme.ts`); components use the primary color and never hard-code it.
-- The logo and favicon use the same blue (Mantine `blue.6`, `#228be6`).
+- The logo (a chicken knight on a blue disc) and favicon use the same blue (Mantine `blue.6`, `#228be6`).
 
 ## Consequences
 
