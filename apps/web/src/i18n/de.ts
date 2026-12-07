@@ -4,7 +4,7 @@
  */
 export const de = {
   common: {
-    appName: "App Template",
+    appName: "Leeroy",
     tagline: "Selbst gehostet, für dich und deine Leute.",
     language: "Sprache",
   },
@@ -103,7 +103,7 @@ export const de = {
     loggedInAs: "Angemeldet als {{name}}",
   },
   auth: {
-    setupTitle: "Willkommen bei App Template",
+    setupTitle: "Willkommen bei Leeroy",
     setupIntro:
       "Lege das erste Konto an. Es wird zum Besitzer dieser Installation und kann später weitere Personen einladen. Danach ist die Registrierung geschlossen.",
     setupSubmit: "Konto anlegen",
@@ -201,7 +201,7 @@ export const de = {
       backupHelp:
         "Bewahre diese Codes sicher auf, z. B. im Passwortmanager. Jeder funktioniert einmal, falls du dein Gerät verlierst. Sie werden nur jetzt angezeigt.",
       download: "Herunterladen",
-      downloadName: "app-template-backup-codes.txt",
+      downloadName: "leeroy-backup-codes.txt",
       saved: "Ich habe die Codes gespeichert",
       done: "Fertig",
       remaining_one: "Noch {{count}} Backup-Code übrig.",

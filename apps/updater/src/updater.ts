@@ -61,7 +61,7 @@ export interface UpdaterOptions {
 const MAX_LOG_LINES = 300;
 const STATE_FILE = "updater-state.json";
 /** The variable compose.yaml takes the image from. */
-const IMAGE_VARIABLE = "APP_TEMPLATE_IMAGE";
+const IMAGE_VARIABLE = "LEEROY_IMAGE";
 
 interface Rollback {
   imageId: string;

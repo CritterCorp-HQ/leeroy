@@ -2,8 +2,8 @@
 # End-to-end test of the deployment: starts compose.yaml with image v1, creates the
 # instance owner (the admin API requires one), then lets the updater (via the app's
 # admin API) roll out v2 and update itself. Then switches to the dev channel (local tag
-# app-template:edge = v3), which pins v3 in .env.
-# Expects local images app-template:e2e-v1, app-template:e2e-v2 and app-template:e2e-v3.
+# leeroy:edge = v3), which pins v3 in .env.
+# Expects local images leeroy:e2e-v1, leeroy:e2e-v2 and leeroy:e2e-v3.
 set -eu
 
 repo="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -15,7 +15,7 @@ cat > .env <<ENV
 APP_URL=http://localhost:3000
 APP_SECRET=e2e-secret-e2e-secret-e2e-secret-e2e
 POSTGRES_PASSWORD=e2e
-APP_TEMPLATE_IMAGE=app-template:e2e
+LEEROY_IMAGE=leeroy:e2e
 PUBLISH=3000
 UPDATER_PULL=false
 # The images are built locally and have no signature; the last step switches verification on.
@@ -46,7 +46,7 @@ wait_for() { # wait_for <description> <command>
   return 1
 }
 
-docker tag app-template:e2e-v1 app-template:e2e
+docker tag leeroy:e2e-v1 leeroy:e2e
 docker compose up --detach --wait
 api GET /health | grep -q '"version":"e2e-v1"'
 echo "✓ v1 is running"
@@ -80,7 +80,7 @@ echo "✓ sign-in works after signing out, a wrong password is refused"
 api GET /admin/system | jq -e '.updater.kind == "ok"' > /dev/null
 echo "✓ app reaches the updater"
 
-docker tag app-template:e2e-v2 app-template:e2e
+docker tag leeroy:e2e-v2 leeroy:e2e
 api POST /admin/system/check |
   jq -e '.updater.status.available.version == "e2e-v2" and .updater.status.available.migrations.problems == []' > /dev/null
 echo "✓ updater sees v2"
@@ -90,7 +90,7 @@ wait_for "app runs v2" "curl -fsS localhost:3000/api/health | grep -q '\"version
 wait_for "update recorded as successful" \
   "curl -fsS -b $jar localhost:3000/api/admin/system | jq -e '.updater.status.lastUpdate.ok == true and .updater.status.state == \"idle\"'"
 
-v2="$(docker image inspect -f '{{.Id}}' app-template:e2e-v2)"
+v2="$(docker image inspect -f '{{.Id}}' leeroy:e2e-v2)"
 wait_for "updater replaced itself with v2" \
   "[ \"\$(docker inspect -f '{{.Image}}' \$(docker compose ps -q updater))\" = '$v2' ]"
 wait_for "updater is back and remembers the update" \
@@ -105,7 +105,7 @@ gunzip -c data/backups/*.sql.gz | grep -q "PostgreSQL database dump"
 echo "✓ database backup written"
 
 # Update channels: the dev channel follows the moving tag :edge and pins the exact build.
-docker tag app-template:e2e-v3 app-template:edge
+docker tag leeroy:e2e-v3 leeroy:edge
 api_json /admin/system/channel '{"channel":"dev"}' |
   jq -e '.updater.status.channel == "dev" and .updater.status.available.version == "e2e-v3"' > /dev/null
 echo "✓ dev channel offers v3"
@@ -114,9 +114,9 @@ api POST /admin/system/update > /dev/null
 wait_for "app runs v3" "curl -fsS localhost:3000/api/health | grep -q '\"version\":\"e2e-v3\"'"
 # The tag that pins this build: sha-<commit>, or the version for a release build.
 pinned="$(jq -r .imageTag "$repo/release-info.json")"
-grep -qx "APP_TEMPLATE_IMAGE=app-template:$pinned" .env
-echo "✓ .env pins the installed build: $(grep '^APP_TEMPLATE_IMAGE=' .env)"
-v3="$(docker image inspect -f '{{.Id}}' app-template:e2e-v3)"
+grep -qx "LEEROY_IMAGE=leeroy:$pinned" .env
+echo "✓ .env pins the installed build: $(grep '^LEEROY_IMAGE=' .env)"
+v3="$(docker image inspect -f '{{.Id}}' leeroy:e2e-v3)"
 wait_for "updater replaced itself with v3 and remembers the channel" \
   "[ \"\$(docker inspect -f '{{.Image}}' \$(docker compose ps -q updater))\" = '$v3' ] &&
    curl -fsS -b $jar localhost:3000/api/admin/system | jq -e '.updater.status.channel == \"dev\" and .updater.status.available == null'"
@@ -127,13 +127,13 @@ api GET /health | grep -q '"version":"e2e-v3"'
 echo "✓ docker compose up keeps v3"
 
 # No update without a valid migration path: a build whose applied migration was edited.
-docker build --quiet --tag app-template:e2e-bad - > /dev/null <<'DOCKERFILE'
-FROM app-template:e2e-v3
+docker build --quiet --tag leeroy:e2e-bad - > /dev/null <<'DOCKERFILE'
+FROM leeroy:e2e-v3
 USER root
 RUN echo "-- edited after it was applied" >> /app/apps/server/drizzle/0000_init.sql
 USER node
 DOCKERFILE
-docker tag app-template:e2e-bad app-template:edge
+docker tag leeroy:e2e-bad leeroy:edge
 api POST /admin/system/check |
   jq -e '.updater.status.available.migrations.problems | length == 1' > /dev/null
 echo "✓ updater sees the broken migration path"
@@ -141,7 +141,7 @@ api POST /admin/system/update > /dev/null
 wait_for "update refused" \
   "curl -fsS -b $jar localhost:3000/api/admin/system | jq -e '.updater.status.state == \"failed\" and (.updater.status.lastError | test(\"no valid migration path\"))'"
 api GET /health | grep -q '"version":"e2e-v3"'
-grep -qx "APP_TEMPLATE_IMAGE=app-template:$pinned" .env
+grep -qx "LEEROY_IMAGE=leeroy:$pinned" .env
 echo "✓ blocked update changed nothing"
 
 # Signature verification (ADR 0025) is on unless switched off: an image without a registry
@@ -166,9 +166,9 @@ status="$(api GET /admin/system | jq -c .updater.status)"
 echo "$status" | jq -e '.state == "idle" and .available == null and .current.version == "e2e-v3" and .lastUpdate.to == "e2e-v3" and .lastUpdate.ok == true' > /dev/null ||
   { echo "✗ unexpected updater status: $status" >&2; exit 1; }
 # The refused image no longer sits under the channel tag, so `docker compose` can't start it.
-[ "$(docker image inspect -f '{{.Id}}' app-template:edge)" = "$v3" ]
+[ "$(docker image inspect -f '{{.Id}}' leeroy:edge)" = "$v3" ]
 api GET /health | grep -q '"version":"e2e-v3"'
-grep -qx "APP_TEMPLATE_IMAGE=app-template:$pinned" .env
+grep -qx "LEEROY_IMAGE=leeroy:$pinned" .env
 echo "✓ refused update changed nothing"
 
 docker compose down --volumes

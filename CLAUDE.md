@@ -1,4 +1,4 @@
-# App Template
+# Leeroy
 
 Self-hosted web app on the shared platform (accounts, 2FA, workspaces with roles and invitations,
 self-updating Docker deployment with signed images). <!-- Replace with one sentence on what this app does. -->
@@ -11,7 +11,7 @@ Start with `docs/vision.md` (hard requirements), `docs/architecture.md` and `doc
 - `pnpm demo` — complete instance with demo data per worktree, no Docker (`--reset` reseeds);
   for UI work and screenshots see `docs/agents/ui-review.md`
 - `pnpm dev` — server :3000 + web :5173 (needs a PostgreSQL, `pnpm db:up` with Docker, and `.env`)
-- `pnpm --filter @app-template/server db:generate --name <name>` after editing `apps/server/src/db/schema.ts`
+- `pnpm --filter @leeroy/server db:generate --name <name>` after editing `apps/server/src/db/schema.ts`
 
 pnpm comes via Corepack (`corepack pnpm …` if the global pnpm is a different version).
 
@@ -42,7 +42,7 @@ pnpm comes via Corepack (`corepack pnpm …` if the global pnpm is a different v
 
 ### Issue tracker
 
-Issues live in GitHub Issues (`Frdnspnzr/app-template`, via `gh`); labels follow the `type:`/`topic:`/`priority:` scheme above. See `docs/agents/issue-tracker.md`.
+Issues live in GitHub Issues (`Frdnspnzr/leeroy`, via `gh`); labels follow the `type:`/`topic:`/`priority:` scheme above. See `docs/agents/issue-tracker.md`.
 
 ### Domain docs
 

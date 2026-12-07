@@ -23,17 +23,17 @@ create in a fresh development database becomes the instance owner.
 
 ## Commands
 
-| Command                                                        | What it does                                    |
-| -------------------------------------------------------------- | ----------------------------------------------- |
-| `pnpm dev`                                                     | server + web in watch mode                      |
-| `pnpm test`                                                    | all unit tests (Vitest, all workspaces)         |
-| `pnpm typecheck`                                               | `tsc` in every workspace                        |
-| `pnpm check` / `pnpm fix`                                      | Biome lint + format check / autofix             |
-| `pnpm build`                                                   | production build of the web app                 |
-| `pnpm --filter @app-template/server db:generate --name <name>` | generate a migration from `schema.ts`           |
-| `pnpm --filter @app-template/server db:migrate`                | apply migrations (also happens on server start) |
-| `pnpm db:up` / `pnpm db:down`                                  | start / stop the dev database                   |
-| `pnpm demo` / `pnpm demo --reset`                              | complete instance with demo data, see below     |
+| Command                                                  | What it does                                    |
+| -------------------------------------------------------- | ----------------------------------------------- |
+| `pnpm dev`                                               | server + web in watch mode                      |
+| `pnpm test`                                              | all unit tests (Vitest, all workspaces)         |
+| `pnpm typecheck`                                         | `tsc` in every workspace                        |
+| `pnpm check` / `pnpm fix`                                | Biome lint + format check / autofix             |
+| `pnpm build`                                             | production build of the web app                 |
+| `pnpm --filter @leeroy/server db:generate --name <name>` | generate a migration from `schema.ts`           |
+| `pnpm --filter @leeroy/server db:migrate`                | apply migrations (also happens on server start) |
+| `pnpm db:up` / `pnpm db:down`                            | start / stop the dev database                   |
+| `pnpm demo` / `pnpm demo --reset`                        | complete instance with demo data, see below     |
 
 ## Demo instance
 

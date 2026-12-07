@@ -5,7 +5,7 @@
 
 ## Context
 
-App Template is a long-running personal project. Months later, nobody remembers why something was
+Leeroy is a long-running personal project. Months later, nobody remembers why something was
 done a certain way — including the person who did it.
 
 ## Decision

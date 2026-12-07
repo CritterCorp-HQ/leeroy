@@ -1,4 +1,4 @@
-import type { Changes, Channel, CommitNote, UpdaterStatus } from "@app-template/updater";
+import type { Changes, Channel, CommitNote, UpdaterStatus } from "@leeroy/updater";
 import {
   Accordion,
   Alert,

@@ -5,7 +5,7 @@
  * invitations. Every workspace keeps at least one owner.
  */
 
-import { MAX_WORKSPACE_NAME_LENGTH, normalizeWorkspaceName } from "@app-template/core";
+import { MAX_WORKSPACE_NAME_LENGTH, normalizeWorkspaceName } from "@leeroy/core";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";

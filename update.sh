@@ -2,7 +2,7 @@
 # Pulls and (re)starts the images named in compose.yaml and .env, from the
 # command line. Backs up the database first, because new versions may run
 # migrations. Once the admin page has pinned a version in .env
-# (APP_TEMPLATE_IMAGE=…:1.2.0), this keeps that version. Newer versions come
+# (LEEROY_IMAGE=…:1.2.0), this keeps that version. Newer versions come
 # from the admin page, or from a moving tag (:latest, :beta, :edge) in .env.
 #
 # Pulled images must be signed by this project's release workflow (docs/adr/0025-...): they are
@@ -21,7 +21,7 @@ mkdir -p data/backups
 
 # The images of this project that compose runs (not PostgreSQL), and what their tags point to now,
 # so a refused pull can put the tags back.
-images="$(docker compose config --images | sort -u | grep '/app-template[:@]' || true)"
+images="$(docker compose config --images | sort -u | grep '/leeroy[:@]' || true)"
 tags="$(mktemp)"
 trap 'rm -f "$tags"' EXIT
 for image in $images; do
@@ -86,7 +86,7 @@ for _ in $(seq 1 60); do
   status="$(docker inspect -f '{{.State.Health.Status}}' "$container" 2>/dev/null || echo unknown)"
   if [ "$status" = healthy ]; then
     version="$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$container" | sed -n 's/^APP_VERSION=//p')"
-    echo "✓ App Template $version is up"
+    echo "✓ Leeroy $version is up"
     docker image prune -f > /dev/null
     exit 0
   fi

@@ -21,8 +21,8 @@ With Claude Code, the `new-project` skill (in `~/.claude/skills/`) runs these st
    it drops the history, and without a shared history template updates can't be merged.
 
    ```sh
-   gh repo clone Frdnspnzr/app-template <slug> -- --origin template && cd <slug>
-   git remote add origin "$(git remote get-url template | sed 's/app-template/<slug>/')"
+   gh repo clone Frdnspnzr/leeroy <slug> -- --origin template && cd <slug>
+   git remote add origin "$(git remote get-url template | sed 's/leeroy/<slug>/')"
    ```
 
 3. **Rename** (owner defaults to `Frdnspnzr`; pass `--owner` for an organization):
@@ -97,8 +97,8 @@ corepack pnpm test && corepack pnpm typecheck && corepack pnpm check
 Then a pull request as usual (`type: chore`), merged when CI is green. Conflicts are usually one
 of these:
 
-- **A line the app renamed and the template changed** (it contains `app-template` or
-  `App Template`): take the template's side, the rename script fixes the name.
+- **A line the app renamed and the template changed** (it contains `leeroy` or
+  `Leeroy`): take the template's side, the rename script fixes the name.
 - **Migrations.** The template's `0000_init` is shared; every later template migration collides
   with the app's own numbering in `apps/server/drizzle/meta/_journal.json`. Keep the app's
   migrations, drop the template's new SQL file, snapshot and journal entry, keep its `schema.ts`

@@ -1,6 +1,6 @@
 <img src="apps/web/public/logo.svg" alt="" width="128" align="right">
 
-# App Template
+# Leeroy
 
 A self-hosted web app for you and the people you share it with: accounts with two-factor
 authentication, shared workspaces with roles and invitations, one Docker deployment that updates
@@ -9,12 +9,12 @@ itself from the System page, signed images, German and English UI.
 **This is the template.** It is the platform of [Budget Budget](https://github.com/Frdnspnzr/budget-budget)
 without its budgeting domain. A new app starts as a clone of it: [docs/template.md](docs/template.md).
 
-**Status:** planned work and bugs live in the [issue tracker](https://github.com/Frdnspnzr/app-template/issues);
+**Status:** planned work and bugs live in the [issue tracker](https://github.com/Frdnspnzr/leeroy/issues);
 how we work: [development.md](docs/development.md#workflow).
 
 ## Quick start (Docker)
 
-Images are published to `ghcr.io/frdnspnzr/app-template`: `latest` (stable releases), `beta`,
+Images are published to `ghcr.io/frdnspnzr/leeroy`: `latest` (stable releases), `beta`,
 `edge` (every commit on `main`). Pick the channel on the System page. Every image is signed by CI
 (Sigstore), and the updater only installs signed ones.
 

@@ -1,4 +1,4 @@
-import { MAX_WORKSPACE_NAME_LENGTH } from "@app-template/core";
+import { MAX_WORKSPACE_NAME_LENGTH } from "@leeroy/core";
 import {
   Alert,
   Badge,

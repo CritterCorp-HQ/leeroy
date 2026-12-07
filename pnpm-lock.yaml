@@ -181,10 +181,10 @@ importers:
 
   apps/server:
     dependencies:
-      '@app-template/core':
+      '@leeroy/core':
         specifier: workspace:*
         version: link:../../packages/core
-      '@app-template/updater':
+      '@leeroy/updater':
         specifier: workspace:*
         version: link:../updater
       '@hono/node-server':
@@ -220,7 +220,7 @@ importers:
 
   apps/web:
     dependencies:
-      '@app-template/core':
+      '@leeroy/core':
         specifier: workspace:*
         version: link:../../packages/core
       '@mantine/core':
@@ -263,10 +263,10 @@ importers:
         specifier: ^10.1.0
         version: 10.1.0(@types/react@19.3.0)(react@19.3.1)
     devDependencies:
-      '@app-template/server':
+      '@leeroy/server':
         specifier: workspace:*
         version: link:../server
-      '@app-template/updater':
+      '@leeroy/updater':
         specifier: workspace:*
         version: link:../updater
       '@testing-library/react':

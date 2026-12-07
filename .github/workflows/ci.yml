@@ -27,7 +27,7 @@ permissions:
   contents: read
 
 env:
-  IMAGE: ghcr.io/frdnspnzr/app-template
+  IMAGE: ghcr.io/frdnspnzr/leeroy
 
 # Every job runs on GitHub-hosted runners unless the repository variable RUNS_ON names others,
 # as JSON: `["self-hosted", "Linux", "X64"]` (docs/development.md#ci).
@@ -165,7 +165,7 @@ jobs:
           context: .
           platforms: linux/amd64
           load: true
-          tags: app-template:e2e-v1
+          tags: leeroy:e2e-v1
           build-args: APP_VERSION=e2e-v1
           cache-from: |
             type=gha,scope=image
@@ -177,7 +177,7 @@ jobs:
           context: .
           platforms: linux/amd64
           load: true
-          tags: app-template:e2e-v2
+          tags: leeroy:e2e-v2
           build-args: APP_VERSION=e2e-v2
           cache-from: |
             type=gha,scope=image
@@ -187,7 +187,7 @@ jobs:
           context: .
           platforms: linux/amd64
           load: true
-          tags: app-template:e2e-v3
+          tags: leeroy:e2e-v3
           build-args: APP_VERSION=e2e-v3
           cache-from: |
             type=gha,scope=image

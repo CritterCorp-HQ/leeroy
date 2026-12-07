@@ -1,5 +1,5 @@
 {
-  "name": "@app-template/server",
+  "name": "@leeroy/server",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -14,8 +14,8 @@
     "db:migrate": "node --env-file-if-exists=../../.env src/db/migrate-cli.ts"
   },
   "dependencies": {
-    "@app-template/core": "workspace:*",
-    "@app-template/updater": "workspace:*",
+    "@leeroy/core": "workspace:*",
+    "@leeroy/updater": "workspace:*",
     "@hono/node-server": "^2.1.9",
     "better-auth": "^1.7.26",
     "drizzle-orm": "^0.45.4",

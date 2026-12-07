@@ -1,11 +1,11 @@
-# App Template + PostgreSQL + updater. Copy this file and .env.example to your server:
+# Leeroy + PostgreSQL + updater. Copy this file and .env.example to your server:
 #   cp .env.example .env   # set APP_URL, APP_SECRET and POSTGRES_PASSWORD
 #   docker compose up -d
 # Updates: admin page (System) in the app, or ./update.sh (see docs/operations/deployment.md)
 services:
   app:
     # Pinned by the updater when you switch the update channel on the System page.
-    image: ${APP_TEMPLATE_IMAGE:-ghcr.io/frdnspnzr/app-template:latest}
+    image: ${LEEROY_IMAGE:-ghcr.io/frdnspnzr/leeroy:latest}
     restart: unless-stopped
     ports:
       # Localhost only by default: put a reverse proxy in front, or set PUBLISH=3000 to expose it.
@@ -46,7 +46,7 @@ services:
   # "update" on the admin page. Only reachable inside this Compose network.
   # It has the Docker socket, i.e. root-equivalent access to this host.
   updater:
-    image: ${APP_TEMPLATE_IMAGE:-ghcr.io/frdnspnzr/app-template:latest}
+    image: ${LEEROY_IMAGE:-ghcr.io/frdnspnzr/leeroy:latest}
     restart: unless-stopped
     command: ["node", "/app/apps/updater/src/main.ts"]
     user: root
@@ -62,7 +62,7 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       # compose.yaml and .env, so it can run `docker compose` for this project. Writable so it
-      # can pin the installed version in .env (APP_TEMPLATE_IMAGE) when switching channels.
+      # can pin the installed version in .env (LEEROY_IMAGE) when switching channels.
       - .:/project
       # backups/ and the updater's state
       - ./data:/data

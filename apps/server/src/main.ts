@@ -1,5 +1,5 @@
-import { deriveUpdaterToken } from "@app-template/updater";
 import { serve } from "@hono/node-server";
+import { deriveUpdaterToken } from "@leeroy/updater";
 import pino from "pino";
 import { createApp } from "./app.ts";
 import { createAuth } from "./auth/auth.ts";
@@ -49,7 +49,7 @@ const app = createApp({
   log,
 });
 const server = serve({ fetch: app.fetch, port: config.PORT }, ({ port }) => {
-  log.info({ port, url: config.APP_URL, version: config.APP_VERSION }, "App Template is listening");
+  log.info({ port, url: config.APP_URL, version: config.APP_VERSION }, "Leeroy is listening");
 });
 
 async function shutdown(signal: string) {

@@ -3,7 +3,7 @@ import type { Translation } from "./de.ts";
 /** Typed against the German source: a missing or extra key is a compile error. */
 export const en: Translation = {
   common: {
-    appName: "App Template",
+    appName: "Leeroy",
     tagline: "Self-hosted, for you and your people.",
     language: "Language",
   },
@@ -102,7 +102,7 @@ export const en: Translation = {
     loggedInAs: "Logged in as {{name}}",
   },
   auth: {
-    setupTitle: "Welcome to App Template",
+    setupTitle: "Welcome to Leeroy",
     setupIntro:
       "Create the first account. It becomes the owner of this installation and can invite more people later. After that, sign-up is closed.",
     setupSubmit: "Create account",
@@ -199,7 +199,7 @@ export const en: Translation = {
       backupHelp:
         "Keep these codes safe, e.g. in your password manager. Each works once, in case you lose your device. They are only shown now.",
       download: "Download",
-      downloadName: "app-template-backup-codes.txt",
+      downloadName: "leeroy-backup-codes.txt",
       saved: "I have saved the codes",
       done: "Done",
       remaining_one: "{{count}} backup code left.",

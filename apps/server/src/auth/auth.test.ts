@@ -284,7 +284,7 @@ describe("sign-in rate limit", () => {
         peer: "203.0.113.10",
         headers: {
           "x-forwarded-for": `198.51.100.${i}`,
-          "x-app-template-client-ip": `192.0.2.${i}`,
+          "x-leeroy-client-ip": `192.0.2.${i}`,
         },
       });
     expect(await signIns([1, 2, 3, 4].map(spoofed))).toEqual([401, 401, 401, 429]);

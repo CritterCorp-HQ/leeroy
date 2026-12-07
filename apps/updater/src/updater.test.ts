@@ -17,7 +17,7 @@ import type { ImageVerifier, VerifyResult } from "./verify.ts";
 const BASE_MIGRATIONS: Migration[] = [{ tag: "0000_init", when: 100, hash: "h0" }];
 const NEW_MIGRATION: Migration = { tag: "0001_next", when: 200, hash: "h1" };
 
-const REPO = "ghcr.io/frdnspnzr/app-template";
+const REPO = "ghcr.io/frdnspnzr/leeroy";
 const REF = `${REPO}:edge`;
 
 /** The digest reference the fake registry delivers an image under. */
@@ -46,7 +46,7 @@ class FakeDocker implements DockerOps {
   remote = new Map([[REF, "sha256:old"]]);
   app = { imageId: "sha256:old", imageRef: REF, health: "healthy" as string | null };
   selfImageId = "sha256:old";
-  /** Where recreate() reads APP_TEMPLATE_IMAGE from, like Compose. */
+  /** Where recreate() reads LEEROY_IMAGE from, like Compose. */
   envFile: string | null = null;
   /** Health states the app goes through after each recreate. */
   healthAfterRecreate = ["starting", "healthy"];
@@ -133,7 +133,7 @@ class FakeDocker implements DockerOps {
     this.calls.push("recreate");
     this.executed.push("recreate");
     const env = this.envFile ? await readFile(this.envFile, "utf8") : "";
-    const ref = /^APP_TEMPLATE_IMAGE=(.*)$/m.exec(env)?.[1] ?? this.app.imageRef;
+    const ref = /^LEEROY_IMAGE=(.*)$/m.exec(env)?.[1] ?? this.app.imageRef;
     const imageId = this.local.get(ref);
     if (!imageId) throw new Error(`No such image: ${ref}`);
     this.app = { imageId, imageRef: ref, health: null };
@@ -368,7 +368,7 @@ function info(
   releases: { tag: string; commit: string; prerelease?: boolean }[] = [],
 ): ReleaseInfo {
   return {
-    repository: "frdnspnzr/app-template",
+    repository: "frdnspnzr/leeroy",
     version,
     commit: history[0] ?? "",
     imageTag,
@@ -459,7 +459,7 @@ describe("Updater with channels", () => {
 
     await updater.startUpdate();
     expect(updater.status().lastUpdate).toMatchObject({ from: "main@old", to: "v0.2.0", ok: true });
-    expect(await readFile(envFile, "utf8")).toContain(`APP_TEMPLATE_IMAGE=${REPO}:0.2.0`);
+    expect(await readFile(envFile, "utf8")).toContain(`LEEROY_IMAGE=${REPO}:0.2.0`);
     expect(docker.app.imageRef).toBe(`${REPO}:0.2.0`);
     // The previous tag was the channel tag :edge, which stays.
     expect(docker.calls).not.toContain(`untag ${REF}`);
@@ -483,7 +483,7 @@ describe("Updater with channels", () => {
     ]);
     expect(await readFile(envFile, "utf8")).toBe(
       "APP_URL=http://localhost\n# Set by the updater (System → update channel)\n" +
-        `APP_TEMPLATE_IMAGE=${REPO}:0.3.0\n`,
+        `LEEROY_IMAGE=${REPO}:0.3.0\n`,
     );
   });
 

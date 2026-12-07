@@ -32,7 +32,7 @@ await updater.restore();
 
 const port = Number(env.PORT ?? 8080);
 createUpdaterServer(updater, deriveUpdaterToken(appSecret)).listen(port, () => {
-  console.log(`App Template updater listening on :${port}`);
+  console.log(`Leeroy updater listening on :${port}`);
 });
 
 // Look for updates regularly so the admin page can show them without a click.

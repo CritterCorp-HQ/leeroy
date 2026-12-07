@@ -1,12 +1,12 @@
 # Deployment
 
-Requirement: [P1](../vision.md#hard-requirements). App Template ships as one Docker image that
+Requirement: [P1](../vision.md#hard-requirements). Leeroy ships as one Docker image that
 serves the web app and the API. It needs PostgreSQL.
 
 ## Images
 
 Built by GitHub Actions ([`ci.yml`](../../.github/workflows/ci.yml)) for `linux/amd64` and
-`linux/arm64` and pushed to `ghcr.io/frdnspnzr/app-template`:
+`linux/arm64` and pushed to `ghcr.io/frdnspnzr/leeroy`:
 
 | Tag            | Contents                                                 |
 | -------------- | -------------------------------------------------------- |
@@ -36,14 +36,14 @@ echo <token> | docker login ghcr.io -u Frdnspnzr --password-stdin
 Works on any Linux host with Docker and the Compose plugin — a VM, bare metal, or a Proxmox LXC
 (for Docker inside an unprivileged LXC, enable the container's `nesting` and `keyctl` features).
 
-On the server, in a directory such as `/opt/app-template`, you need three files from the
+On the server, in a directory such as `/opt/leeroy`, you need three files from the
 repository: [`compose.yaml`](../../compose.yaml), [`.env.example`](../../.env.example) →
 `.env`, and [`update.sh`](../../update.sh).
 
 ```sh
 cp .env.example .env
 # edit .env:
-#   APP_URL            URL you open App Template at, e.g. https://app.example.com
+#   APP_URL            URL you open Leeroy at, e.g. https://app.example.com
 #   APP_SECRET         openssl rand -base64 48
 #   POSTGRES_PASSWORD  any strong password
 #   PUBLISH            optional, e.g. 3000 to listen on all interfaces (default 127.0.0.1:3000)
@@ -145,7 +145,7 @@ Dev, it lists the commits instead. **Jetzt aktualisieren**:
    ([below](#signed-images)); an image that fails is refused and nothing runs from it,
 2. dumps the database to `data/backups/app-<timestamp>-before-<version>.sql.gz` (keeps the
    newest `KEEP_BACKUPS`, default 14),
-3. pins the new version in `.env` (`APP_TEMPLATE_IMAGE=…:1.2.3` or `…:sha-<commit>`),
+3. pins the new version in `.env` (`LEEROY_IMAGE=…:1.2.3` or `…:sha-<commit>`),
    recreates the `app` container and waits until it reports healthy,
 4. removes unused images and finally replaces the updater itself with the new image.
 
@@ -170,7 +170,7 @@ Requirement: only images built by this repository's release workflow can be inst
 [cosign](https://github.com/sigstore/cosign) and, after every pull and **before anything is run
 from the new image** (even the hourly check starts a short-lived container of it), checks that the
 image's digest carries a keyless signature from `ci.yml` (or `release.yml`) of
-`Frdnspnzr/app-template` on `main` or a release tag, issued for GitHub's OIDC token. Without it,
+`Frdnspnzr/leeroy` on `main` or a release tag, issued for GitHub's OIDC token. Without it,
 the update is refused: the System page shows a red message with the reason, nothing is backed up,
 changed or restarted, and the local tag goes back to the running image.
 
@@ -209,7 +209,7 @@ version stays until the channel has caught up, and the page says so.
 To switch channels, the updater must be able to write `.env`: the project directory is mounted
 writable (`- .:/project` in `compose.yaml`). **Installations from before channels** mount it
 read-only (`.:/project:ro`). Remove the `:ro` on the server and run `docker compose up -d`. Edit
-only that line, or set `APP_TEMPLATE_IMAGE` in `.env` first if you replace the whole
+only that line, or set `LEEROY_IMAGE` in `.env` first if you replace the whole
 `compose.yaml`: its default image is now `latest` instead of `edge`. Until then, the page
 explains this and updates work as before.
 
@@ -231,11 +231,11 @@ must be the `.docker` directory of the user who ran `docker login ghcr.io`.
 Same steps (including the [signature check](#signed-images)) for all services (including `db` image updates within PostgreSQL 18), backups in
 `data/backups/` as well. It runs the image that `.env` names. Once the admin page has pinned a
 version there, that is exactly that version, so it does not move to newer releases. To change the
-version from the command line, set `APP_TEMPLATE_IMAGE` (a pinned tag, or a moving one like
+version from the command line, set `LEEROY_IMAGE` (a pinned tag, or a moving one like
 `:latest` to follow a channel with cron). Useful when the app itself is broken, or from cron:
 
 ```cron
-0 4 * * * cd /opt/app-template && ./update.sh >> update.log 2>&1
+0 4 * * * cd /opt/leeroy && ./update.sh >> update.log 2>&1
 ```
 
 ### Rolling back
@@ -243,7 +243,7 @@ version from the command line, set `APP_TEMPLATE_IMAGE` (a pinned tag, or a movi
 Migrations only go forward, so rolling back means old image **and** old database:
 
 ```sh
-# 1. pin the previous version in .env, e.g. APP_TEMPLATE_IMAGE=ghcr.io/frdnspnzr/app-template:1.2.0
+# 1. pin the previous version in .env, e.g. LEEROY_IMAGE=ghcr.io/frdnspnzr/leeroy:1.2.0
 #    (the update log names the previous image)
 # 2. restore the backup taken before the update
 docker compose stop app
@@ -259,7 +259,7 @@ docker compose up -d
 | `APP_URL`                       | yes                   | `http://localhost:3000` | Public URL, exactly as users open it (scheme, host, port): the only origin that may change data ([reverse proxy](#reverse-proxy)); invitation links                                                                                                                                                |
 | `APP_SECRET`                    | yes                   | —                       | ≥ 32 chars. Signs sessions and encrypts stored credentials. **Changing it makes stored credentials and second factors unreadable** — they have to be set up again.                                                                                                                                 |
 | `POSTGRES_PASSWORD`             | yes (Compose)         | —                       | Password of the bundled PostgreSQL                                                                                                                                                                                                                                                                 |
-| `APP_TEMPLATE_IMAGE`            | no (Compose)          | `…/app-template:latest` | Image to run; pinned by the updater when it installs a version from a channel                                                                                                                                                                                                                      |
+| `LEEROY_IMAGE`                  | no (Compose)          | `…/leeroy:latest`       | Image to run; pinned by the updater when it installs a version from a channel                                                                                                                                                                                                                      |
 | `PUBLISH`                       | no (Compose)          | `127.0.0.1:3000`        | Host address/port the app is published on                                                                                                                                                                                                                                                          |
 | `DOCKER_CONFIG_DIR`             | no (Compose)          | `/root/.docker`         | Host directory with the registry login, for the updater                                                                                                                                                                                                                                            |
 | `UPDATE_CHECK_INTERVAL_MINUTES` | no (Compose)          | `60`                    | How often the updater looks for new images (`0` = only on request)                                                                                                                                                                                                                                 |
@@ -339,8 +339,8 @@ Keep `APP_SECRET` with the backups — without it, stored credentials and second
 ## Building the image yourself
 
 ```sh
-docker build -t app-template:local --build-arg APP_VERSION=local .
-# in .env: APP_TEMPLATE_IMAGE=app-template:local, UPDATER_PULL=false and UPDATER_VERIFY=false
+docker build -t leeroy:local --build-arg APP_VERSION=local .
+# in .env: LEEROY_IMAGE=leeroy:local, UPDATER_PULL=false and UPDATER_VERIFY=false
 docker compose up -d
 ```
 

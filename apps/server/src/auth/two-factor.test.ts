@@ -43,7 +43,7 @@ describe("enabling", () => {
     const { totpURI, backupCodes } = await json<{ totpURI: string; backupCodes: string[] }>(res);
     const uri = new URL(totpURI);
     expect(uri.protocol).toBe("otpauth:");
-    expect(uri.searchParams.get("issuer")).toBe("App Template");
+    expect(uri.searchParams.get("issuer")).toBe("Leeroy");
     expect(backupCodes).toHaveLength(10);
 
     // Not active yet: still a plain password login.

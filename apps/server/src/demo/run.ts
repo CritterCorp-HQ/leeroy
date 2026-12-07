@@ -383,7 +383,7 @@ try {
   );
   await waitFor(`http://127.0.0.1:${config.ports.web}/`);
   console.log(`
-  App Template demo is running
+  Leeroy demo is running
 
     ${appUrl}
 
