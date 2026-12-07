@@ -1,13 +1,23 @@
 # Vision
 
-<!--
-Template: replace this file's placeholders when starting the app (docs/template.md). Keep the
-platform requirements P1–P6 unless the app deliberately gives one up (then say why, in an ADR).
--->
-
 ## The problem
 
-_What is painful today, and what exists already (and why it doesn't fit)?_
+Work piles up in several places at once: online servers, the homelab, home automation, and the
+house itself. Some of it belongs together across those places (introducing a family planner needs
+work in the house, in home automation and in the homelab), some of it is a problem to look into
+before anyone knows what the task is. The tools that exist were tried or considered, and none of
+them fits:
+
+- **Plane** (in use today) has the closest model — work items, modules, intake, public views, an
+  API — but needs a lot of resources to run and carries many features that aren't needed here.
+- **Redmine** is dated and needs a lot of configuration to follow a personal process.
+- **Jira** can do far too much, needs even more configuration and is too expensive.
+- **Vikunja** can do too little: no real types, weights or relations.
+- **Todoist** enforces one methodology, and it isn't this one.
+
+Leeroy is a task management that does exactly what is needed: a few clear levels of structure,
+types of work items that differ where they should, relations between them, and open doors for
+other software and AI — light enough to run next to everything else on a home server.
 
 ## Product principles
 
@@ -20,7 +30,16 @@ _What is painful today, and what exists already (and why it doesn't fit)?_
    to, with roles.
 4. **Self-hosting is boring.** One `docker compose up`, updates from the System page, backups
    before every update, signed images.
-5. _(the app's own principles)_
+5. **Lightweight.** Nothing beyond the app container and PostgreSQL, and modest when idle. A
+   feature that needs another service needs an ADR.
+6. **Works before it is configured.** A new workspace comes with types, statuses and weight scales
+   that are usable as they are. Configuration adapts Leeroy to a process where the defaults don't
+   fit; it is never a precondition.
+7. **No methodology imposed.** No sprints, no inbox zero, no required dates or estimates. Leeroy
+   offers structure; how it is used is up to the people using it.
+8. **Open to machines.** What a person can do in the UI, other software and AI can do through the
+   API and the MCP server, within the same limits a token grants
+   ([ADR 0103](adr/0103-api-tokens-and-mcp.md)).
 
 ## Hard requirements
 
@@ -40,15 +59,28 @@ impossible. Status is updated as work lands.
 
 ### The app
 
-| ID  | Requirement | Status | Where |
-| --- | ----------- | ------ | ----- |
-| R1  | _…_         |        |       |
+| ID  | Requirement                                                                                                                                                                     | Status  | Where                                      |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- | ------------------------------------------ |
+| R1  | Work items are the basic element: title, description, type, status, assignee, start and due date, priority, labels, weight.                                                     | Planned | [ADR 0102](adr/0102-work-item-model.md)    |
+| R2  | Work items are organized in areas, sub-areas of an area, and projects that span several areas.                                                                                  | Planned | [ADR 0102](adr/0102-work-item-model.md)    |
+| R3  | Work item types are configurable; an area restricts which types it uses. A type decides its statuses, its weight scale and which attributes are required, allowed or forbidden. | Planned | [ADR 0102](adr/0102-work-item-model.md)    |
+| R4  | Weight scales are configurable: named steps (small/medium/large, T-shirt sizes), numbers (Fibonacci) or hours.                                                                  | Planned | [ADR 0102](adr/0102-work-item-model.md)    |
+| R5  | Work items relate to each other: parent/child, blocks/blocked by, relates to.                                                                                                   | Planned | [ADR 0102](adr/0102-work-item-model.md)    |
+| R6  | Work items are shown as lists and boards, filtered by any attribute; filters can be saved as views.                                                                             | Planned |                                            |
+| R7  | An intake captures new work items without signing in, within limits that keep it from leaking data or being abused; a member triages what comes in.                             | Planned |                                            |
+| R8  | Public views show selected work items without signing in, with the fields chosen per view and nothing beyond them.                                                              | Planned |                                            |
+| R9  | An API gives other software access through tokens limited to a workspace or some of its areas, with granular claims (e.g. write and delete work items, only read areas).        | Planned | [ADR 0103](adr/0103-api-tokens-and-mcp.md) |
+| R10 | AI can read and change data through an MCP server in Leeroy, under the same token rules as the API.                                                                             | Planned | [ADR 0103](adr/0103-api-tokens-and-mcp.md) |
 
 ## Wishlist
 
-- _(open — collect here)_
+- Import from Plane (areas from Plane projects, sub-areas from modules, work items, relations).
+- Recurring work items (house chores, maintenance).
+- Reminders for due dates, a calendar feed (iCal) of due work items.
 
 ## Non-goals (for now)
 
 - Hosting the app as a service for others.
 - Native mobile apps. The web app must work well on phones instead.
+- Sprints/cycles, wiki pages, time tracking and analytics dashboards: what Plane and Jira carry
+  around that isn't needed here. Hours exist only as a weight scale, as an estimate.

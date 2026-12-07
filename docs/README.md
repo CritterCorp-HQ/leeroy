@@ -3,6 +3,7 @@
 | Document                                             | What's in it                                                                 |
 | ---------------------------------------------------- | ---------------------------------------------------------------------------- |
 | [vision.md](vision.md)                               | Why this exists, product principles, hard requirements and their status      |
+| [GLOSSARY.md](../GLOSSARY.md)                        | The domain's terms: area, sub-area, project, work item, type, …              |
 | [architecture.md](architecture.md)                   | System overview, repository layout, runtime                                  |
 | [platform.md](platform.md)                           | Users, workspaces, roles, invitations: what every app gets from the template |
 | [template.md](template.md)                           | Starting an app from the template, taking template updates, numbering rules  |

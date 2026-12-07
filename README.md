@@ -2,12 +2,25 @@
 
 # Leeroy
 
-A self-hosted web app for you and the people you share it with: accounts with two-factor
-authentication, shared workspaces with roles and invitations, one Docker deployment that updates
-itself from the System page, signed images, German and English UI.
+Self-hosted task management that does exactly what it should, and nothing more. Leeroy keeps
+**work items** — things that need doing — in **areas** (Homelab, House, …), their **sub-areas**
+(Backup, Monitoring, …) and **projects** that cut across areas toward one goal. Work item types
+(task, issue, epic, …) bring their own statuses, weight scales and fields, and each area chooses
+the types it uses.
 
-**This is the template.** It is the platform of [Budget Budget](https://github.com/Frdnspnzr/budget-budget)
-without its budgeting domain. A new app starts as a clone of it: [docs/template.md](docs/template.md).
+It exists because none of the usual tools fit: Redmine and Jira need too much configuration, Plane
+needs too many resources for features nobody here uses, Vikunja can do too little, and Todoist
+insists on one methodology. Leeroy is one container plus PostgreSQL, works without configuring it
+first, and adapts where the process needs it.
+
+Beyond the UI: an intake to capture work items without signing in, public views of selected work
+items, and an API and MCP server with scoped tokens so other software and AI can read and change
+data. Plus what every app on the platform has: accounts with two-factor authentication, shared
+workspaces with roles and invitations, one Docker deployment that updates itself from the System
+page, signed images, German and English UI.
+
+Named after [Leeroy Jenkins](https://en.wikipedia.org/wiki/Leeroy_Jenkins), who had a plan, sort
+of.
 
 **Status:** planned work and bugs live in the [issue tracker](https://github.com/Frdnspnzr/leeroy/issues);
 how we work: [development.md](docs/development.md#workflow).

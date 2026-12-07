@@ -36,5 +36,9 @@ Status is one of _Proposed_, _Accepted_, _Superseded by NNNN_.
 
 ## App
 
-| #   | Decision | Status |
-| --- | -------- | ------ |
+| #                                          | Decision                                                   | Status   |
+| ------------------------------------------ | ---------------------------------------------------------- | -------- |
+| [0100](0100-shared-workspaces.md)          | Workspaces stay shared; the UI calls them "Arbeitsbereich" | Accepted |
+| [0101](0101-plane-as-reference-product.md) | Plane as the reference product                             | Accepted |
+| [0102](0102-work-item-model.md)            | The work item model: areas, sub-areas, projects, types     | Accepted |
+| [0103](0103-api-tokens-and-mcp.md)         | API tokens with scope and claims; MCP built in             | Accepted |
