@@ -1,0 +1,25 @@
+# Glossary
+
+The domain's terms. Code, tables, routes and docs use the English term; the UI uses the German
+and English names, which may change without touching code. Decisions:
+[ADR 0100](docs/adr/0100-shared-workspaces.md), [ADR 0102](docs/adr/0102-work-item-model.md),
+[ADR 0103](docs/adr/0103-api-tokens-and-mcp.md).
+
+| Term           | UI (de / en)                      | Meaning                                                                                                              |
+| -------------- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| workspace      | Arbeitsbereich / Workspace        | The shared space and boundary of all data; members with roles.                                                       |
+| work item      | Work Item / Work item             | Something that needs doing (or looking into). The basic element.                                                     |
+| area           | Bereich / Area                    | What work is about (Homelab, House, …). Every work item is in exactly one. Plane: project.                           |
+| sub-area       | Unterbereich / Sub-area           | A part of one area (Backup, Monitoring, …). A work item is in at most one. Plane: module.                            |
+| project        | Projekt / Project                 | A goal that groups work items from several areas. A work item is in at most one.                                     |
+| work item type | Typ / Type                        | Task, issue, epic, …: decides statuses, weight scale and which attributes are required, allowed or forbidden.        |
+| status         | Status / Status                   | Where a work item stands; belongs to its type's status set and to one status group.                                  |
+| status group   | Statusgruppe / Status group       | Backlog, unstarted, started, completed, cancelled: makes statuses of different types comparable. Plane: state group. |
+| weight         | Gewicht / Weight                  | Relative complexity of a work item, a step on a weight scale.                                                        |
+| weight scale   | Gewichtsskala / Weight scale      | Ordered steps with label and optional number: S/M/L, T-shirt sizes, Fibonacci, hours.                                |
+| relation       | Beziehung / Relation              | Parent/child, blocks/blocked by, relates to.                                                                         |
+| intake         | Eingang / Intake                  | Capturing work items without signing in; a member triages what comes in.                                             |
+| public view    | Öffentliche Ansicht / Public view | A list of selected work items, readable without signing in, showing only the fields chosen for it.                   |
+| API token      | API-Token / API token             | Access for a program or AI: acts as its member, limited by scope and claims.                                         |
+| scope          | Umfang / Scope                    | What a token can reach: the whole workspace or some areas.                                                           |
+| claim          | Berechtigung / Claim              | What a token may do, per resource and action (`work_items:write`).                                                   |

@@ -4,7 +4,7 @@ import type { Translation } from "./de.ts";
 export const en: Translation = {
   common: {
     appName: "Leeroy",
-    tagline: "Self-hosted, for you and your people.",
+    tagline: "Plan first, then charge in.",
     language: "Language",
   },
   nav: {

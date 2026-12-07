@@ -1,7 +1,9 @@
 # Leeroy
 
-Self-hosted web app on the shared platform (accounts, 2FA, workspaces with roles and invitations,
-self-updating Docker deployment with signed images). <!-- Replace with one sentence on what this app does. -->
+Self-hosted task management: work items of configurable types, organized in areas, sub-areas and
+projects across areas, with an intake without sign-in, public views, and an API and MCP server for
+other software and AI. Built on the shared platform (accounts, 2FA, workspaces with roles and
+invitations, self-updating Docker deployment with signed images).
 Start with `docs/vision.md` (hard requirements), `docs/architecture.md` and `docs/platform.md`.
 `docs/template.md` explains what came from the template and how template updates come in.
 
@@ -35,6 +37,12 @@ pnpm comes via Corepack (`corepack pnpm …` if the global pnpm is a different v
 - Update the docs in `docs/` together with behaviour changes; hard-to-reverse decisions get an ADR (`docs/adr/`).
 - Docs and code in English; UI German first, no hard-coded UI strings (`apps/web/src/i18n/`).
 - UI with Mantine components; no Tailwind or other utility-class CSS.
+- Domain terms (area, sub-area, project, work item, type, …) are defined in `GLOSSARY.md`; the UI
+  names may differ and change, code and tables use the glossary's English terms.
+- Open domain questions: behave like Plane unless an ADR says otherwise (ADR 0101).
+- The API and the MCP server share one authorization layer (ADR 0103): token scope and claims are
+  checked there, never separately in a route or an MCP tool. Every unauthenticated route (intake,
+  public views) is security work and gets tests that it never returns more than it should.
 - `main` is deployed (image `edge`): work on branches, merge only when CI (incl. the e2e update
   test) is green, never edit a migration that is on `main`.
 

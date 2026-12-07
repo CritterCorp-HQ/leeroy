@@ -5,7 +5,7 @@
 export const de = {
   common: {
     appName: "Leeroy",
-    tagline: "Selbst gehostet, für dich und deine Leute.",
+    tagline: "Erst planen, dann losstürmen.",
     language: "Sprache",
   },
   nav: {
