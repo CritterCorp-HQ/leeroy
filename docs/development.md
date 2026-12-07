@@ -169,7 +169,7 @@ differently than described is written into the issue or the pull request.
 - **Docs** are updated in the same change as the behaviour they describe. Hard-to-reverse
   decisions get an ADR in `docs/adr/`.
 - **Brand color: blue.** Blue is the primary color of Leeroy (`primaryColor: "blue"` in
-  `apps/web/src/theme.ts`, logo and favicon in `apps/web/public/`,
+  `apps/web/src/theme.ts`, logo, favicon and apple-touch-icon in `apps/web/public/`,
   [ADR 0104](adr/0104-primary-color-blue.md)). Each app of the suite has its own primary color, so
   don't change it per app. Semantic colors (teal for available/enabled, red for errors, …) stay as
   they are.

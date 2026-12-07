@@ -52,7 +52,8 @@ What the app replaces or fills in, in this order:
 - [ ] The first decisions as ADRs from **0100** on (see [Numbering](#numbering)), listed under
       "App" in `docs/adr/README.md`.
 - [ ] `apps/web/public/logo.svg` and `favicon.svg` are placeholders: replace them with the app's
-      logo (another format: adjust `index.html`, `router.tsx` and `README.md`); `common.tagline`
+      logo (another format, as in Leeroy's PNGs: adjust `index.html`, `router.tsx` and
+      `README.md`; add an `apple-touch-icon.png` of 180 px); `common.tagline`
       in `apps/web/src/i18n/`.
 - [ ] What a workspace is called in this app (a household, a garden, a club): the German and
       English texts in `apps/web/src/i18n/` (`workspaces`, `workspace`, `shell`, `roleHints`,
