@@ -37,6 +37,8 @@ pnpm comes via Corepack (`corepack pnpm …` if the global pnpm is a different v
 - Update the docs in `docs/` together with behaviour changes; hard-to-reverse decisions get an ADR (`docs/adr/`).
 - Docs and code in English; UI German first, no hard-coded UI strings (`apps/web/src/i18n/`).
 - UI with Mantine components; no Tailwind or other utility-class CSS.
+- Primary color is blue (theme + logo, ADR 0104); every app of the suite has its own primary color,
+  kept consistent suite-wide. Semantic colors (teal for available/enabled, red, …) stay as they are.
 - Domain terms (area, sub-area, project, work item, type, …) are defined in `GLOSSARY.md`; the UI
   names may differ and change, code and tables use the glossary's English terms.
 - Open domain questions: behave like Plane unless an ADR says otherwise (ADR 0101).
