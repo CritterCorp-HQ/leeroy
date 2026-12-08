@@ -62,3 +62,49 @@ export function useDeleteWorkItem() {
     onSettled: () => invalidateStructure(queryClient, workspaceId),
   });
 }
+
+/** Adds or replaces the relation between two work items. */
+export function useSetRelation() {
+  const { t } = useTranslation();
+  const workspaceId = useWorkspaceId();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      id,
+      otherId,
+      kind,
+    }: {
+      id: string;
+      otherId: string;
+      kind: "blocks" | "relates_to" | "duplicate_of";
+    }) =>
+      ok(
+        await api.workspaces[":workspaceId"]["work-items"][":workItemId"].relations[
+          ":otherWorkItemId"
+        ].$put({
+          param: { workspaceId, workItemId: id, otherWorkItemId: otherId },
+          json: { kind },
+        }),
+        t,
+      ),
+    onError: (error) => notifications.show({ color: "red", message: error.message }),
+    onSettled: () => invalidateStructure(queryClient, workspaceId),
+  });
+}
+
+export function useRemoveRelation() {
+  const { t } = useTranslation();
+  const workspaceId = useWorkspaceId();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, otherId }: { id: string; otherId: string }) =>
+      okEmpty(
+        await api.workspaces[":workspaceId"]["work-items"][":workItemId"].relations[
+          ":otherWorkItemId"
+        ].$delete({ param: { workspaceId, workItemId: id, otherWorkItemId: otherId } }),
+        t,
+      ),
+    onError: (error) => notifications.show({ color: "red", message: error.message }),
+    onSettled: () => invalidateStructure(queryClient, workspaceId),
+  });
+}

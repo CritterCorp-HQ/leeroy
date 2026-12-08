@@ -27,6 +27,13 @@ import { MarkdownEditor } from "../structure/markdown.tsx";
 import { LabelPicker } from "../structure/pickers.tsx";
 import { type Area, useAreas, useMembers, useWorkItemTypes } from "../structure/shared.tsx";
 import { useCreateWorkItem } from "./mutations.ts";
+import { WorkItemSearch } from "./relations.tsx";
+
+export interface ParentRef {
+  id: string;
+  identifier: string;
+  title: string;
+}
 
 /**
  * On an area page the area is preset; on a project page the project is, and the area is chosen in
@@ -36,6 +43,7 @@ export function CreateWorkItemModal({
   area,
   subAreaId,
   projectId,
+  parent,
   opened,
   onClose,
 }: {
@@ -44,6 +52,8 @@ export function CreateWorkItemModal({
   subAreaId?: string | undefined;
   /** Preset on a project page. */
   projectId?: string | undefined;
+  /** Preset when creating a sub-work item. */
+  parent?: ParentRef | undefined;
   opened: boolean;
   onClose: () => void;
 }) {
@@ -66,7 +76,13 @@ export function CreateWorkItemModal({
         </Text>
       }
     >
-      <CreateForm area={area} subAreaId={subAreaId} projectId={projectId} onClose={onClose} />
+      <CreateForm
+        area={area}
+        subAreaId={subAreaId}
+        projectId={projectId}
+        parent={parent}
+        onClose={onClose}
+      />
     </Modal>
   );
 }
@@ -75,11 +91,13 @@ function CreateForm({
   area: presetArea,
   subAreaId: presetSubArea,
   projectId: presetProject,
+  parent: presetParent,
   onClose,
 }: {
   area: Area | undefined;
   subAreaId: string | undefined;
   projectId: string | undefined;
+  parent: ParentRef | undefined;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -109,6 +127,8 @@ function CreateForm({
   const [dueDate, setDueDate] = useState("");
   const [labelIds, setLabelIds] = useState<string[]>([]);
   const [createMore, setCreateMore] = useState(false);
+  const [parent, setParent] = useState<ParentRef | null>(presetParent ?? null);
+  const [pickingParent, setPickingParent] = useState(false);
 
   const datesOk = isDateOrderValid(startDate || null, dueDate || null);
   const valid = normalizeTitle(title) !== null && datesOk && !!type && !!status && !!area;
@@ -130,6 +150,7 @@ function CreateForm({
         startDate: startDate || null,
         dueDate: dueDate || null,
         labelIds,
+        parentId: parent?.id ?? null,
       },
       {
         onSuccess: (item) => {
@@ -271,6 +292,30 @@ function CreateForm({
               onChange={(e) => setDueDate(e.currentTarget.value)}
             />
           </SimpleGrid>
+          <div>
+            <Text size="sm" fw={500} mb={4}>
+              {t("relations.parent")}
+            </Text>
+            <Group gap="xs">
+              <Button size="compact-sm" variant="default" onClick={() => setPickingParent(true)}>
+                {parent ? `${parent.identifier} ${parent.title}` : t("relations.setParent")}
+              </Button>
+              {parent && (
+                <Button size="compact-sm" variant="subtle" onClick={() => setParent(null)}>
+                  {t("relations.removeParent")}
+                </Button>
+              )}
+            </Group>
+            <WorkItemSearch
+              opened={pickingParent}
+              onClose={() => setPickingParent(false)}
+              title={t("relations.parentTitle")}
+              onPick={(picked) => {
+                setParent({ id: picked.id, identifier: picked.identifier, title: picked.title });
+                setPickingParent(false);
+              }}
+            />
+          </div>
           <div>
             <Text size="sm" fw={500} mb={4}>
               {t("workItems.labels")}

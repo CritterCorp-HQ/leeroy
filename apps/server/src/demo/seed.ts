@@ -185,6 +185,7 @@ export async function seedStructure({
   }
   log(`${areaIds.size} areas`);
 
+  const itemIds = new Map<string, string>();
   for (const item of workspace.workItems ?? []) {
     const type = types.find((t) => t.name === (item.type ?? "Task"));
     if (!type) throw new Error(`demo seed: no type ${item.type}`);
@@ -193,7 +194,7 @@ export async function seedStructure({
     const weight = item.weight
       ? type.weightScale?.steps.find((s) => s.label === item.weight)
       : undefined;
-    await call(client, "POST", `${base}/work-items`, {
+    const made = await call<{ id: string }>(client, "POST", `${base}/work-items`, {
       areaId: areaIds.get(item.area),
       title: item.title,
       typeId: type.id,
@@ -208,6 +209,27 @@ export async function seedStructure({
       ...(item.start && { startDate: item.start }),
       ...(item.due && { dueDate: item.due }),
     });
+    itemIds.set(item.title, made.id);
+  }
+  const idOf = (title: string) => {
+    const found = itemIds.get(title);
+    if (!found) throw new Error(`demo seed: no work item ${title}`);
+    return found;
+  };
+  for (const item of workspace.workItems ?? []) {
+    if (item.parent) {
+      await call(client, "PATCH", `${base}/work-items/${idOf(item.title)}`, {
+        parentId: idOf(item.parent),
+      });
+    }
+    for (const relation of item.relations ?? []) {
+      await call(
+        client,
+        "PUT",
+        `${base}/work-items/${idOf(item.title)}/relations/${idOf(relation.to)}`,
+        { kind: relation.kind },
+      );
+    }
   }
   log(`${workspace.workItems?.length ?? 0} work items`);
 
