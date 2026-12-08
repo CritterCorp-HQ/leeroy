@@ -17,33 +17,24 @@ import { useNavigate } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
-import { useFormat } from "../i18n/format.ts";
 import { useWorkspaceId } from "../routes/workspaces.tsx";
-import { LabelBadge } from "../structure/pickers.tsx";
 import {
   type Area,
   ok,
   queryKeys,
   type Status,
-  TypeIcon,
   useAccess,
-  useLabels,
-  useMembers,
   useWorkItemTypes,
   type WorkItem,
   type WorkItemType,
 } from "../structure/shared.tsx";
-import { AssigneeMenu, PriorityMenu, StatusMenu, WeightBadge } from "./inline.tsx";
-import { useCreateWorkItem, useUpdateWorkItem } from "./mutations.ts";
-
-/** Today as `YYYY-MM-DD` in the browser's time zone. */
-const today = () => new Intl.DateTimeFormat("sv-SE").format(new Date());
+import { useCreateWorkItem } from "./mutations.ts";
+import { WorkItemRow } from "./row.tsx";
 
 const COLLAPSED_BY_DEFAULT: StatusGroup[] = ["completed", "cancelled"];
 
 export function WorkItemList({ area, subAreaId }: { area: Area; subAreaId?: string }) {
   const { t } = useTranslation();
-  const { calendarDate } = useFormat();
   const navigate = useNavigate();
   const workspaceId = useWorkspaceId();
   const { canWrite } = useAccess();
@@ -51,8 +42,6 @@ export function WorkItemList({ area, subAreaId }: { area: Area; subAreaId?: stri
   const writable = canWrite && !archived;
 
   const types = useWorkItemTypes();
-  const members = useMembers();
-  const labels = useLabels();
   const items = useQuery({
     queryKey: queryKeys.items(workspaceId, area.id, subAreaId),
     queryFn: async () =>
@@ -64,7 +53,6 @@ export function WorkItemList({ area, subAreaId }: { area: Area; subAreaId?: stri
         t,
       ),
   });
-  const update = useUpdateWorkItem();
   const create = useCreateWorkItem();
 
   const [open, setOpen] = useState<Partial<Record<StatusGroup, boolean>>>({});
@@ -78,8 +66,6 @@ export function WorkItemList({ area, subAreaId }: { area: Area; subAreaId?: stri
       for (const status of type.statuses) map.set(status.id, { status, type });
     return map;
   }, [typeList]);
-  const subAreaName = new Map(area.subAreas.map((s) => [s.id, s]));
-  const labelById = new Map((labels.data ?? []).map((l) => [l.id, l]));
 
   const grouped = useMemo(() => {
     const groups = new Map<StatusGroup, WorkItem[]>(STATUS_GROUPS.map((g) => [g, []]));
@@ -128,8 +114,6 @@ export function WorkItemList({ area, subAreaId }: { area: Area; subAreaId?: stri
   }
   if (items.isError || types.isError) return <Text c="red">{t("errors.generic")}</Text>;
 
-  const todayDate = today();
-
   return (
     <Stack gap="md">
       {STATUS_GROUPS.map((group) => {
@@ -155,111 +139,16 @@ export function WorkItemList({ area, subAreaId }: { area: Area; subAreaId?: stri
             </Group>
             <Collapse expanded={expanded}>
               <Paper withBorder radius="md">
-                {list.map((item, index) => {
-                  const info = statusById.get(item.statusId);
-                  if (!info) return null;
-                  const { status, type } = info;
-                  const scale = type.weightScale;
-                  const weight = scale?.steps.find((s) => s.id === item.weightStepId);
-                  const sub = item.subAreaId ? subAreaName.get(item.subAreaId) : undefined;
-                  const overdue =
-                    item.dueDate !== null &&
-                    item.dueDate < todayDate &&
-                    !["completed", "cancelled"].includes(status.group);
-                  return (
-                    <Group
-                      key={item.id}
-                      role="button"
-                      tabIndex={0}
-                      gap="sm"
-                      wrap="nowrap"
-                      px="sm"
-                      py={8}
-                      onClick={() => openItem(item)}
-                      onKeyDown={(e) => {
-                        if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
-                          e.preventDefault();
-                          openItem(item);
-                        }
-                      }}
-                      style={{
-                        cursor: "pointer",
-                        borderTop:
-                          index === 0 ? undefined : "1px solid var(--mantine-color-default-border)",
-                      }}
-                    >
-                      <TypeIcon type={type} />
-                      <Text
-                        size="xs"
-                        c="dimmed"
-                        w={64}
-                        style={{ flexShrink: 0, fontVariantNumeric: "tabular-nums" }}
-                      >
-                        {item.identifier}
-                      </Text>
-                      <Text size="sm" style={{ flex: 1, minWidth: 0 }} truncate>
-                        {item.title}
-                      </Text>
-                      <Group gap={6} wrap="nowrap" visibleFrom="md">
-                        {item.labelIds.map((id) => {
-                          const label = labelById.get(id);
-                          return label ? <LabelBadge key={id} label={label} /> : null;
-                        })}
-                      </Group>
-                      {sub && (
-                        <Text
-                          size="xs"
-                          {...(sub.archivedAt && { c: "dimmed" })}
-                          visibleFrom="md"
-                          truncate
-                          maw={120}
-                        >
-                          {sub.name}
-                          {sub.archivedAt ? ` (${t("areas.archived")})` : ""}
-                        </Text>
-                      )}
-                      {weight && (
-                        <Box visibleFrom="md">
-                          <WeightBadge label={weight.label} />
-                        </Box>
-                      )}
-                      {item.dueDate && (
-                        <Text
-                          size="xs"
-                          c={overdue ? "red" : "dimmed"}
-                          fw={overdue ? 600 : undefined}
-                          visibleFrom="sm"
-                          style={{ flexShrink: 0 }}
-                        >
-                          {calendarDate(item.dueDate)}
-                        </Text>
-                      )}
-                      <Box visibleFrom="sm">
-                        <PriorityMenu
-                          value={item.priority}
-                          disabled={!writable}
-                          onChange={(priority) =>
-                            update.mutate({ id: item.id, patch: { priority } })
-                          }
-                        />
-                      </Box>
-                      <StatusMenu
-                        statuses={type.statuses}
-                        value={item.statusId}
-                        disabled={!writable}
-                        onChange={(statusId) => update.mutate({ id: item.id, patch: { statusId } })}
-                      />
-                      <AssigneeMenu
-                        members={members.data ?? []}
-                        value={item.assigneeId}
-                        disabled={!writable}
-                        onChange={(assigneeId) =>
-                          update.mutate({ id: item.id, patch: { assigneeId } })
-                        }
-                      />
-                    </Group>
-                  );
-                })}
+                {list.map((item, index) => (
+                  <WorkItemRow
+                    key={item.id}
+                    item={item}
+                    first={index === 0}
+                    subAreas={area.subAreas}
+                    writable={writable}
+                    onOpen={() => openItem(item)}
+                  />
+                ))}
                 {list.length === 0 && !(writable && quick === group) && (
                   <Text size="sm" c="dimmed" p="sm">
                     {t("workItems.emptyGroup")}

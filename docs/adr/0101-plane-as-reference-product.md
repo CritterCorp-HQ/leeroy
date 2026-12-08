@@ -29,6 +29,9 @@ Known deviations so far:
   modules and assignees.
 - **Sub-areas have no status, dates or lead** (Plane's modules do): they are lasting parts of an
   area; time-boxed goals are projects.
+- **Projects have Plane's module status but no lead, members, key or cover image**, and can be
+  archived at any time, in any status (Plane only archives completed or cancelled modules). A
+  project only groups work items; progress is counted by work items and never changes the status.
 - **Work items have no archive** (Plane archives and auto-archives): completed and cancelled serve
   that purpose. Archiving exists for areas and sub-areas.
 - **Status sets per type, English starter names:** the starter types come with fixed English names

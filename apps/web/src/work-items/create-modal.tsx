@@ -22,46 +22,72 @@ import { notifications } from "@mantine/notifications";
 import { IconAlertTriangle } from "@tabler/icons-react";
 import { type KeyboardEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useProjects } from "../projects/shared.tsx";
 import { MarkdownEditor } from "../structure/markdown.tsx";
 import { LabelPicker } from "../structure/pickers.tsx";
-import { type Area, useMembers, useWorkItemTypes } from "../structure/shared.tsx";
+import { type Area, useAreas, useMembers, useWorkItemTypes } from "../structure/shared.tsx";
 import { useCreateWorkItem } from "./mutations.ts";
 
+/**
+ * On an area page the area is preset; on a project page the project is, and the area is chosen in
+ * the dialog.
+ */
 export function CreateWorkItemModal({
   area,
   subAreaId,
+  projectId,
   opened,
   onClose,
 }: {
-  area: Area;
+  area?: Area | undefined;
   /** Preset on a sub-area page. */
   subAreaId?: string | undefined;
+  /** Preset on a project page. */
+  projectId?: string | undefined;
   opened: boolean;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
+  const projects = useProjects();
+  const project = projects.data?.find((p) => p.id === projectId);
   return (
     <Modal
       opened={opened}
       onClose={onClose}
       size="lg"
-      title={<Text fw={600}>{t("workItems.createTitle", { area: area.name })}</Text>}
+      keepMounted={false}
+      title={
+        <Text fw={600}>
+          {area
+            ? t("workItems.createTitle", { area: area.name })
+            : project
+              ? t("workItems.createTitleProject", { project: project.name })
+              : t("workItems.new")}
+        </Text>
+      }
     >
-      <CreateForm area={area} subAreaId={subAreaId} onClose={onClose} />
+      <CreateForm area={area} subAreaId={subAreaId} projectId={projectId} onClose={onClose} />
     </Modal>
   );
 }
 
 function CreateForm({
-  area,
+  area: presetArea,
   subAreaId: presetSubArea,
+  projectId: presetProject,
   onClose,
 }: {
-  area: Area;
+  area: Area | undefined;
   subAreaId: string | undefined;
+  projectId: string | undefined;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
+  const areas = useAreas();
+  const projects = useProjects();
+  const [areaId, setAreaId] = useState<string | null>(null);
+  const area = presetArea ?? areas.data?.find((a) => a.id === areaId);
+  const [projectId, setProjectId] = useState<string | null>(presetProject ?? null);
   const types = useWorkItemTypes();
   const members = useMembers();
   const create = useCreateWorkItem();
@@ -85,13 +111,14 @@ function CreateForm({
   const [createMore, setCreateMore] = useState(false);
 
   const datesOk = isDateOrderValid(startDate || null, dueDate || null);
-  const valid = normalizeTitle(title) !== null && datesOk && !!type && !!status;
+  const valid = normalizeTitle(title) !== null && datesOk && !!type && !!status && !!area;
 
   const submit = () => {
-    if (!valid || !type || !status) return;
+    if (!valid || !type || !status || !area) return;
     create.mutate(
       {
         areaId: area.id,
+        projectId,
         title,
         description,
         typeId: type.id,
@@ -154,6 +181,30 @@ function CreateForm({
             minRows={4}
           />
           <SimpleGrid cols={{ base: 1, sm: 2 }}>
+            {!presetArea && (
+              <Select
+                label={t("workItems.area")}
+                placeholder={t("workItems.chooseArea")}
+                required
+                allowDeselect={false}
+                data={(areas.data ?? []).map((a) => ({
+                  value: a.id,
+                  label: `${a.emoji ?? ""} ${a.name}`.trim(),
+                }))}
+                value={areaId}
+                onChange={(value) => {
+                  setAreaId(value);
+                  setSubAreaId(null);
+                }}
+              />
+            )}
+            <Select
+              label={t("workItems.project")}
+              clearable
+              data={(projects.data ?? []).map((p) => ({ value: p.id, label: p.name }))}
+              value={projectId}
+              onChange={setProjectId}
+            />
             <Select
               label={t("workItems.type")}
               allowDeselect={false}
@@ -175,7 +226,7 @@ function CreateForm({
             <Select
               label={t("workItems.subArea")}
               clearable
-              data={area.subAreas
+              data={(area?.subAreas ?? [])
                 .filter((s) => !s.archivedAt)
                 .map((s) => ({ value: s.id, label: s.name }))}
               value={subAreaId}

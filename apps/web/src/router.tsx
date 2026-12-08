@@ -40,6 +40,8 @@ import {
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { LanguageMenu, LanguageSubMenu } from "./language-menu.tsx";
+import { ProjectPage } from "./projects/project-page.tsx";
+import { ProjectsPage } from "./projects/projects-page.tsx";
 import { queryClient } from "./query-client.ts";
 import { AccountPage } from "./routes/account.tsx";
 import { LoginPage, SetupPage } from "./routes/auth.tsx";
@@ -404,6 +406,19 @@ const subAreaRoute = createRoute({
     return <AreaPage key={subAreaId} areaId={areaId} subAreaId={subAreaId} />;
   },
 });
+const projectsRoute = createRoute({
+  getParentRoute: () => workspaceRoute,
+  path: "/projects",
+  component: ProjectsPage,
+});
+const projectRoute = createRoute({
+  getParentRoute: () => workspaceRoute,
+  path: "/projects/$projectId",
+  component: function Project() {
+    const { projectId } = projectRoute.useParams();
+    return <ProjectPage key={projectId} projectId={projectId} />;
+  },
+});
 const labelsRoute = createRoute({
   getParentRoute: () => workspaceRoute,
   path: "/labels",
@@ -432,7 +447,11 @@ const workItemRoute = createRoute({
     const close = () => window.history.back();
     return (
       <>
-        <AreaPage areaId={peek.areaId} subAreaId={peek.subAreaId} />
+        {"projectId" in peek ? (
+          <ProjectPage projectId={peek.projectId} />
+        ) : (
+          <AreaPage areaId={peek.areaId} subAreaId={peek.subAreaId} />
+        )}
         <Drawer opened onClose={close} position="right" size="xl" padding="md" title={null}>
           <WorkItemDetailView workItemId={workItemId} onDeleted={close} />
         </Drawer>
@@ -478,6 +497,8 @@ export const router = createRouter({
         areasRoute,
         areaRoute,
         subAreaRoute,
+        projectsRoute,
+        projectRoute,
         workItemRoute,
         labelsRoute,
         membersRoute,
@@ -493,7 +514,7 @@ export const router = createRouter({
 declare module "@tanstack/history" {
   interface HistoryState {
     /** Set by a work item list that opens an item as a drawer: the list to show behind it. */
-    peek?: { areaId: string; subAreaId?: string };
+    peek?: { areaId: string; subAreaId?: string } | { projectId: string };
   }
 }
 

@@ -4,6 +4,7 @@ import { IconHome, IconLayoutGrid, IconSettings, IconTags, IconUsers } from "@ta
 import { Link, useRouterState } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { ProjectNav } from "../projects/project-nav.tsx";
 import { AreaNav } from "../structure/area-nav.tsx";
 
 type Section = "areas" | "labels" | "members" | "settings";
@@ -42,6 +43,8 @@ export function WorkspaceNav({ workspaceId, name }: { workspaceId: string; name:
       {link(t("workspace.overview"), icon(IconHome), "/workspaces/$workspaceId", overviewActive)}
       <Divider my="xs" />
       <AreaNav workspaceId={workspaceId} />
+      <Divider my="xs" />
+      <ProjectNav workspaceId={workspaceId} />
       <Divider my="xs" />
       <Box>
         <Text size="xs" fw={600} c="dimmed" tt="uppercase" px="sm" mb={2}>

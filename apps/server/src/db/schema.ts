@@ -288,6 +288,39 @@ export const subAreaOrders = pgTable(
   (t) => [primaryKey({ columns: [t.userId, t.subAreaId] }), index().on(t.workspaceId)],
 );
 
+// --- Projects across areas (ADR 0102, docs/domain/structure.md) ----------------------------------
+
+export const projectStatus = pgEnum("project_status", [
+  "backlog",
+  "planned",
+  "in_progress",
+  "paused",
+  "completed",
+  "cancelled",
+]);
+
+/** A goal that groups work items of several areas; owns no work items. Plane: module. */
+export const projects = pgTable(
+  "projects",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    name: text().notNull(),
+    description: text().notNull().default(""),
+    emoji: text(),
+    /** One of the Mantine color names in `COLOR_NAMES`; null = gray. */
+    color: text(),
+    status: projectStatus().notNull().default("backlog"),
+    startDate: date({ mode: "string" }),
+    targetDate: date({ mode: "string" }),
+    /** Set while the project is archived; its name stays reserved. */
+    archivedAt: timestamp({ withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex("projects_workspace_name").on(t.workspaceId, sql`lower(${t.name})`)],
+);
+
 // --- Work items (ADR 0102, docs/domain/work-items.md) ------------------------------------------
 
 export const statusGroup = pgEnum("status_group", [
@@ -407,6 +440,8 @@ export const workItems = pgTable(
     dueDate: date({ mode: "string" }),
     priority: priority().notNull().default("none"),
     weightStepId: uuid().references(() => weightSteps.id, { onDelete: "set null" }),
+    /** At most one project; deleting the project keeps the work item. */
+    projectId: uuid().references(() => projects.id, { onDelete: "set null" }),
     createdBy: text().references(() => users.id, { onDelete: "set null" }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -416,6 +451,7 @@ export const workItems = pgTable(
     index().on(t.workspaceId),
     index().on(t.subAreaId),
     index().on(t.assigneeId),
+    index().on(t.projectId),
   ],
 );
 

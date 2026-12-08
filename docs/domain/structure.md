@@ -53,7 +53,43 @@ the sidebar). Stored in `area_orders` / `sub_area_orders`; without rows a member
 order, and new entries come after ordered ones (`mergeOrder` in `packages/core`). Rows go with the
 member.
 
+## Projects
+
+A **project** groups work items from several areas (a family planner touching house, home
+automation and homelab). It has no work items of its own: every work item keeps exactly one area
+and is in at most one project (`work_items.project_id`, `ON DELETE SET NULL`).
+
+- **Fields:** name (≤ 80 characters, unique per workspace case-insensitively, archived projects
+  included; a conflict is a 409), description (Markdown), emoji, color, start and target date
+  (target ≥ start; work items' dates are not checked against them). A target date in the past is
+  shown red unless the project is completed or cancelled.
+- **Project status** (`backlog`, `planned`, `in_progress`, `paused`, `completed`, `cancelled`, default
+  `backlog`): a fixed set as for Plane modules, unrelated to work item types and status groups,
+  set by hand only.
+- **Archive:** any status, any time. An archived project is out of the navigation and can't be
+  assigned; work items keep it and show it marked as archived. Its name stays reserved. **Delete**
+  is permanent and keeps the work items.
+- **Roles:** owners and editors create, edit, archive, restore and delete; viewers read. Putting a
+  work item into a project is an ordinary work item edit.
+- **Work items:** moving to another area keeps the project. Work items in archived areas are
+  read-only, so their project can't change.
+- **Progress:** counts by number of work items per status group; "x of y done" with y = all except
+  cancelled, x = completed. Work items in archived areas are not counted (`projectProgress` in
+  `packages/core`). Progress by weight comes with the weight issue.
+
+### Screens
+
+Sidebar section "Projects" below "Areas" (projects in progress, paused, planned or backlog, sorted
+by status, target date, name; "+", "All projects"), the overview `/workspaces/:id/projects`
+(grouped by status, collapsed archive), and the project page `/workspaces/:id/projects/:projectId`:
+work items grouped by area in the member's area order, each group with its own progress,
+finished ones behind "n done", quick create per group, **C** with the project preset, "Add
+existing" (search by title or identifier) and "Remove from project". Work items of archived areas
+are hidden behind a hint.
+
 ## API
+
+Project routes are listed below the area routes.
 
 Session only; tokens come with the API issue. All under `/api/workspaces/:workspaceId`.
 
@@ -65,7 +101,16 @@ Session only; tokens come with the API issue. All under `/api/workspaces/:worksp
 | `PATCH/DELETE /areas/:areaId/sub-areas/:subAreaId`     | edit, archive / delete                                 |
 | `PUT /area-order`, `PUT /areas/:areaId/sub-area-order` | `{ ids }` in the caller's order                        |
 
-Claim names for tokens (ADR 0103): `structure:read`, `structure:write`.
+| `GET/POST /projects` (`?archived=true`) | list (with counts per status group) / create |
+| `GET/PATCH/DELETE /projects/:projectId` | one project (counts per area); archive via `PATCH` |
+| `PATCH /work-items/:id { projectId \| null }` | put into / take out of a project |
+| `GET /work-items?areaId=…` or `?projectId=…` or `?q=…` | list by area or project; `q` searches (≤ 20 hits) |
+
+Claim names for tokens (ADR 0103): `structure:read`, `structure:write`. For the API issue: reading
+projects needs `structure:read`; creating, changing, archiving and deleting them needs
+`structure:write` and a token scoped to the whole workspace (projects span areas); putting a work
+item into a project needs `work_items:write`; for an area-scoped token, counts include only work
+items in its scope.
 
 ## Screens
 

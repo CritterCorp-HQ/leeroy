@@ -15,6 +15,7 @@ import type { Today } from "./lib/clock.ts";
 import { type CsrfLog, csrfMiddleware } from "./lib/csrf.ts";
 import type { SecretBox } from "./lib/secret-box.ts";
 import { jsonBody } from "./lib/validate.ts";
+import { projectRoutes } from "./projects/routes.ts";
 import { structureRoutes } from "./structure/routes.ts";
 import { type UpdaterClient, UpdaterError } from "./system/updater-client.ts";
 import { workItemRoutes } from "./work-items/routes.ts";
@@ -188,6 +189,7 @@ export function createApi({
       // Domain routes: one `.route("/workspaces", …Routes({ db, mw }))` per area, see
       // workspaces/routes.ts for the access checks.
       .route("/workspaces", structureRoutes({ db, mw }))
+      .route("/workspaces", projectRoutes({ db, mw }))
       .route("/workspaces", workItemRoutes({ db, mw }))
   );
 }
