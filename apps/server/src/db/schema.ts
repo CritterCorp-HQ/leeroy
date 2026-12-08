@@ -3,6 +3,7 @@
  * - Everything a user can see belongs to exactly one workspace.
  * - Platform tables (users, auth, workspaces, invitations) come first, domain tables after them.
  */
+import type { Attribute, AttributeRule } from "@leeroy/core";
 import { sql } from "drizzle-orm";
 import {
   type AnyPgColumn,
@@ -10,6 +11,8 @@ import {
   date,
   index,
   integer,
+  jsonb,
+  numeric,
   pgEnum,
   pgTable,
   primaryKey,
@@ -226,6 +229,8 @@ export const areas = pgTable(
     emoji: text(),
     /** One of the Mantine color names in `COLOR_NAMES`; null = gray. */
     color: text(),
+    /** The type quick create uses; always one of the area's allowed types (`areaTypes`). */
+    defaultTypeId: uuid().references((): AnyPgColumn => workItemTypes.id),
     /** Set while the area is archived (read-only, out of the navigation). */
     archivedAt: timestamp({ withTimezone: true }),
     /** Last number given to a work item of this area; only ever goes up, so numbers aren't reused. */
@@ -340,6 +345,8 @@ export const weightScales = pgTable(
     id: id(),
     workspaceId: workspaceId(),
     name: text().notNull(),
+    /** Shown after numbers (`h`, `SP`); empty = none. */
+    unit: text().notNull().default(""),
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex("weight_scales_workspace_name").on(t.workspaceId, sql`lower(${t.name})`)],
@@ -354,11 +361,14 @@ export const weightSteps = pgTable(
       .notNull()
       .references(() => weightScales.id, { onDelete: "cascade" }),
     label: text().notNull(),
-    /** For sums; null for steps that are only a label. */
-    value: integer(),
+    /** For sums: every step of a scale has one or none does; up to two decimals. */
+    value: numeric({ precision: 10, scale: 2, mode: "number" }),
     position: integer().notNull(),
   },
-  (t) => [index().on(t.scaleId)],
+  (t) => [
+    index().on(t.scaleId),
+    uniqueIndex("weight_steps_scale_label").on(t.scaleId, sql`lower(${t.label})`),
+  ],
 );
 
 export const workItemTypes = pgTable(
@@ -371,9 +381,15 @@ export const workItemTypes = pgTable(
     icon: text().notNull(),
     /** Mantine color name. */
     color: text().notNull(),
+    description: text().notNull().default(""),
+    /** Rule per attribute (`required`/`allowed`/`forbidden`); missing = allowed (`resolveAttributeRules`). */
+    attributeRules: jsonb()
+      .$type<Partial<Record<Attribute, AttributeRule>>>()
+      .notNull()
+      .default({}),
     /** The scale weights of this type are chosen from; null = the type has no weight. */
     weightScaleId: uuid().references(() => weightScales.id, { onDelete: "set null" }),
-    /** Order in pickers; the first type is the default for new work items. */
+    /** Workspace-wide order (pickers, filters, default type of new areas). */
     position: integer().notNull(),
     createdAt: createdAt(),
   },
@@ -398,7 +414,29 @@ export const statuses = pgTable(
   },
   (t) => [
     index().on(t.typeId),
+    uniqueIndex("statuses_type_name").on(t.typeId, sql`lower(${t.name})`),
     uniqueIndex("statuses_one_default_per_type").on(t.typeId).where(sql`${t.isDefault}`),
+  ],
+);
+
+/** A type allowed in an area, with the area's optional weight scale override (#8, #9). */
+export const areaTypes = pgTable(
+  "area_types",
+  {
+    workspaceId: workspaceId(),
+    areaId: uuid()
+      .notNull()
+      .references(() => areas.id, { onDelete: "cascade" }),
+    typeId: uuid()
+      .notNull()
+      .references(() => workItemTypes.id, { onDelete: "cascade" }),
+    /** Replaces the type's scale in this area; null = as the type. */
+    weightScaleId: uuid().references(() => weightScales.id),
+  },
+  (t) => [
+    primaryKey({ columns: [t.areaId, t.typeId] }),
+    index().on(t.typeId),
+    index().on(t.workspaceId),
   ],
 );
 

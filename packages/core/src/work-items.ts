@@ -100,7 +100,8 @@ export const STARTER_WEIGHT_SCALE = {
   ],
 } as const;
 
-const TASK_STATUSES = [
+/** The standard status set (Backlog, Todo, In Progress, Done, Cancelled); a new type can start from it. */
+export const TASK_STATUSES = [
   { name: "Backlog", group: "backlog" },
   { name: "Todo", group: "unstarted" },
   { name: "In Progress", group: "started" },

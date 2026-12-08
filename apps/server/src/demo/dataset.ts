@@ -12,6 +12,26 @@ export interface DemoLabel {
   color?: string;
 }
 
+export interface DemoScale {
+  name: string;
+  unit?: string;
+  steps: { label: string; value?: number }[];
+}
+
+/** A custom type; its statuses are the standard set renamed and regrouped, in this order. */
+export interface DemoType {
+  name: string;
+  icon: string;
+  color: string;
+  description?: string;
+  statuses: {
+    name: string;
+    group: "backlog" | "unstarted" | "started" | "completed" | "cancelled";
+  }[];
+  /** Attribute rules; weight is forbidden because the type has no scale. */
+  attributes?: Record<string, "required" | "allowed" | "forbidden">;
+}
+
 export interface DemoArea {
   name: string;
   key: string;
@@ -21,6 +41,10 @@ export interface DemoArea {
   /** Archived after its work items were created. */
   archived?: boolean;
   subAreas: string[];
+  /** Names of the types the area allows; default all. */
+  allowedTypes?: string[];
+  /** Type name → name of the scale the area uses for it. */
+  scaleOverrides?: Record<string, string>;
 }
 
 export interface DemoProject {
@@ -39,8 +63,8 @@ export interface DemoWorkItem {
   /** Key of its area. */
   area: string;
   title: string;
-  /** Name of a starter type; default task. */
-  type?: "Task" | "Issue" | "Epic";
+  /** Name of a type; default task. */
+  type?: string;
   /** Name of a status of that type; default its first. */
   status?: string;
   subArea?: string;
@@ -48,7 +72,7 @@ export interface DemoWorkItem {
   project?: string;
   assignee?: "owner" | "partner";
   priority?: "urgent" | "high" | "medium" | "low" | "none";
-  /** Step label of the type's scale (Small, Medium, Large). */
+  /** Step label of the scale the type has in the area (Small, Medium, Large, 5, 16, …). */
   weight?: string;
   labels?: string[];
   description?: string;
@@ -62,6 +86,10 @@ export interface DemoWorkItem {
 
 export interface DemoWorkspace {
   name: string;
+  scales?: DemoScale[];
+  types?: DemoType[];
+  /** Attribute rules of existing types (by name). */
+  typeRules?: { type: string; attributes: Record<string, "required" | "allowed" | "forbidden"> }[];
   labels?: DemoLabel[];
   areas?: DemoArea[];
   projects?: DemoProject[];
@@ -107,6 +135,35 @@ export function demoDataset({ today }: { today: string }): DemoDataset {
     invitation: { email: "oma.ilse@example.com", role: "viewer" },
     main: {
       name: "Zuhause",
+      scales: [
+        {
+          name: "Fibonacci",
+          unit: "SP",
+          steps: [1, 2, 3, 5, 8, 13, 21].map((value) => ({ label: String(value), value })),
+        },
+        {
+          name: "Stunden",
+          unit: "h",
+          steps: [1, 2, 4, 8, 16].map((value) => ({ label: String(value), value })),
+        },
+      ],
+      types: [
+        {
+          name: "Anschaffung",
+          icon: "IconShoppingCart",
+          color: "teal",
+          description: "Etwas, das erst verglichen und gekauft werden muss.",
+          statuses: [
+            { name: "Idee", group: "backlog" },
+            { name: "Vergleichen", group: "started" },
+            { name: "Bestellt", group: "started" },
+            { name: "Angekommen", group: "completed" },
+            { name: "Verworfen", group: "cancelled" },
+          ],
+          attributes: { weight: "forbidden", dueDate: "allowed" },
+        },
+      ],
+      typeRules: [{ type: "Issue", attributes: { description: "required" } }],
       labels: [
         { name: "Hardware", color: "teal" },
         { name: "Software", color: "indigo" },
@@ -123,6 +180,8 @@ export function demoDataset({ today }: { today: string }): DemoDataset {
           description:
             "Alles, was **online** läuft: Mail, DNS und die Webserver.\n\n- Domains und Zertifikate\n- Backups der Server",
           subAreas: ["Mail", "DNS", "Webserver"],
+          allowedTypes: ["Task", "Issue", "Epic"],
+          scaleOverrides: { Task: "Fibonacci", Epic: "Fibonacci" },
         },
         {
           name: "Homelab",
@@ -131,6 +190,8 @@ export function demoDataset({ today }: { today: string }): DemoDataset {
           color: "teal",
           description: "Server im Keller, Netzwerk und alles, was darauf läuft.",
           subAreas: ["Backup", "Monitoring"],
+          allowedTypes: ["Task", "Issue", "Epic"],
+          scaleOverrides: { Task: "Stunden" },
         },
         {
           name: "Hausautomatisierung",
@@ -138,6 +199,7 @@ export function demoDataset({ today }: { today: string }): DemoDataset {
           emoji: "💡",
           color: "yellow",
           subAreas: ["Licht", "Heizung", "Sensoren"],
+          allowedTypes: ["Task", "Issue", "Anschaffung"],
         },
         {
           name: "Haus",
@@ -145,6 +207,7 @@ export function demoDataset({ today }: { today: string }): DemoDataset {
           emoji: "🏠",
           color: "orange",
           subAreas: ["Garten", "Küche", "Werkstatt"],
+          allowedTypes: ["Task", "Issue", "Anschaffung"],
         },
         { name: "Umzug", key: "UMZ", emoji: "📦", archived: true, subAreas: [] },
       ],
@@ -177,7 +240,7 @@ export function demoDataset({ today }: { today: string }): DemoDataset {
           subArea: "Backup",
           assignee: "owner",
           priority: "high",
-          weight: "Large",
+          weight: "16",
           labels: ["Hardware", "Software"],
           description:
             "Ein zweiter Rechner nimmt nächtlich die Backups an.\n\n- [x] Festplatten bestellen\n- [ ] Borg einrichten\n- [ ] Wiederherstellung testen",
@@ -191,7 +254,7 @@ export function demoDataset({ today }: { today: string }): DemoDataset {
           subArea: "Monitoring",
           assignee: "partner",
           priority: "medium",
-          weight: "Small",
+          weight: "2",
           labels: ["Software"],
           due: day(-2),
         },
@@ -200,7 +263,7 @@ export function demoDataset({ today }: { today: string }): DemoDataset {
           title: "Alarm bei vollem Datenträger",
           subArea: "Monitoring",
           priority: "low",
-          weight: "Small",
+          weight: "1",
         },
         {
           area: "HL",
@@ -226,14 +289,23 @@ export function demoDataset({ today }: { today: string }): DemoDataset {
         },
         {
           area: "HAUS",
-          title: "Zweites Solarmodul anschließen",
+          title: "Zweites Solarmodul",
+          type: "Anschaffung",
           project: "Photovoltaik-Erweiterung",
-          status: "Todo",
+          status: "Bestellt",
           assignee: "partner",
           priority: "high",
-          weight: "Medium",
           labels: ["Hardware", "Einkauf"],
           due: day(14),
+        },
+        {
+          area: "HAUS",
+          title: "Werkbankleuchte",
+          type: "Anschaffung",
+          status: "Vergleichen",
+          subArea: "Werkstatt",
+          priority: "low",
+          labels: ["Einkauf"],
         },
         {
           area: "HA",
@@ -249,6 +321,7 @@ export function demoDataset({ today }: { today: string }): DemoDataset {
         {
           area: "HA",
           title: "Heizungssteuerung zeigt falsche Temperatur",
+          description: "Das Display im Flur zeigt 3 Grad mehr als das Thermometer daneben.",
           type: "Issue",
           subArea: "Heizung",
           priority: "medium",
@@ -289,6 +362,7 @@ export function demoDataset({ today }: { today: string }): DemoDataset {
         {
           area: "HAUS",
           title: "Wasserhahn in der Küche tropft",
+          description: "Der Hahn tropft auch bei geschlossenem Hebel, vor allem nachts.",
           type: "Issue",
           status: "New",
           subArea: "Küche",
@@ -310,7 +384,7 @@ export function demoDataset({ today }: { today: string }): DemoDataset {
           subArea: "Webserver",
           assignee: "owner",
           priority: "high",
-          weight: "Small",
+          weight: "2",
           labels: ["Sicherheit"],
           due: day(6),
         },
@@ -324,6 +398,7 @@ export function demoDataset({ today }: { today: string }): DemoDataset {
         {
           area: "DI",
           title: "Mails kommen verspätet an",
+          description: "Mails von einem Anbieter brauchen teils über eine Stunde.",
           type: "Issue",
           status: "Resolved",
           subArea: "Mail",
@@ -336,7 +411,7 @@ export function demoDataset({ today }: { today: string }): DemoDataset {
           status: "In Progress",
           subArea: "DNS",
           assignee: "owner",
-          weight: "Large",
+          weight: "13",
           labels: ["Software"],
         },
         {
@@ -389,7 +464,7 @@ export function demoDataset({ today }: { today: string }): DemoDataset {
           project: "Digitaler Familienplaner",
           status: "Done",
           assignee: "owner",
-          weight: "Medium",
+          weight: "4",
           labels: ["Software"],
         },
         {
@@ -398,7 +473,7 @@ export function demoDataset({ today }: { today: string }): DemoDataset {
           project: "Digitaler Familienplaner",
           status: "In Progress",
           assignee: "partner",
-          weight: "Small",
+          weight: "2",
         },
         {
           area: "HL",
@@ -441,7 +516,7 @@ export function demoDataset({ today }: { today: string }): DemoDataset {
           title: "Wechselrichter-Firmware aktualisieren",
           status: "In Progress",
           assignee: "owner",
-          relations: [{ kind: "blocks", to: "Zweites Solarmodul anschließen" }],
+          relations: [{ kind: "blocks", to: "Zweites Solarmodul" }],
         },
         {
           area: "HA",
@@ -453,6 +528,7 @@ export function demoDataset({ today }: { today: string }): DemoDataset {
         {
           area: "HA",
           title: "Lampe im Vorgarten bleibt aus",
+          description: "Gleicher Fehler wie beim Licht im Vorgarten, vermutlich dasselbe Problem.",
           type: "Issue",
           status: "Not a problem",
           subArea: "Licht",

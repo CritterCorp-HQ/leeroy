@@ -29,6 +29,13 @@
       "when": 1796719918116,
       "tag": "0003_relations",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796720465933,
+      "tag": "0004_types_and_weight_scales",
+      "breakpoints": true
     }
   ]
 }

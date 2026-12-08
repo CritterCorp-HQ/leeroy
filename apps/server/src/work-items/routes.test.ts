@@ -268,8 +268,8 @@ describe("creating work items", () => {
       typeId: type("Issue").id,
       weightStepId: step,
     });
-    expect(res.status).toBe(400);
-    expect(await json(res)).toMatchObject({ error: "weight_not_allowed" });
+    expect(res.status).toBe(422);
+    expect(await json(res)).toMatchObject({ error: "attribute_forbidden", forbidden: ["weight"] });
   });
 
   it("doesn't assign viewers", async () => {

@@ -7,17 +7,18 @@
  * in the workspace, so an id of another workspace is refused like one that doesn't exist.
  */
 import {
+  type Attribute,
+  type AttributeValues,
   COLOR_NAMES,
+  forbiddenWithValue,
+  hasValue,
   isDateOrderValid,
   MAX_WORK_ITEM_DESCRIPTION_LENGTH,
-  mapStatusOnTypeChange,
+  missingRequired,
   normalizeLabelName,
   normalizeTitle,
   PRIORITIES,
-  type StatusGroup,
   statusBelongsToType,
-  weightAfterTypeChange,
-  weightStepBelongsToType,
   workItemIdentifier,
 } from "@leeroy/core";
 import { and, asc, eq, ilike, inArray, isNull, ne, or, sql } from "drizzle-orm";
@@ -29,19 +30,23 @@ import {
   areas,
   labels,
   projects,
-  statuses,
   subAreas,
-  weightScales,
-  weightSteps,
   workItemLabels,
   workItems,
-  workItemTypes,
   workspaceMembers,
 } from "../db/schema.ts";
 import { uniqueViolation } from "../lib/db-errors.ts";
 import { calendarDate } from "../lib/schemas.ts";
 import { isUuid } from "../lib/uuid.ts";
 import { jsonBody, queryParams } from "../lib/validate.ts";
+import {
+  type Config,
+  effectiveScale,
+  findType,
+  isAllowedInArea,
+  loadConfig,
+  planConversion,
+} from "../types/config.ts";
 import { checkParent, derived, detailExtras, loadGraph } from "./relations.ts";
 
 const id = z.string().refine(isUuid, "not an id");
@@ -144,6 +149,20 @@ const areaArchived = {
   error: "area_archived" as const,
   message: "The area is archived; its work items are read-only.",
 };
+const typeNotAllowed = {
+  error: "type_not_allowed" as const,
+  message: "The type is not allowed in this area.",
+};
+const forbiddenBody = (forbidden: Attribute[]) => ({
+  error: "attribute_forbidden" as const,
+  message: "The type does not allow these attributes.",
+  forbidden,
+});
+const missingBody = (missing: Attribute[]) => ({
+  error: "missing_required" as const,
+  message: "The type requires these attributes.",
+  missing,
+});
 const invalid = (field: string, message = "Unknown or not allowed here.") => ({
   error: "invalid_reference" as const,
   field,
@@ -157,57 +176,6 @@ export function workItemRoutes({
   db: Database;
   mw: ReturnType<typeof authMiddleware>;
 }) {
-  /** The types of a workspace with their status sets and scales, in picker order. */
-  async function loadTypes(workspaceId: string) {
-    const [types, statusRows, scales, steps] = await Promise.all([
-      db
-        .select()
-        .from(workItemTypes)
-        .where(eq(workItemTypes.workspaceId, workspaceId))
-        .orderBy(asc(workItemTypes.position)),
-      db
-        .select()
-        .from(statuses)
-        .where(eq(statuses.workspaceId, workspaceId))
-        .orderBy(asc(statuses.position)),
-      db.select().from(weightScales).where(eq(weightScales.workspaceId, workspaceId)),
-      db
-        .select()
-        .from(weightSteps)
-        .where(eq(weightSteps.workspaceId, workspaceId))
-        .orderBy(asc(weightSteps.position)),
-    ]);
-    return types.map((type) => {
-      const scale = scales.find((s) => s.id === type.weightScaleId);
-      return {
-        id: type.id,
-        name: type.name,
-        icon: type.icon,
-        color: type.color,
-        position: type.position,
-        statuses: statusRows
-          .filter((s) => s.typeId === type.id)
-          .map((s) => ({
-            id: s.id,
-            name: s.name,
-            group: s.group,
-            color: s.color,
-            isDefault: s.isDefault,
-          })),
-        weightScale: scale
-          ? {
-              id: scale.id,
-              name: scale.name,
-              steps: steps
-                .filter((step) => step.scaleId === scale.id)
-                .map((step) => ({ id: step.id, label: step.label, value: step.value })),
-            }
-          : null,
-      };
-    });
-  }
-  type LoadedType = Awaited<ReturnType<typeof loadTypes>>[number];
-
   const itemFields = {
     id: workItems.id,
     areaId: workItems.areaId,
@@ -344,21 +312,19 @@ export function workItemRoutes({
     }
   };
 
-  const weightFor = (type: LoadedType, stepId: string | null | undefined) => {
+  /** The weight step to store: it must be a step of the scale the type has in the area. */
+  const weightFor = (
+    config: Config,
+    areaId: string,
+    typeId: string,
+    stepId: string | null | undefined,
+  ) => {
     if (stepId === null || stepId === undefined) return { ok: true as const, stepId: null };
-    if (type.weightScale === null) {
-      return {
-        ok: false as const,
-        error: {
-          error: "weight_not_allowed" as const,
-          message: "This type has no weight.",
-        },
-      };
-    }
-    if (
-      !weightStepBelongsToType({ statuses: type.statuses, weightScale: type.weightScale }, stepId)
-    )
-      return { ok: false as const, error: invalid("weightStepId") };
+    const scale = effectiveScale(config, areaId, typeId);
+    if (scale === null)
+      return { ok: false as const, status: 422 as const, error: forbiddenBody(["weight"]) };
+    if (!scale.steps.some((step) => step.id === stepId))
+      return { ok: false as const, status: 400 as const, error: invalid("weightStepId") };
     return { ok: true as const, stepId };
   };
 
@@ -405,9 +371,13 @@ export function workItemRoutes({
           if (!area) return c.json(invalid("areaId"), 400);
           if (area.archivedAt) return c.json(areaArchived, 409);
 
-          const types = await loadTypes(workspaceId);
-          const type = input.typeId ? types.find((t) => t.id === input.typeId) : types[0];
+          const config = await loadConfig(db, workspaceId);
+          const type = findType(
+            config,
+            input.typeId ?? config.defaultTypes.get(area.id) ?? config.types[0]?.id ?? "",
+          );
           if (!type) return c.json(invalid("typeId"), 400);
+          if (!isAllowedInArea(config, area.id, type.id)) return c.json(typeNotAllowed, 422);
           const status = input.statusId
             ? type.statuses.find((s) => s.id === input.statusId)
             : type.statuses.find((s) => s.isDefault);
@@ -417,8 +387,8 @@ export function workItemRoutes({
             return c.json(invalid("subAreaId"), 400);
           if (input.projectId && !(await assignableProject(workspaceId, input.projectId)))
             return c.json(invalid("projectId"), 400);
-          const weight = weightFor(type, input.weightStepId);
-          if (!weight.ok) return c.json(weight.error, 400);
+          const weight = weightFor(config, area.id, type.id, input.weightStepId);
+          if (!weight.ok) return c.json(weight.error, weight.status);
           if (input.assigneeId && !(await canBeAssigned(workspaceId, input.assigneeId)))
             return c.json(invalid("assigneeId", "Only owners and editors can be assigned."), 400);
           if (await unknownLabels(workspaceId, input.labelIds ?? []))
@@ -431,6 +401,20 @@ export function workItemRoutes({
               },
               400,
             );
+
+          const values: AttributeValues = {
+            description: input.description ?? "",
+            assigneeId: input.assigneeId ?? null,
+            startDate: input.startDate ?? null,
+            dueDate: input.dueDate ?? null,
+            priority: input.priority ?? "none",
+            labelIds: input.labelIds ?? [],
+            weightStepId: weight.stepId,
+          };
+          const forbidden = forbiddenWithValue(type.attributes, values);
+          if (forbidden.length > 0) return c.json(forbiddenBody(forbidden), 422);
+          const missing = missingRequired(type.attributes, values);
+          if (missing.length > 0) return c.json(missingBody(missing), 422);
 
           if (input.parentId) {
             const parent = (await loadGraph(db, workspaceId)).nodes.get(input.parentId);
@@ -487,10 +471,9 @@ export function workItemRoutes({
           if (item.areaArchivedAt) return c.json(areaArchived, 409);
           const input = c.req.valid("json");
 
-          const types = await loadTypes(workspaceId);
-          const currentType = types.find((t) => t.id === item.typeId);
-          const currentStatus = currentType?.statuses.find((s) => s.id === item.statusId);
-          if (!currentType || !currentStatus) throw new Error("work item without type or status");
+          const config = await loadConfig(db, workspaceId);
+          const currentType = findType(config, item.typeId);
+          if (!currentType) throw new Error("work item without type");
 
           // Moving to another area: next number there, the sub-area is cleared.
           const moving = input.areaId !== undefined && input.areaId !== item.areaId;
@@ -501,39 +484,106 @@ export function workItemRoutes({
           }
           const areaId = moving ? (input.areaId as string) : item.areaId;
 
-          const type =
-            input.typeId !== undefined ? types.find((t) => t.id === input.typeId) : currentType;
+          const type = input.typeId !== undefined ? findType(config, input.typeId) : currentType;
           if (!type) return c.json(invalid("typeId"), 400);
           const typeChanged = type.id !== currentType.id;
+          // The type must be allowed where the work item ends up; a move into an area that
+          // doesn't allow it works only with a new type in the same request.
+          if ((moving || typeChanged) && !isAllowedInArea(config, areaId, type.id))
+            return c.json(typeNotAllowed, 422);
 
+          const labelRows = await db
+            .select({ labelId: workItemLabels.labelId })
+            .from(workItemLabels)
+            .where(eq(workItemLabels.workItemId, item.id));
+          const before: AttributeValues = {
+            description: item.description,
+            assigneeId: item.assigneeId,
+            startDate: item.startDate,
+            dueDate: item.dueDate,
+            priority: item.priority as AttributeValues["priority"],
+            labelIds: labelRows.map((l) => l.labelId),
+            weightStepId: item.weightStepId,
+          };
+
+          // A new type or area converts the work item first (status by group, forbidden values
+          // cleared, weight only on the same scale); explicit values in the request win.
           let statusId = item.statusId;
+          let base = before;
+          let cleared: Attribute[] = [];
+          let weightCleared = false;
+          if (moving || typeChanged) {
+            const plan = planConversion(
+              {
+                id: item.id,
+                areaId: item.areaId,
+                typeId: item.typeId,
+                statusId: item.statusId,
+                values: before,
+              },
+              currentType,
+              type,
+              effectiveScale(config, item.areaId, currentType.id)?.id ?? null,
+              effectiveScale(config, areaId, type.id)?.id ?? null,
+            );
+            if (!plan) return c.json(invalid("typeId"), 400);
+            statusId = plan.statusId;
+            base = plan.values;
+            cleared = plan.cleared;
+            weightCleared = plan.weightCleared;
+          }
           if (input.statusId !== undefined) {
             if (!statusBelongsToType(type, input.statusId)) return c.json(invalid("statusId"), 400);
             statusId = input.statusId;
-          } else if (typeChanged) {
-            const mapped = mapStatusOnTypeChange(
-              currentStatus.group as StatusGroup,
-              type.statuses.map((s) => ({ id: s.id, group: s.group, isDefault: s.isDefault })),
-            );
-            if (!mapped) return c.json(invalid("typeId"), 400);
-            statusId = mapped;
           }
 
-          let weightStepId = item.weightStepId;
-          let weightCleared = false;
+          let weightStepId = base.weightStepId;
           if (input.weightStepId !== undefined) {
-            const weight = weightFor(type, input.weightStepId);
-            if (!weight.ok) return c.json(weight.error, 400);
+            const weight = weightFor(config, areaId, type.id, input.weightStepId);
+            if (!weight.ok) return c.json(weight.error, weight.status);
             weightStepId = weight.stepId;
-          } else if (typeChanged) {
-            const after = weightAfterTypeChange(
-              currentType.weightScale,
-              type.weightScale,
-              item.weightStepId,
-            );
-            weightStepId = after.stepId;
-            weightCleared = after.cleared;
           }
+          const after: AttributeValues = {
+            description: input.description ?? base.description,
+            assigneeId: input.assigneeId !== undefined ? input.assigneeId : base.assigneeId,
+            startDate: input.startDate !== undefined ? input.startDate : base.startDate,
+            dueDate: input.dueDate !== undefined ? input.dueDate : base.dueDate,
+            priority: input.priority ?? base.priority,
+            labelIds: input.labelIds ?? base.labelIds,
+            weightStepId,
+          };
+          const touched: Attribute[] = [
+            ...(input.description !== undefined ? (["description"] as const) : []),
+            ...(input.assigneeId !== undefined ? (["assignee"] as const) : []),
+            ...(input.startDate !== undefined ? (["startDate"] as const) : []),
+            ...(input.dueDate !== undefined ? (["dueDate"] as const) : []),
+            ...(input.priority !== undefined ? (["priority"] as const) : []),
+            ...(input.labelIds !== undefined ? (["labels"] as const) : []),
+            ...(input.weightStepId !== undefined ? (["weight"] as const) : []),
+          ];
+          // Values the request sets can't be ones the type forbids.
+          const forbidden = forbiddenWithValue(type.attributes, after).filter((a) =>
+            touched.includes(a),
+          );
+          if (forbidden.length > 0) return c.json(forbiddenBody(forbidden), 422);
+          // Required: refused where the request would clear a value; existing gaps stay. A
+          // weight lost to another scale must be replaced in the same request.
+          const missing = missingRequired(type.attributes, after).filter(
+            (a) =>
+              touched.includes(a) ||
+              (a === "weight" && weightCleared && hasValue("weight", before)),
+          );
+          if (missing.length > 0) return c.json(missingBody(missing), 422);
+          weightCleared = weightCleared && after.weightStepId === null;
+
+          if (
+            input.assigneeId &&
+            input.assigneeId !== item.assigneeId &&
+            !(await canBeAssigned(workspaceId, input.assigneeId))
+          )
+            return c.json(invalid("assigneeId", "Only owners and editors can be assigned."), 400);
+          if (input.labelIds && (await unknownLabels(workspaceId, input.labelIds)))
+            return c.json(invalid("labelIds"), 400);
 
           let subAreaId = moving ? null : item.subAreaId;
           if (input.subAreaId !== undefined) {
@@ -555,17 +605,7 @@ export function workItemRoutes({
           )
             return c.json(invalid("projectId"), 400);
 
-          if (
-            input.assigneeId &&
-            input.assigneeId !== item.assigneeId &&
-            !(await canBeAssigned(workspaceId, input.assigneeId))
-          )
-            return c.json(invalid("assigneeId", "Only owners and editors can be assigned."), 400);
-          if (input.labelIds && (await unknownLabels(workspaceId, input.labelIds)))
-            return c.json(invalid("labelIds"), 400);
-
-          const startDate = input.startDate !== undefined ? input.startDate : item.startDate;
-          const dueDate = input.dueDate !== undefined ? input.dueDate : item.dueDate;
+          const { startDate, dueDate } = after;
           if (!isDateOrderValid(startDate, dueDate))
             return c.json(
               {
@@ -591,20 +631,25 @@ export function workItemRoutes({
                 ...(moving && { number: await nextNumber(tx, areaId) }),
                 typeId: type.id,
                 statusId,
-                weightStepId,
+                weightStepId: after.weightStepId,
                 startDate,
                 dueDate,
+                description: after.description,
+                assigneeId: after.assigneeId,
+                priority: after.priority,
                 ...(input.title !== undefined && { title: input.title }),
-                ...(input.description !== undefined && { description: input.description }),
-                ...(input.assigneeId !== undefined && { assigneeId: input.assigneeId }),
-                ...(input.priority !== undefined && { priority: input.priority }),
               })
               .where(and(eq(workItems.workspaceId, workspaceId), eq(workItems.id, item.id)));
-            if (input.labelIds) await setLabels(tx, workspaceId, item.id, input.labelIds);
+            if (input.labelIds || cleared.includes("labels"))
+              await setLabels(tx, workspaceId, item.id, [...after.labelIds]);
           });
           const updated = await findItem(workspaceId, item.id);
           if (!updated) throw new Error("updated work item not found");
-          return c.json({ ...(await presentOne(updated)), weightCleared });
+          return c.json({
+            ...(await presentOne(updated)),
+            weightCleared,
+            clearedAttributes: cleared,
+          });
         },
       )
       .delete("/:workspaceId/work-items/:workItemId", requireWorkspaceRole("editor"), async (c) => {
@@ -615,11 +660,6 @@ export function workItemRoutes({
         await db.delete(workItems).where(eq(workItems.id, item.id));
         return c.body(null, 204);
       })
-
-      // --- Types (configurable with #8; for now the starter types) -----------------
-      .get("/:workspaceId/work-item-types", requireWorkspaceRole("viewer"), async (c) =>
-        c.json(await loadTypes(c.get("workspace").id)),
-      )
 
       // --- Labels --------------------------------------------------------------------
       .get("/:workspaceId/labels", requireWorkspaceRole("viewer"), async (c) => {

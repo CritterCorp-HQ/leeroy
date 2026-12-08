@@ -34,8 +34,12 @@ Known deviations so far:
   project only groups work items; progress is counted by work items and never changes the status.
 - **Work items have no archive** (Plane archives and auto-archives): completed and cancelled serve
   that purpose. Archiving exists for areas and sub-areas.
-- **Status sets per type, English starter names:** the starter types come with fixed English names
-  until types are configurable.
+- **Status sets per type, English starter names:** the starter types are ordinary types, renamable
+  and editable; their names are English only because that is what they are created with.
+- **Deleting a status moves its work items** to a status of the same type chosen in the dialog
+  (Plane blocks the deletion while work items use it). **Deleting a type converts its work
+  items** to another type (status by group, forbidden attributes cleared); both also reach work
+  items in archived areas.
 - **No date relations** (starts before, finishes before): there is no timeline.
 - **No cycles, pages, analytics or time tracking** ([vision](../vision.md#non-goals-for-now)).
 - **MCP is built in**, with the same tokens as the API ([ADR 0103](0103-api-tokens-and-mcp.md)).

@@ -19,10 +19,19 @@ import { Hono } from "hono";
 import { z } from "zod";
 import type { authMiddleware, SessionEnv } from "../auth/middleware.ts";
 import type { Database } from "../db/client.ts";
-import { areaOrders, areas, subAreaOrders, subAreas, workItems } from "../db/schema.ts";
+import {
+  areaOrders,
+  areas,
+  areaTypes,
+  subAreaOrders,
+  subAreas,
+  workItems,
+  workItemTypes,
+} from "../db/schema.ts";
 import { uniqueViolation } from "../lib/db-errors.ts";
 import { isUuid } from "../lib/uuid.ts";
 import { jsonBody, queryParams } from "../lib/validate.ts";
+import { applyAreaTypes, areaTypeFields, hasAreaTypeChange } from "../types/area-types.ts";
 
 const name = z
   .string()
@@ -61,6 +70,7 @@ const patchArea = z.object({
   emoji: emoji.nullable().optional(),
   color: color.nullable().optional(),
   archived: z.boolean().optional(),
+  ...areaTypeFields,
 });
 const createSubArea = z.object({ name, description: description.optional() });
 const patchSubArea = z.object({
@@ -103,6 +113,7 @@ export function structureRoutes({
     description: areas.description,
     emoji: areas.emoji,
     color: areas.color,
+    defaultTypeId: areas.defaultTypeId,
     archivedAt: areas.archivedAt,
     createdAt: areas.createdAt,
   };
@@ -130,6 +141,24 @@ export function structureRoutes({
       .from(subAreas)
       .where(and(eq(subAreas.areaId, areaId), eq(subAreas.id, subAreaId)));
     return row ?? null;
+  };
+
+  /** The types each area allows, with the area's weight scale override (`null` = as the type). */
+  const allowedTypesByArea = async (workspaceId: string) => {
+    const rows = await db
+      .select({
+        areaId: areaTypes.areaId,
+        typeId: areaTypes.typeId,
+        weightScaleId: areaTypes.weightScaleId,
+      })
+      .from(areaTypes)
+      .innerJoin(workItemTypes, eq(workItemTypes.id, areaTypes.typeId))
+      .where(eq(areaTypes.workspaceId, workspaceId))
+      .orderBy(asc(workItemTypes.position));
+    const grouped = new Map<string, { typeId: string; weightScaleId: string | null }[]>();
+    for (const { areaId, ...row } of rows)
+      grouped.set(areaId, [...(grouped.get(areaId) ?? []), row]);
+    return grouped;
   };
 
   /** Work items per area, or per sub-area. */
@@ -190,7 +219,7 @@ export function structureRoutes({
           const workspaceId = c.get("workspace").id;
           const userId = c.get("user").id;
           const archived = c.req.valid("query").archived === "true";
-          const [rows, order, counts, subs] = await Promise.all([
+          const [rows, order, counts, subs, allowed] = await Promise.all([
             db
               .select(areaFields)
               .from(areas)
@@ -208,6 +237,7 @@ export function structureRoutes({
               .orderBy(asc(areaOrders.position)),
             itemCounts(workspaceId, "area"),
             subAreasByArea(workspaceId, userId),
+            allowedTypesByArea(workspaceId),
           ]);
           const byId = new Map(rows.map((row) => [row.id, row]));
           const ordered = mergeOrder(
@@ -218,7 +248,14 @@ export function structureRoutes({
             ordered.flatMap((id) => {
               const row = byId.get(id);
               return row
-                ? [{ ...row, workItemCount: counts.get(id) ?? 0, subAreas: subs.get(id) ?? [] }]
+                ? [
+                    {
+                      ...row,
+                      workItemCount: counts.get(id) ?? 0,
+                      subAreas: subs.get(id) ?? [],
+                      allowedTypes: allowed.get(id) ?? [],
+                    },
+                  ]
                 : [];
             }),
           );
@@ -230,20 +267,44 @@ export function structureRoutes({
         jsonBody(createArea),
         async (c) => {
           const input = c.req.valid("json");
+          const workspaceId = c.get("workspace").id;
           try {
-            const [created] = await db
-              .insert(areas)
-              .values({
-                workspaceId: c.get("workspace").id,
-                name: input.name,
-                key: input.key,
-                description: input.description ?? "",
-                emoji: input.emoji ?? null,
-                color: input.color ?? null,
-              })
-              .returning(areaFields);
-            if (!created) throw new Error("area insert returned no row");
-            return c.json({ ...created, workItemCount: 0, subAreas: [] }, 201);
+            // A new area allows all types; the first in the workspace order is its default.
+            const created = await db.transaction(async (tx) => {
+              const types = await tx
+                .select({ id: workItemTypes.id })
+                .from(workItemTypes)
+                .where(eq(workItemTypes.workspaceId, workspaceId))
+                .orderBy(asc(workItemTypes.position));
+              const [row] = await tx
+                .insert(areas)
+                .values({
+                  workspaceId,
+                  name: input.name,
+                  key: input.key,
+                  description: input.description ?? "",
+                  emoji: input.emoji ?? null,
+                  color: input.color ?? null,
+                  defaultTypeId: types[0]?.id ?? null,
+                })
+                .returning(areaFields);
+              if (!row) throw new Error("area insert returned no row");
+              if (types.length > 0)
+                await tx
+                  .insert(areaTypes)
+                  .values(types.map((t) => ({ workspaceId, areaId: row.id, typeId: t.id })));
+              return row;
+            });
+            const allowed = await allowedTypesByArea(workspaceId);
+            return c.json(
+              {
+                ...created,
+                workItemCount: 0,
+                subAreas: [],
+                allowedTypes: allowed.get(created.id) ?? [],
+              },
+              201,
+            );
           } catch (error) {
             const index = uniqueViolation(error);
             if (index === null) throw error;
@@ -255,14 +316,16 @@ export function structureRoutes({
         const workspaceId = c.get("workspace").id;
         const area = await findArea(workspaceId, c.req.param("areaId"));
         if (!area) return c.json(notFound, 404);
-        const [counts, subs] = await Promise.all([
+        const [counts, subs, allowed] = await Promise.all([
           itemCounts(workspaceId, "area"),
           subAreasByArea(workspaceId, c.get("user").id, area.id),
+          allowedTypesByArea(workspaceId),
         ]);
         return c.json({
           ...area,
           workItemCount: counts.get(area.id) ?? 0,
           subAreas: subs.get(area.id) ?? [],
+          allowedTypes: allowed.get(area.id) ?? [],
         });
       })
       .patch(
@@ -273,23 +336,51 @@ export function structureRoutes({
           const workspaceId = c.get("workspace").id;
           const area = await findArea(workspaceId, c.req.param("areaId"));
           if (!area) return c.json(notFound, 404);
-          const { archived, ...fields } = c.req.valid("json");
+          const {
+            archived,
+            allowedTypeIds,
+            defaultTypeId,
+            typeMigrations,
+            weightScaleOverrides,
+            stepMapping,
+            ...fields
+          } = c.req.valid("json");
           // An archived area only comes back through restoring.
           if (area.archivedAt && archived !== false) return c.json(areaArchived, 409);
+          const typeInput = {
+            allowedTypeIds,
+            defaultTypeId,
+            typeMigrations,
+            weightScaleOverrides,
+            stepMapping,
+          };
+          if (hasAreaTypeChange(typeInput)) {
+            const failure = await applyAreaTypes(
+              db,
+              workspaceId,
+              area.id,
+              typeInput,
+              c.get("role"),
+            );
+            if (failure) return c.json(failure.body, failure.status);
+          }
           try {
+            const changes = {
+              ...(fields.name !== undefined && { name: fields.name }),
+              ...(fields.key !== undefined && { key: fields.key }),
+              ...(fields.description !== undefined && { description: fields.description }),
+              ...(fields.emoji !== undefined && { emoji: fields.emoji }),
+              ...(fields.color !== undefined && { color: fields.color }),
+              ...(archived !== undefined && { archivedAt: archived ? new Date() : null }),
+            };
             const [updated] = await db
               .update(areas)
-              .set({
-                ...(fields.name !== undefined && { name: fields.name }),
-                ...(fields.key !== undefined && { key: fields.key }),
-                ...(fields.description !== undefined && { description: fields.description }),
-                ...(fields.emoji !== undefined && { emoji: fields.emoji }),
-                ...(fields.color !== undefined && { color: fields.color }),
-                ...(archived !== undefined && { archivedAt: archived ? new Date() : null }),
-              })
+              // Only types changed: touch `updatedAt` so the statement has something to set.
+              .set(Object.keys(changes).length > 0 ? changes : { updatedAt: new Date() })
               .where(and(eq(areas.workspaceId, workspaceId), eq(areas.id, area.id)))
               .returning(areaFields);
-            return c.json(updated);
+            const allowed = await allowedTypesByArea(workspaceId);
+            return c.json({ ...updated, allowedTypes: allowed.get(area.id) ?? [] });
           } catch (error) {
             const index = uniqueViolation(error);
             if (index === null) throw error;

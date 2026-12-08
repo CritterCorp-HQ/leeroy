@@ -1,9 +1,12 @@
 /** One work item: title and description on the left, properties on the right. */
 import {
+  type Attribute,
   isDateOrderValid,
   MAX_TITLE_LENGTH,
   MAX_WORK_ITEM_DESCRIPTION_LENGTH,
+  missingRequired,
   normalizeTitle,
+  type Priority,
 } from "@leeroy/core";
 import {
   ActionIcon,
@@ -36,15 +39,19 @@ import { LabelPicker } from "../structure/pickers.tsx";
 import {
   type Area,
   AreaTitle,
+  allowedTypesOf,
+  effectiveScale,
   ok,
   queryKeys,
   TypeIcon,
   useAccess,
   useAreas,
   useMembers,
+  useWeightScales,
   useWorkItemTypes,
   type WorkItemDetail,
 } from "../structure/shared.tsx";
+import { ConversionDialog, type Target, useConversionPlan } from "./conversion.tsx";
 import { CreateWorkItemModal } from "./create-modal.tsx";
 import { AssigneeMenu, PriorityMenu } from "./inline.tsx";
 import { useDeleteWorkItem, useUpdateWorkItem } from "./mutations.ts";
@@ -99,6 +106,9 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
   const archivedProjects = useProjects(true);
   const update = useUpdateWorkItem();
   const remove = useDeleteWorkItem();
+  const scales = useWeightScales();
+  const plan = useConversionPlan(item);
+  const [converting, setConverting] = useState<Target | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [creatingChild, setCreatingChild] = useState(false);
 
@@ -132,6 +142,38 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
   const type = types.data?.find((x) => x.id === item.typeId);
   const allAreas: Area[] = [...(areas.data ?? []), ...(archivedAreas.data ?? [])];
   const area = allAreas.find((a) => a.id === item.areaId);
+  const scale = effectiveScale(area, type, scales.data);
+  // The type's rules: forbidden fields are hidden, required ones without a value are flagged.
+  const rules = type?.attributes;
+  const shows = (attribute: Attribute) => rules?.[attribute] !== "forbidden";
+  const missing = rules
+    ? missingRequired(rules, {
+        description: item.description,
+        assigneeId: item.assigneeId,
+        startDate: item.startDate,
+        dueDate: item.dueDate,
+        priority: item.priority as Priority,
+        labelIds: item.labelIds,
+        weightStepId: item.weightStepId,
+      })
+    : [];
+  const flag = (attribute: Attribute) =>
+    missing.includes(attribute) ? (
+      <Text size="xs" c="orange" mt={2}>
+        {t("workItems.requiredMissing")}
+      </Text>
+    ) : null;
+  /** A new type or area: announced first if values would be cleared or the type must change. */
+  const convert = (target: Target) => {
+    const result = plan(target);
+    if (!result) return;
+    if (result.announce) setConverting(target);
+    else
+      patch({
+        ...(target.areaId !== item.areaId && { areaId: target.areaId }),
+        ...(target.typeId !== item.typeId && { typeId: target.typeId }),
+      });
+  };
   const copy = (text: string) => {
     navigator.clipboard?.writeText(text);
     notifications.show({ color: "teal", message: t("workItems.copied") });
@@ -209,14 +251,22 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
                 }}
               />
             )}
-            <MarkdownEditor
-              label={t("workItems.description")}
-              value={description}
-              onChange={setDescription}
-              onBlur={saveDescription}
-              maxLength={MAX_WORK_ITEM_DESCRIPTION_LENGTH}
-              disabled={readOnly}
-            />
+            {shows("description") && (
+              <MarkdownEditor
+                label={t("workItems.description")}
+                value={description}
+                onChange={setDescription}
+                onBlur={saveDescription}
+                maxLength={MAX_WORK_ITEM_DESCRIPTION_LENGTH}
+                disabled={readOnly}
+                required={rules?.description === "required"}
+                warning={
+                  missing.includes("description") && description.trim() === ""
+                    ? t("workItems.requiredMissing")
+                    : undefined
+                }
+              />
+            )}
             {!readOnly && (
               <Group>
                 <Button
@@ -258,28 +308,36 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
               <Select
                 allowDeselect={false}
                 disabled={readOnly}
-                data={(types.data ?? []).map((x) => ({ value: x.id, label: x.name }))}
+                data={allowedTypesOf(area, types.data).map((x) => ({ value: x.id, label: x.name }))}
                 value={item.typeId}
-                onChange={(typeId) => typeId && typeId !== item.typeId && patch({ typeId })}
+                onChange={(typeId) =>
+                  typeId && typeId !== item.typeId && convert({ areaId: item.areaId, typeId })
+                }
               />
             </Property>
-            <Property label={t("workItems.priority")}>
-              <PriorityMenu
-                withLabel
-                value={item.priority}
-                disabled={readOnly}
-                onChange={(priority) => patch({ priority })}
-              />
-            </Property>
-            <Property label={t("workItems.assignee")}>
-              <AssigneeMenu
-                withName
-                members={members.data ?? []}
-                value={item.assigneeId}
-                disabled={readOnly}
-                onChange={(assigneeId) => patch({ assigneeId })}
-              />
-            </Property>
+            {shows("priority") && (
+              <Property label={t("workItems.priority")}>
+                <PriorityMenu
+                  withLabel
+                  value={item.priority}
+                  disabled={readOnly}
+                  onChange={(priority) => patch({ priority })}
+                />
+                {flag("priority")}
+              </Property>
+            )}
+            {shows("assignee") && (
+              <Property label={t("workItems.assignee")}>
+                <AssigneeMenu
+                  withName
+                  members={members.data ?? []}
+                  value={item.assigneeId}
+                  disabled={readOnly}
+                  onChange={(assigneeId) => patch({ assigneeId })}
+                />
+                {flag("assignee")}
+              </Property>
+            )}
             <Property label={t("relations.parent")}>
               <ParentProperty item={item} readOnly={readOnly} />
             </Property>
@@ -294,7 +352,9 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
                     label: `${a.emoji ?? ""} ${a.name}`.trim(),
                   }))}
                   value={item.areaId}
-                  onChange={(areaId) => areaId && areaId !== item.areaId && patch({ areaId })}
+                  onChange={(areaId) =>
+                    areaId && areaId !== item.areaId && convert({ areaId, typeId: item.typeId })
+                  }
                 />
               )}
             </Property>
@@ -326,51 +386,61 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
                 onChange={(subAreaId) => patch({ subAreaId })}
               />
             </Property>
-            {type?.weightScale && (
+            {scale && shows("weight") && (
               <Property label={t("workItems.weight")}>
                 <Select
-                  clearable
+                  clearable={rules?.weight !== "required"}
                   disabled={readOnly}
-                  data={type.weightScale.steps.map((s) => ({ value: s.id, label: s.label }))}
+                  data={scale.steps.map((s) => ({ value: s.id, label: s.label }))}
                   value={item.weightStepId}
                   onChange={(weightStepId) => patch({ weightStepId })}
                 />
+                {flag("weight")}
               </Property>
             )}
-            <Property label={t("workItems.startDate")}>
-              {readOnly ? (
-                <Text size="sm">{item.startDate ? calendarDate(item.startDate) : "–"}</Text>
-              ) : (
-                <TextInput
-                  type="date"
-                  value={startDate}
-                  onChange={(e) => {
-                    setStartDate(e.currentTarget.value);
-                  }}
-                  onBlur={() => saveDate("startDate", startDate)}
+            {shows("startDate") && (
+              <Property label={t("workItems.startDate")}>
+                {readOnly ? (
+                  <Text size="sm">{item.startDate ? calendarDate(item.startDate) : "–"}</Text>
+                ) : (
+                  <TextInput
+                    type="date"
+                    value={startDate}
+                    onChange={(e) => {
+                      setStartDate(e.currentTarget.value);
+                    }}
+                    onBlur={() => saveDate("startDate", startDate)}
+                  />
+                )}
+                {flag("startDate")}
+              </Property>
+            )}
+            {shows("dueDate") && (
+              <Property label={t("workItems.dueDate")}>
+                {readOnly ? (
+                  <Text size="sm">{item.dueDate ? calendarDate(item.dueDate) : "–"}</Text>
+                ) : (
+                  <TextInput
+                    type="date"
+                    value={dueDate}
+                    error={datesOk ? undefined : t("errors.invalidDates")}
+                    onChange={(e) => setDueDate(e.currentTarget.value)}
+                    onBlur={() => saveDate("dueDate", dueDate)}
+                  />
+                )}
+                {flag("dueDate")}
+              </Property>
+            )}
+            {shows("labels") && (
+              <Property label={t("workItems.labels")}>
+                <LabelPicker
+                  value={item.labelIds}
+                  disabled={readOnly}
+                  onChange={(labelIds) => patch({ labelIds })}
                 />
-              )}
-            </Property>
-            <Property label={t("workItems.dueDate")}>
-              {readOnly ? (
-                <Text size="sm">{item.dueDate ? calendarDate(item.dueDate) : "–"}</Text>
-              ) : (
-                <TextInput
-                  type="date"
-                  value={dueDate}
-                  error={datesOk ? undefined : t("errors.invalidDates")}
-                  onChange={(e) => setDueDate(e.currentTarget.value)}
-                  onBlur={() => saveDate("dueDate", dueDate)}
-                />
-              )}
-            </Property>
-            <Property label={t("workItems.labels")}>
-              <LabelPicker
-                value={item.labelIds}
-                disabled={readOnly}
-                onChange={(labelIds) => patch({ labelIds })}
-              />
-            </Property>
+                {flag("labels")}
+              </Property>
+            )}
             <Text size="xs" c="dimmed" mt="sm">
               {t("workItems.createdBy", {
                 name: members.data?.find((m) => m.userId === item.createdBy)?.name ?? "–",
@@ -380,6 +450,18 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
           </Stack>
         </Grid.Col>
       </Grid>
+
+      {converting && (
+        <ConversionDialog
+          item={item}
+          target={converting}
+          pending={update.isPending}
+          onClose={() => setConverting(null)}
+          onConfirm={(fields) => {
+            update.mutate({ id: item.id, patch: fields }, { onSuccess: () => setConverting(null) });
+          }}
+        />
+      )}
 
       {area && (
         <CreateWorkItemModal

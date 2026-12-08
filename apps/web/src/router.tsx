@@ -60,6 +60,9 @@ import {
 import { meQuery, safeRedirect, setupQuery, signOut } from "./session.ts";
 import { AreaPage } from "./structure/area-page.tsx";
 import { AreasPage } from "./structure/areas-page.tsx";
+import { ScalesPage } from "./types/scales-page.tsx";
+import { TypePage } from "./types/type-page.tsx";
+import { TypesPage } from "./types/types-page.tsx";
 import { WorkItemDetailView } from "./work-items/detail.tsx";
 import { LabelsPage } from "./work-items/labels-page.tsx";
 
@@ -419,6 +422,24 @@ const projectRoute = createRoute({
     return <ProjectPage key={projectId} projectId={projectId} />;
   },
 });
+const typesRoute = createRoute({
+  getParentRoute: () => workspaceRoute,
+  path: "/types",
+  component: TypesPage,
+});
+const typeRoute = createRoute({
+  getParentRoute: () => workspaceRoute,
+  path: "/types/$typeId",
+  component: function Type() {
+    const { typeId } = typeRoute.useParams();
+    return <TypePage key={typeId} typeId={typeId} />;
+  },
+});
+const scalesRoute = createRoute({
+  getParentRoute: () => workspaceRoute,
+  path: "/weight-scales",
+  component: ScalesPage,
+});
 const labelsRoute = createRoute({
   getParentRoute: () => workspaceRoute,
   path: "/labels",
@@ -501,6 +522,9 @@ export const router = createRouter({
         projectRoute,
         workItemRoute,
         labelsRoute,
+        typesRoute,
+        typeRoute,
+        scalesRoute,
         membersRoute,
         workspaceSettingsRoute,
       ]),

@@ -8,15 +8,37 @@ import {
   normalizeName,
   suggestAreaKey,
 } from "@leeroy/core";
-import { Alert, Button, Group, Modal, Stack, Text, Textarea, TextInput } from "@mantine/core";
+import {
+  Alert,
+  Button,
+  Checkbox,
+  Group,
+  Modal,
+  Select,
+  Stack,
+  Text,
+  Textarea,
+  TextInput,
+} from "@mantine/core";
 import { IconAlertTriangle } from "@tabler/icons-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
 import { useWorkspaceId } from "../routes/workspaces.tsx";
+import { MappingDialog, raw, type StepUse } from "../types/shared.tsx";
 import { ColorInput, EmojiInput } from "./pickers.tsx";
-import { type Area, invalidateStructure, ok, okEmpty, type SubArea } from "./shared.tsx";
+import {
+  type Area,
+  errorMessage,
+  invalidateStructure,
+  ok,
+  okEmpty,
+  type SubArea,
+  useAccess,
+  useWeightScales,
+  useWorkItemTypes,
+} from "./shared.tsx";
 
 /** Create (no `area`) or edit an area. */
 export function AreaDialog({
@@ -72,8 +94,41 @@ function AreaForm({
   const normalizedKey = normalizeAreaKey(key);
   const keyChanged = !!area && normalizedKey !== null && normalizedKey !== area.key;
 
+  // Allowed types, default type and scale overrides (editing only; a new area allows all types).
+  const { isOwner } = useAccess();
+  const types = useWorkItemTypes();
+  const scales = useWeightScales();
+  const initialAllowed = area?.allowedTypes.map((a) => a.typeId) ?? [];
+  const [allowed, setAllowed] = useState<string[]>(initialAllowed);
+  const [defaultTypeId, setDefaultTypeId] = useState<string | null>(area?.defaultTypeId ?? null);
+  const [overrides, setOverrides] = useState<Record<string, string | null>>(
+    Object.fromEntries((area?.allowedTypes ?? []).map((a) => [a.typeId, a.weightScaleId])),
+  );
+  const [migrations, setMigrations] = useState<Record<string, string>>({});
+  const [needMigration, setNeedMigration] = useState<{ typeId: string; count: number }[] | null>(
+    null,
+  );
+  const [needMapping, setNeedMapping] = useState<StepUse[] | null>(null);
+  const allowedChanged =
+    !!area &&
+    (allowed.length !== initialAllowed.length ||
+      allowed.some((id) => !initialAllowed.includes(id)));
+  const defaultChanged = !!area && defaultTypeId !== (area.defaultTypeId ?? null);
+  const overridesChanged =
+    !!area &&
+    allowed.some(
+      (id) =>
+        (overrides[id] ?? null) !==
+        (area.allowedTypes.find((a) => a.typeId === id)?.weightScaleId ?? null),
+    );
+  const typesChanged = allowedChanged || defaultChanged || overridesChanged;
+  const effectiveDefault =
+    defaultTypeId && allowed.includes(defaultTypeId)
+      ? defaultTypeId
+      : ((types.data ?? []).find((x) => allowed.includes(x.id))?.id ?? null);
+
   const save = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (stepMapping?: Record<string, string | null>) => {
       const json = {
         name: name,
         key: key,
@@ -82,13 +137,39 @@ function AreaForm({
         color: color as never,
       };
       if (area) {
-        return ok(
+        const result = await raw(
           await api.workspaces[":workspaceId"].areas[":areaId"].$patch({
             param: { workspaceId, areaId: area.id },
-            json,
+            json: {
+              ...json,
+              ...(typesChanged && {
+                allowedTypeIds: allowed,
+                ...(effectiveDefault && { defaultTypeId: effectiveDefault }),
+                ...(overridesChanged &&
+                  isOwner && {
+                    weightScaleOverrides: Object.fromEntries(
+                      allowed.map((id) => [id, overrides[id] ?? null]),
+                    ),
+                  }),
+                typeMigrations: migrations,
+                ...(stepMapping && { stepMapping }),
+              }),
+            } as never,
           }),
-          t,
         );
+        if (result.body.error === "migration_required") {
+          setNeedMigration(result.body.types as { typeId: string; count: number }[]);
+          return result.body as never;
+        }
+        if (result.body.error === "mapping_required") {
+          setNeedMapping(result.body.steps as StepUse[]);
+          return result.body as never;
+        }
+        if (!result.ok)
+          throw new Error(
+            await errorMessage({ status: result.status, json: async () => result.body }, t),
+          );
+        return result.body as { id: string };
       }
       return ok(
         await api.workspaces[":workspaceId"].areas.$post({ param: { workspaceId }, json }),
@@ -96,6 +177,8 @@ function AreaForm({
       );
     },
     onSuccess: async (saved) => {
+      // A conflict (types to convert, weights to map) leaves the dialog open for the decision.
+      if (typeof saved.id !== "string") return;
       await invalidateStructure(queryClient, workspaceId);
       onClose();
       onSaved?.(saved);
@@ -104,8 +187,22 @@ function AreaForm({
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (normalizedName && normalizedKey) save.mutate();
+    if (normalizedName && normalizedKey) save.mutate(undefined);
   };
+  const allowedTypes = (types.data ?? []).filter((x) => allowed.includes(x.id));
+  const migrationReady =
+    !needMigration || needMigration.every((m) => migrations[m.typeId] !== undefined);
+  // Steps of the scales in play, for mapping weights when an override changes.
+  const scaleSteps = (scales.data ?? []).flatMap((s) => s.steps);
+  const effectiveScaleIds = new Set(
+    allowedTypes.flatMap((x) => {
+      const id = overrides[x.id] ?? x.weightScale?.id;
+      return id ? [id] : [];
+    }),
+  );
+  const newSteps = (scales.data ?? [])
+    .filter((s) => effectiveScaleIds.has(s.id))
+    .flatMap((s) => s.steps);
 
   return (
     <form onSubmit={submit}>
@@ -153,6 +250,92 @@ function AreaForm({
           value={description}
           onChange={(e) => setDescription(e.currentTarget.value)}
         />
+        {area && (
+          <Stack gap="xs">
+            <Text size="sm" fw={500}>
+              {t("areas.allowedTypes")}
+            </Text>
+            <Text size="xs" c="dimmed">
+              {t("areas.allowedTypesHint")}
+            </Text>
+            {(types.data ?? []).map((type) => {
+              const isAllowed = allowed.includes(type.id);
+              const scale = scales.data?.find((s) => s.id === type.weightScale?.id);
+              return (
+                <Group key={type.id} gap="md" wrap="wrap" align="flex-end">
+                  <Checkbox
+                    label={type.name}
+                    checked={isAllowed}
+                    disabled={isAllowed && allowed.length === 1}
+                    onChange={(e) =>
+                      setAllowed((list) =>
+                        e.currentTarget.checked
+                          ? [...list, type.id]
+                          : list.filter((id) => id !== type.id),
+                      )
+                    }
+                    style={{ minWidth: 140 }}
+                  />
+                  {isAllowed && type.weightScale && (
+                    <Select
+                      size="xs"
+                      aria-label={t("areas.scaleFor", { type: type.name })}
+                      disabled={!isOwner}
+                      allowDeselect={false}
+                      data={[
+                        {
+                          value: "",
+                          label: t("areas.scaleAsType", {
+                            name: scale?.name ?? type.weightScale.name,
+                          }),
+                        },
+                        ...(scales.data ?? [])
+                          .filter((s) => s.id !== type.weightScale?.id)
+                          .map((s) => ({ value: s.id, label: s.name })),
+                      ]}
+                      value={overrides[type.id] ?? ""}
+                      onChange={(value) =>
+                        setOverrides((o) => ({ ...o, [type.id]: value ? value : null }))
+                      }
+                    />
+                  )}
+                </Group>
+              );
+            })}
+            <Select
+              label={t("areas.defaultType")}
+              allowDeselect={false}
+              data={allowedTypes.map((x) => ({ value: x.id, label: x.name }))}
+              value={effectiveDefault}
+              onChange={setDefaultTypeId}
+            />
+            {needMigration && (
+              <Alert color="yellow" icon={<IconAlertTriangle size={16} />}>
+                <Stack gap="xs">
+                  <Text size="sm">{t("areas.migrationBody")}</Text>
+                  {needMigration.map((m) => (
+                    <Select
+                      key={m.typeId}
+                      label={t("areas.migrationFor", {
+                        type: types.data?.find((x) => x.id === m.typeId)?.name ?? "",
+                        count: m.count,
+                      })}
+                      allowDeselect={false}
+                      data={allowedTypes.map((x) => ({ value: x.id, label: x.name }))}
+                      value={migrations[m.typeId] ?? null}
+                      onChange={(value) =>
+                        value && setMigrations((current) => ({ ...current, [m.typeId]: value }))
+                      }
+                    />
+                  ))}
+                  <Text size="xs" c="dimmed">
+                    {t("types.convertHint")}
+                  </Text>
+                </Stack>
+              </Alert>
+            )}
+          </Stack>
+        )}
         {save.isError && (
           <Alert color="red" icon={<IconAlertTriangle size={16} />}>
             {save.error.message}
@@ -165,12 +348,27 @@ function AreaForm({
           <Button
             type="submit"
             loading={save.isPending}
-            disabled={!normalizedName || !normalizedKey}
+            disabled={!normalizedName || !normalizedKey || !migrationReady}
           >
             {t("common.save")}
           </Button>
         </Group>
       </Stack>
+      {needMapping && (
+        <MappingDialog
+          opened
+          title={t("scales.mappingTitle")}
+          body={t("scales.mappingBodyArea")}
+          uses={needMapping}
+          oldSteps={scaleSteps}
+          newSteps={newSteps}
+          pending={save.isPending}
+          error={save.isError ? save.error.message : undefined}
+          confirmLabel={t("scales.applyMapping")}
+          onClose={() => setNeedMapping(null)}
+          onConfirm={(stepMapping) => save.mutate(stepMapping)}
+        />
+      )}
     </form>
   );
 }
