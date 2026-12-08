@@ -701,9 +701,6 @@ export function workItemRoutes({
   );
 }
 
-/** Escapes `%`, `_` and `\\` so a search term is matched literally by `ilike`. */
-const escapeLike = (term: string) => term.replace(/[\\%_]/g, (char) => `\\${char}`);
-
 const labelNameTaken = {
   error: "name_taken" as const,
   message: "A label with this name already exists.",
