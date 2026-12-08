@@ -1,0 +1,99 @@
+# API for other software
+
+Other software (a home automation that reports problems, a dashboard) reaches a workspace through
+the REST API under `/api/v1`, with an **API token** that has only the access it needs
+([ADR 0103](../adr/0103-api-tokens-and-mcp.md), requirement R9). The machine-readable description is
+served by the app itself: `GET /api/v1/openapi.json` (no token needed). It is generated from what
+the routes declare, so it always lists exactly the operations a token can reach and the claim each
+one needs.
+
+## Tokens
+
+A member creates tokens under **Workspace → API tokens**. A token:
+
+- **acts as that member** and never does more than the member's role allows: a viewer can only give
+  read claims, an editor everything except `config:write`, and if the member leaves the workspace,
+  is disabled or loses a role, the token loses it on the next request;
+- belongs to **one workspace**; for any other workspace it answers 404;
+- has a **scope**: the whole workspace or a chosen set of areas;
+- has **claims** (below), an optional **expiry** (30, 90, 365 days or none), a name and a
+  last-used time, and can be **revoked** at once (the member, or an owner for all tokens);
+- is `lrt_` followed by 256 random bits. Only its SHA-256 is stored, the secret is **shown once**
+  on creation. Send it as `Authorization: Bearer lrt_…`.
+
+Tokens work only under `/api/v1/`, never on the app's own `/api/…` routes, and a token can't
+create or revoke tokens or manage members: those routes are for signed-in people only.
+
+```sh
+curl -H "Authorization: Bearer $LEEROY_TOKEN" \
+  "https://leeroy.example.com/api/v1/workspaces/$WORKSPACE/work-items?areaId=$AREA"
+
+curl -X POST -H "Authorization: Bearer $LEEROY_TOKEN" -H "Content-Type: application/json" \
+  -d '{"areaId":"…","title":"Basement sensor offline"}' \
+  "https://leeroy.example.com/api/v1/workspaces/$WORKSPACE/work-items"
+```
+
+The routes and bodies are those of the app's own API (see [structure](../domain/structure.md) and
+[work items](../domain/work-items.md)) under `/api/v1/workspaces/{workspaceId}/…`.
+
+## Claims
+
+| Claim               | Opens                                                                                        |
+| ------------------- | -------------------------------------------------------------------------------------------- |
+| `work_items:read`   | List, search and read work items (with parent, children, relations); read labels             |
+| `work_items:write`  | Create and change work items, set parent, project and relations; create and change labels    |
+| `work_items:delete` | Delete work items and labels                                                                 |
+| `structure:read`    | Read areas, sub-areas and projects                                                           |
+| `structure:write`   | Manage sub-areas of the token's areas. Areas and projects: only with a whole-workspace token |
+| `config:read`       | Read types, statuses and weight scales (whole-workspace token only)                          |
+| `config:write`      | Change types, statuses and weight scales (whole-workspace token only)                        |
+
+Putting a work item into a project, setting a parent and adding or removing a relation need
+`work_items:write` (reading them `work_items:read`).
+
+## Scope: tokens limited to areas
+
+A token limited to some areas sees those areas and nothing else:
+
+- Other areas, their sub-areas and their work items **don't exist** for it: reads, changes and
+  deletes answer 404 (a list filtered by such an area too), and creating or moving a work item into
+  one answers 400 like an unknown area.
+- It **can't create, change or delete areas** (403 `scope_too_narrow`); with `structure:write` it
+  manages only the sub-areas of its areas.
+- **Projects** are visible, but their counts and progress include only work items in scope.
+  Creating, changing, archiving and deleting projects needs `structure:write` and a token for the
+  whole workspace, since projects span areas.
+- **Relations and parents:** parent, children (and their progress counts) and relations show only
+  work items in scope. `blocked` and `blocking` are still derived from all relations, without
+  revealing the other work item. Setting a parent or a relation needs both work items in scope,
+  otherwise 404.
+- **Types, statuses and scales** apply to every area (and their usage counts span them), so
+  `config:*` is available only to whole-workspace tokens.
+- Label counts include only work items in scope.
+- If all of a token's areas are deleted, it sees nothing (it does not become a whole-workspace
+  token).
+
+## Errors and limits
+
+| Status                 | Meaning                                                                      |
+| ---------------------- | ---------------------------------------------------------------------------- |
+| 401 `unauthorized`     | Unknown, revoked or expired token, or its member is disabled or left         |
+| 403 `missing_claim`    | The token lacks the claim (`claim` names it)                                 |
+| 403 `scope_too_narrow` | The operation needs a whole-workspace token                                  |
+| 403 `forbidden`        | The member's role is too low, or the route isn't available to tokens         |
+| 404 `not_found`        | Doesn't exist, belongs to another workspace, or is outside the token's scope |
+| 429 `rate_limited`     | More than 600 requests per minute for this token; wait `Retry-After` seconds |
+
+Token requests carry no cookie and so are exempt from the CSRF check (only on `/api/v1`, and only
+with an `Authorization: Bearer` header) and from sign-in backoff. The rate limit is per token and
+in memory, so it is per server process.
+
+## For developers
+
+Every route that tokens may reach declares its claim in `requireWorkspaceRole(minimum, api)`
+(`auth/middleware.ts`); **a route without a declaration refuses tokens**. Handlers narrow their
+queries with `c.get("areaScope")` (`null` means the whole workspace; helpers `inScope` in
+`packages/core` and `areaCondition` in `lib/scope.ts`). `api-tokens/routes.test.ts` covers the
+claims and scopes, and checks that every route outside the OpenAPI description refuses a token with
+every claim. When a route is added, give it its claim, its scope handling and a summary in
+`openapi.ts`; a test fails otherwise. The MCP server (R10) goes through the same layer.

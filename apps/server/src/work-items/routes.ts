@@ -7,11 +7,13 @@
  * in the workspace, so an id of another workspace is refused like one that doesn't exist.
  */
 import {
+  type AreaScope,
   type Attribute,
   type AttributeValues,
   COLOR_NAMES,
   forbiddenWithValue,
   hasValue,
+  inScope,
   isDateOrderValid,
   MAX_WORK_ITEM_DESCRIPTION_LENGTH,
   missingRequired,
@@ -24,7 +26,7 @@ import {
 import { and, asc, eq, ilike, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
-import type { authMiddleware, SessionEnv } from "../auth/middleware.ts";
+import type { ApiEnv, authMiddleware } from "../auth/middleware.ts";
 import type { Database } from "../db/client.ts";
 import {
   areas,
@@ -37,6 +39,7 @@ import {
 } from "../db/schema.ts";
 import { uniqueViolation } from "../lib/db-errors.ts";
 import { calendarDate } from "../lib/schemas.ts";
+import { areaCondition } from "../lib/scope.ts";
 import { isUuid } from "../lib/uuid.ts";
 import { jsonBody, queryParams } from "../lib/validate.ts";
 import {
@@ -171,7 +174,7 @@ const invalid = (field: string, message = "Unknown or not allowed here.") => ({
 
 export function workItemRoutes({
   db,
-  mw: { requireSession, requireWorkspaceRole },
+  mw: { requireUser, requireWorkspaceRole },
 }: {
   db: Database;
   mw: ReturnType<typeof authMiddleware>;
@@ -233,14 +236,20 @@ export function workItemRoutes({
     return { ...shaped, description: row.description };
   }
 
-  const findItem = async (workspaceId: string, itemId: string) => {
+  /** A work item of the workspace; with a `scope`, one in another area doesn't exist. */
+  const findItem = async (workspaceId: string, itemId: string, scope: AreaScope = null) => {
     if (!isUuid(itemId)) return null;
     const [row] = await selectItems().where(
-      and(eq(workItems.workspaceId, workspaceId), eq(workItems.id, itemId)),
+      and(
+        eq(workItems.workspaceId, workspaceId),
+        eq(workItems.id, itemId),
+        areaCondition(workItems.areaId, scope),
+      ),
     );
     return row ?? null;
   };
-  const findArea = async (workspaceId: string, areaId: string) => {
+  const findArea = async (workspaceId: string, areaId: string, scope: AreaScope = null) => {
+    if (!inScope(scope, areaId)) return null;
     const [row] = await db
       .select({ id: areas.id, archivedAt: areas.archivedAt })
       .from(areas)
@@ -329,17 +338,19 @@ export function workItemRoutes({
   };
 
   return (
-    new Hono<SessionEnv>()
-      .use("*", requireSession)
+    new Hono<ApiEnv>()
+      .use("*", requireUser)
 
       // --- Work items --------------------------------------------------------------
       .get(
         "/:workspaceId/work-items",
-        requireWorkspaceRole("viewer"),
+        requireWorkspaceRole("viewer", "work_items:read"),
         queryParams(listQuery),
         async (c) => {
           const workspaceId = c.get("workspace").id;
+          const scope = c.get("areaScope");
           const { areaId, projectId, subAreaId, q, excludeId } = c.req.valid("query");
+          if (areaId && !inScope(scope, areaId)) return c.json(notFound, 404);
           const search = q ? searchCondition(q) : undefined;
           const rows = await selectItems()
             .where(
@@ -350,24 +361,26 @@ export function workItemRoutes({
                 ...(subAreaId ? [eq(workItems.subAreaId, subAreaId)] : []),
                 ...(search ? [search, isNull(areas.archivedAt)] : []),
                 ...(excludeId ? [ne(workItems.id, excludeId)] : []),
+                areaCondition(workItems.areaId, scope),
               ),
             )
             .orderBy(asc(areas.key), asc(workItems.number))
             .limit(q ? MAX_SEARCH_HITS : 100_000);
           const graph = await loadGraph(db, workspaceId);
           return c.json(
-            (await present(rows)).map((row) => ({ ...row, ...derived(graph, row.id) })),
+            (await present(rows)).map((row) => ({ ...row, ...derived(graph, row.id, scope) })),
           );
         },
       )
       .post(
         "/:workspaceId/work-items",
-        requireWorkspaceRole("editor"),
+        requireWorkspaceRole("editor", "work_items:write"),
         jsonBody(createWorkItem),
         async (c) => {
           const workspaceId = c.get("workspace").id;
+          const scope = c.get("areaScope");
           const input = c.req.valid("json");
-          const area = await findArea(workspaceId, input.areaId);
+          const area = await findArea(workspaceId, input.areaId, scope);
           if (!area) return c.json(invalid("areaId"), 400);
           if (area.archivedAt) return c.json(areaArchived, 409);
 
@@ -418,7 +431,7 @@ export function workItemRoutes({
 
           if (input.parentId) {
             const parent = (await loadGraph(db, workspaceId)).nodes.get(input.parentId);
-            if (!parent) return c.json(notFound, 404);
+            if (!parent || !inScope(scope, parent.areaId)) return c.json(notFound, 404);
             if (parent.areaArchived) return c.json(areaArchived, 409);
           }
 
@@ -454,19 +467,25 @@ export function workItemRoutes({
           return c.json(await presentOne(item), 201);
         },
       )
-      .get("/:workspaceId/work-items/:workItemId", requireWorkspaceRole("viewer"), async (c) => {
-        const item = await findItem(c.get("workspace").id, c.req.param("workItemId"));
-        if (!item) return c.json(notFound, 404);
-        const graph = await loadGraph(db, c.get("workspace").id);
-        return c.json({ ...(await presentOne(item)), ...detailExtras(graph, item.id) });
-      })
+      .get(
+        "/:workspaceId/work-items/:workItemId",
+        requireWorkspaceRole("viewer", "work_items:read"),
+        async (c) => {
+          const scope = c.get("areaScope");
+          const item = await findItem(c.get("workspace").id, c.req.param("workItemId"), scope);
+          if (!item) return c.json(notFound, 404);
+          const graph = await loadGraph(db, c.get("workspace").id);
+          return c.json({ ...(await presentOne(item)), ...detailExtras(graph, item.id, scope) });
+        },
+      )
       .patch(
         "/:workspaceId/work-items/:workItemId",
-        requireWorkspaceRole("editor"),
+        requireWorkspaceRole("editor", "work_items:write"),
         jsonBody(patchWorkItem),
         async (c) => {
           const workspaceId = c.get("workspace").id;
-          const item = await findItem(workspaceId, c.req.param("workItemId"));
+          const scope = c.get("areaScope");
+          const item = await findItem(workspaceId, c.req.param("workItemId"), scope);
           if (!item) return c.json(notFound, 404);
           if (item.areaArchivedAt) return c.json(areaArchived, 409);
           const input = c.req.valid("json");
@@ -478,7 +497,7 @@ export function workItemRoutes({
           // Moving to another area: next number there, the sub-area is cleared.
           const moving = input.areaId !== undefined && input.areaId !== item.areaId;
           if (moving) {
-            const target = await findArea(workspaceId, input.areaId as string);
+            const target = await findArea(workspaceId, input.areaId as string, scope);
             if (!target) return c.json(invalid("areaId"), 400);
             if (target.archivedAt) return c.json(areaArchived, 409);
           }
@@ -616,7 +635,12 @@ export function workItemRoutes({
             );
 
           if (input.parentId !== undefined) {
-            const check = checkParent(await loadGraph(db, workspaceId), item.id, input.parentId);
+            const check = checkParent(
+              await loadGraph(db, workspaceId),
+              item.id,
+              input.parentId,
+              scope,
+            );
             if (!check.ok) return c.json(check.body, check.status);
           }
 
@@ -645,25 +669,33 @@ export function workItemRoutes({
           });
           const updated = await findItem(workspaceId, item.id);
           if (!updated) throw new Error("updated work item not found");
+          // A parent outside the token's scope isn't revealed.
+          const { parentId } = derived(await loadGraph(db, workspaceId), updated.id, scope);
           return c.json({
             ...(await presentOne(updated)),
+            parentId,
             weightCleared,
             clearedAttributes: cleared,
           });
         },
       )
-      .delete("/:workspaceId/work-items/:workItemId", requireWorkspaceRole("editor"), async (c) => {
-        const workspaceId = c.get("workspace").id;
-        const item = await findItem(workspaceId, c.req.param("workItemId"));
-        if (!item) return c.json(notFound, 404);
-        if (item.areaArchivedAt) return c.json(areaArchived, 409);
-        await db.delete(workItems).where(eq(workItems.id, item.id));
-        return c.body(null, 204);
-      })
+      .delete(
+        "/:workspaceId/work-items/:workItemId",
+        requireWorkspaceRole("editor", "work_items:delete"),
+        async (c) => {
+          const workspaceId = c.get("workspace").id;
+          const item = await findItem(workspaceId, c.req.param("workItemId"), c.get("areaScope"));
+          if (!item) return c.json(notFound, 404);
+          if (item.areaArchivedAt) return c.json(areaArchived, 409);
+          await db.delete(workItems).where(eq(workItems.id, item.id));
+          return c.body(null, 204);
+        },
+      )
 
       // --- Labels --------------------------------------------------------------------
-      .get("/:workspaceId/labels", requireWorkspaceRole("viewer"), async (c) => {
+      .get("/:workspaceId/labels", requireWorkspaceRole("viewer", "work_items:read"), async (c) => {
         const workspaceId = c.get("workspace").id;
+        const scope = c.get("areaScope");
         const [rows, counts] = await Promise.all([
           db
             .select({ id: labels.id, name: labels.name, color: labels.color })
@@ -673,7 +705,13 @@ export function workItemRoutes({
           db
             .select({ id: workItemLabels.labelId, n: sql<number>`count(*)::int` })
             .from(workItemLabels)
-            .where(eq(workItemLabels.workspaceId, workspaceId))
+            .innerJoin(workItems, eq(workItems.id, workItemLabels.workItemId))
+            .where(
+              and(
+                eq(workItemLabels.workspaceId, workspaceId),
+                areaCondition(workItems.areaId, scope),
+              ),
+            )
             .groupBy(workItemLabels.labelId),
         ]);
         const byLabel = new Map(counts.map((row) => [row.id, row.n]));
@@ -681,7 +719,7 @@ export function workItemRoutes({
       })
       .post(
         "/:workspaceId/labels",
-        requireWorkspaceRole("editor"),
+        requireWorkspaceRole("editor", "work_items:write"),
         jsonBody(createLabel),
         async (c) => {
           const input = c.req.valid("json");
@@ -704,7 +742,7 @@ export function workItemRoutes({
       )
       .patch(
         "/:workspaceId/labels/:labelId",
-        requireWorkspaceRole("editor"),
+        requireWorkspaceRole("editor", "work_items:write"),
         jsonBody(patchLabel),
         async (c) => {
           const labelId = c.req.param("labelId");
@@ -728,16 +766,20 @@ export function workItemRoutes({
         },
       )
       // Takes the label off every work item it is on.
-      .delete("/:workspaceId/labels/:labelId", requireWorkspaceRole("editor"), async (c) => {
-        const labelId = c.req.param("labelId");
-        if (!isUuid(labelId)) return c.json(notFound, 404);
-        const deleted = await db
-          .delete(labels)
-          .where(and(eq(labels.workspaceId, c.get("workspace").id), eq(labels.id, labelId)))
-          .returning({ id: labels.id });
-        if (deleted.length === 0) return c.json(notFound, 404);
-        return c.body(null, 204);
-      })
+      .delete(
+        "/:workspaceId/labels/:labelId",
+        requireWorkspaceRole("editor", "work_items:delete"),
+        async (c) => {
+          const labelId = c.req.param("labelId");
+          if (!isUuid(labelId)) return c.json(notFound, 404);
+          const deleted = await db
+            .delete(labels)
+            .where(and(eq(labels.workspaceId, c.get("workspace").id), eq(labels.id, labelId)))
+            .returning({ id: labels.id });
+          if (deleted.length === 0) return c.json(notFound, 404);
+          return c.body(null, 204);
+        },
+      )
   );
 }
 

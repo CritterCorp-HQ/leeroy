@@ -36,6 +36,13 @@
       "when": 1796720465933,
       "tag": "0004_types_and_weight_scales",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796723009208,
+      "tag": "0005_api_tokens",
+      "breakpoints": true
     }
   ]
 }

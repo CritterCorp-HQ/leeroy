@@ -3,6 +3,7 @@ import { Box, Divider, NavLink, Stack, Text, Title } from "@mantine/core";
 import {
   IconCategory,
   IconHome,
+  IconKey,
   IconLayoutGrid,
   IconRuler2,
   IconSettings,
@@ -15,7 +16,14 @@ import { useTranslation } from "react-i18next";
 import { ProjectNav } from "../projects/project-nav.tsx";
 import { AreaNav } from "../structure/area-nav.tsx";
 
-type Section = "areas" | "labels" | "types" | "weight-scales" | "members" | "settings";
+type Section =
+  | "areas"
+  | "labels"
+  | "types"
+  | "weight-scales"
+  | "members"
+  | "api-tokens"
+  | "settings";
 
 export function WorkspaceNav({ workspaceId, name }: { workspaceId: string; name: string }) {
   const { t } = useTranslation();
@@ -87,6 +95,12 @@ export function WorkspaceNav({ workspaceId, name }: { workspaceId: string; name:
           icon(IconUsers),
           "/workspaces/$workspaceId/members",
           isActive("members"),
+        )}
+        {link(
+          t("workspace.apiTokens"),
+          icon(IconKey),
+          "/workspaces/$workspaceId/api-tokens",
+          isActive("api-tokens"),
         )}
         {link(
           t("workspace.settings"),

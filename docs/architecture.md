@@ -143,6 +143,17 @@ From the template ([ADR 0007](adr/0007-authentication-with-better-auth.md)):
   403 to members whose role is too low, and exposes `c.get("workspace")` and `c.get("role")`. All
   domain data goes through it and is scoped by that workspace id, and every id the client sends
   is checked against it ([ADR 0027](adr/0027-workspace-as-isolation-boundary.md)).
+- **API tokens** ([ADR 0103](adr/0103-api-tokens-and-mcp.md), `auth/tokens.ts`,
+  [integrations/api.md](integrations/api.md)): the same workspace routes are also mounted under
+  `/api/v1`, where `requireUser` accepts `Authorization: Bearer lrt_…` instead of a cookie. Who a
+  token acts as, its workspace, claims and area scope are checked in one place,
+  `requireWorkspaceRole(minimum, api)`: a route reachable by tokens declares its claim there (and
+  whether the token must cover the whole workspace); **a route that declares nothing refuses
+  tokens** (403), so new routes are session-only until someone decides otherwise. Handlers narrow
+  their queries by `c.get("areaScope")` (`null` = everything). Bearer requests skip the CSRF check
+  (only on `/api/v1`, see `lib/csrf.ts`), and have their own per-token rate limit.
+  `/api/v1/openapi.json` is generated from the declarations, so it can't drift from what is
+  enforced.
 - **Tests** exercise the real app through `app.request(...)` against PGlite with the real
   migrations (`src/test/harness.ts`), so SQL, constraints and the auth flow are covered without
   Docker.

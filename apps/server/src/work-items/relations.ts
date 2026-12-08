@@ -4,9 +4,11 @@
  * that set relations. The parent itself is set through `PATCH /work-items/:workItemId`.
  */
 import {
+  type AreaScope,
   canonicalRelation,
   childProgress,
   createsCycle,
+  inScope,
   isBlocked,
   isBlocking,
   isDirectedKind,
@@ -21,7 +23,7 @@ import {
 import { and, eq, or } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
-import type { authMiddleware, SessionEnv } from "../auth/middleware.ts";
+import type { ApiEnv, authMiddleware } from "../auth/middleware.ts";
 import type { Database } from "../db/client.ts";
 import { areas, statuses, workItemRelations, workItems } from "../db/schema.ts";
 import { isUuid } from "../lib/uuid.ts";
@@ -104,10 +106,17 @@ export type Graph = Awaited<ReturnType<typeof loadGraph>>;
 
 const summary = ({ parentId: _parentId, ...rest }: Node): ItemSummary => rest;
 
-/** The derived values of the list: parent, children progress, blocked and blocking. */
-export function derived(graph: Graph, itemId: string) {
+/**
+ * The derived values of the list: parent, children progress, blocked and blocking. Parent and
+ * children count only work items in `scope`; blocked and blocking come from all relations, without
+ * saying which work item blocks (issue #10).
+ */
+export function derived(graph: Graph, itemId: string, scope: AreaScope = null) {
   const node = graph.nodes.get(itemId);
-  const children = [...graph.nodes.values()].filter((n) => n.parentId === itemId);
+  const parent = node?.parentId ? graph.nodes.get(node.parentId) : undefined;
+  const children = [...graph.nodes.values()].filter(
+    (n) => n.parentId === itemId && inScope(scope, n.areaId),
+  );
   const progress = childProgress(children.map((c) => c.statusGroup));
   const blockers: StatusGroup[] = [];
   const blocked: StatusGroup[] = [];
@@ -119,7 +128,7 @@ export function derived(graph: Graph, itemId: string) {
       blocked.push(graph.nodes.get(rel.targetId)?.statusGroup ?? "cancelled");
   }
   return {
-    parentId: node?.parentId ?? null,
+    parentId: parent && inScope(scope, parent.areaId) ? parent.id : null,
     childCount: progress.total,
     childCompletedCount: progress.completed,
     blocked: isBlocked(blockers),
@@ -128,21 +137,22 @@ export function derived(graph: Graph, itemId: string) {
 }
 
 /** Parent, children, relations and the open blockers of one work item. */
-export function detailExtras(graph: Graph, itemId: string) {
+export function detailExtras(graph: Graph, itemId: string, scope: AreaScope = null) {
   const node = graph.nodes.get(itemId);
   const parent = node?.parentId ? graph.nodes.get(node.parentId) : undefined;
   const children = [...graph.nodes.values()]
-    .filter((n) => n.parentId === itemId)
+    .filter((n) => n.parentId === itemId && inScope(scope, n.areaId))
     .sort((a, b) => a.identifier.localeCompare(b.identifier, undefined, { numeric: true }));
   const relations: { kind: RelationView; item: ItemSummary }[] = [];
   for (const rel of graph.relations) {
     const seen = relationView(rel, itemId);
     const other = seen && graph.nodes.get(seen.otherId);
-    if (seen && other) relations.push({ kind: seen.view, item: summary(other) });
+    if (seen && other && inScope(scope, other.areaId))
+      relations.push({ kind: seen.view, item: summary(other) });
   }
   return {
-    ...derived(graph, itemId),
-    parent: parent ? summary(parent) : null,
+    ...derived(graph, itemId, scope),
+    parent: parent && inScope(scope, parent.areaId) ? summary(parent) : null,
     children: children.map(summary),
     relations,
   };
@@ -155,7 +165,12 @@ export type ParentCheck =
   | { ok: false; status: 404 | 409 | 422; body: Record<string, unknown> };
 
 /** Whether `parentId` (or none) can become the parent of `itemId`. */
-export function checkParent(graph: Graph, itemId: string, parentId: string | null): ParentCheck {
+export function checkParent(
+  graph: Graph,
+  itemId: string,
+  parentId: string | null,
+  scope: AreaScope = null,
+): ParentCheck {
   const item = graph.nodes.get(itemId);
   const current = item?.parentId ? graph.nodes.get(item.parentId) : undefined;
   if (parentId === item?.parentId) return { ok: true };
@@ -168,7 +183,7 @@ export function checkParent(graph: Graph, itemId: string, parentId: string | nul
       body: { error: "self_parent", message: "A work item can't be its own parent." },
     };
   const parent = graph.nodes.get(parentId);
-  if (!parent) return { ok: false, status: 404, body: notFound };
+  if (!parent || !inScope(scope, parent.areaId)) return { ok: false, status: 404, body: notFound };
   if (parent.areaArchived) return { ok: false, status: 409, body: areaArchived };
   const parentOf = new Map([...graph.nodes.values()].map((n) => [n.id, n.parentId]));
   if (parentCreatesCycle(parentOf, itemId, parentId))
@@ -185,7 +200,7 @@ export function checkParent(graph: Graph, itemId: string, parentId: string | nul
 
 export function relationRoutes({
   db,
-  mw: { requireSession, requireWorkspaceRole },
+  mw: { requireUser, requireWorkspaceRole },
 }: {
   db: Database;
   mw: ReturnType<typeof authMiddleware>;
@@ -196,11 +211,11 @@ export function relationRoutes({
       and(eq(workItemRelations.sourceId, b), eq(workItemRelations.targetId, a)),
     );
 
-  return new Hono<SessionEnv>()
-    .use("*", requireSession)
+  return new Hono<ApiEnv>()
+    .use("*", requireUser)
     .put(
       "/:workspaceId/work-items/:workItemId/relations/:otherWorkItemId",
-      requireWorkspaceRole("editor"),
+      requireWorkspaceRole("editor", "work_items:write"),
       jsonBody(kindBody),
       async (c) => {
         const workspaceId = c.get("workspace").id;
@@ -212,7 +227,10 @@ export function relationRoutes({
         const graph = await loadGraph(db, workspaceId);
         const item = graph.nodes.get(itemId);
         const other = graph.nodes.get(otherId);
-        if (!item || !other) return c.json(notFound, 404);
+        // Both must be in scope: anything else doesn't exist for the caller.
+        const scope = c.get("areaScope");
+        if (!item || !other || !inScope(scope, item.areaId) || !inScope(scope, other.areaId))
+          return c.json(notFound, 404);
         if (item.areaArchived || other.areaArchived) return c.json(areaArchived, 409);
 
         const relation = canonicalRelation(kind, itemId, otherId);
@@ -243,12 +261,12 @@ export function relationRoutes({
           await tx.delete(workItemRelations).where(pair(itemId, otherId));
           await tx.insert(workItemRelations).values({ workspaceId, ...relation });
         });
-        return c.json(detailExtras(await loadGraph(db, workspaceId), itemId));
+        return c.json(detailExtras(await loadGraph(db, workspaceId), itemId, scope));
       },
     )
     .delete(
       "/:workspaceId/work-items/:workItemId/relations/:otherWorkItemId",
-      requireWorkspaceRole("editor"),
+      requireWorkspaceRole("editor", "work_items:write"),
       async (c) => {
         const workspaceId = c.get("workspace").id;
         const itemId = c.req.param("workItemId");
@@ -257,7 +275,10 @@ export function relationRoutes({
         const graph = await loadGraph(db, workspaceId);
         const item = graph.nodes.get(itemId);
         const other = graph.nodes.get(otherId);
-        if (!item || !other) return c.json(notFound, 404);
+        // Both must be in scope: anything else doesn't exist for the caller.
+        const scope = c.get("areaScope");
+        if (!item || !other || !inScope(scope, item.areaId) || !inScope(scope, other.areaId))
+          return c.json(notFound, 404);
         if (item.areaArchived || other.areaArchived) return c.json(areaArchived, 409);
         const deleted = await db
           .delete(workItemRelations)

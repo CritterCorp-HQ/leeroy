@@ -7,7 +7,9 @@
  * Nothing in an archived area changes, except restoring the area and members' own order.
  */
 import {
+  type AreaScope,
   COLOR_NAMES,
+  inScope,
   isSingleEmoji,
   MAX_DESCRIPTION_LENGTH,
   mergeOrder,
@@ -17,7 +19,7 @@ import {
 import { and, asc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
-import type { authMiddleware, SessionEnv } from "../auth/middleware.ts";
+import type { ApiEnv, authMiddleware } from "../auth/middleware.ts";
 import type { Database } from "../db/client.ts";
 import {
   areaOrders,
@@ -101,7 +103,7 @@ const conflictFor = (index: string | null) =>
 
 export function structureRoutes({
   db,
-  mw: { requireSession, requireWorkspaceRole },
+  mw: { requireUser, requireWorkspaceRole },
 }: {
   db: Database;
   mw: ReturnType<typeof authMiddleware>;
@@ -126,8 +128,9 @@ export function structureRoutes({
     createdAt: subAreas.createdAt,
   };
 
-  const findArea = async (workspaceId: string, areaId: string) => {
-    if (!isUuid(areaId)) return null;
+  /** An area of the workspace; with a `scope`, one outside of it doesn't exist. */
+  const findArea = async (workspaceId: string, areaId: string, scope: AreaScope = null) => {
+    if (!isUuid(areaId) || !inScope(scope, areaId)) return null;
     const [row] = await db
       .select(areaFields)
       .from(areas)
@@ -207,17 +210,18 @@ export function structureRoutes({
   };
 
   return (
-    new Hono<SessionEnv>()
-      .use("*", requireSession)
+    new Hono<ApiEnv>()
+      .use("*", requireUser)
 
       // --- Areas -----------------------------------------------------------------
       .get(
         "/:workspaceId/areas",
-        requireWorkspaceRole("viewer"),
+        requireWorkspaceRole("viewer", "structure:read"),
         queryParams(listQuery),
         async (c) => {
           const workspaceId = c.get("workspace").id;
           const userId = c.get("user").id;
+          const scope = c.get("areaScope");
           const archived = c.req.valid("query").archived === "true";
           const [rows, order, counts, subs, allowed] = await Promise.all([
             db
@@ -247,7 +251,7 @@ export function structureRoutes({
           return c.json(
             ordered.flatMap((id) => {
               const row = byId.get(id);
-              return row
+              return row && inScope(scope, id)
                 ? [
                     {
                       ...row,
@@ -263,7 +267,7 @@ export function structureRoutes({
       )
       .post(
         "/:workspaceId/areas",
-        requireWorkspaceRole("editor"),
+        requireWorkspaceRole("editor", { claim: "structure:write", wholeWorkspace: true }),
         jsonBody(createArea),
         async (c) => {
           const input = c.req.valid("json");
@@ -312,25 +316,29 @@ export function structureRoutes({
           }
         },
       )
-      .get("/:workspaceId/areas/:areaId", requireWorkspaceRole("viewer"), async (c) => {
-        const workspaceId = c.get("workspace").id;
-        const area = await findArea(workspaceId, c.req.param("areaId"));
-        if (!area) return c.json(notFound, 404);
-        const [counts, subs, allowed] = await Promise.all([
-          itemCounts(workspaceId, "area"),
-          subAreasByArea(workspaceId, c.get("user").id, area.id),
-          allowedTypesByArea(workspaceId),
-        ]);
-        return c.json({
-          ...area,
-          workItemCount: counts.get(area.id) ?? 0,
-          subAreas: subs.get(area.id) ?? [],
-          allowedTypes: allowed.get(area.id) ?? [],
-        });
-      })
+      .get(
+        "/:workspaceId/areas/:areaId",
+        requireWorkspaceRole("viewer", "structure:read"),
+        async (c) => {
+          const workspaceId = c.get("workspace").id;
+          const area = await findArea(workspaceId, c.req.param("areaId"), c.get("areaScope"));
+          if (!area) return c.json(notFound, 404);
+          const [counts, subs, allowed] = await Promise.all([
+            itemCounts(workspaceId, "area"),
+            subAreasByArea(workspaceId, c.get("user").id, area.id),
+            allowedTypesByArea(workspaceId),
+          ]);
+          return c.json({
+            ...area,
+            workItemCount: counts.get(area.id) ?? 0,
+            subAreas: subs.get(area.id) ?? [],
+            allowedTypes: allowed.get(area.id) ?? [],
+          });
+        },
+      )
       .patch(
         "/:workspaceId/areas/:areaId",
-        requireWorkspaceRole("editor"),
+        requireWorkspaceRole("editor", { claim: "structure:write", wholeWorkspace: true }),
         jsonBody(patchArea),
         async (c) => {
           const workspaceId = c.get("workspace").id;
@@ -389,32 +397,40 @@ export function structureRoutes({
         },
       )
       // Permanent: takes the sub-areas and all work items of the area with it.
-      .delete("/:workspaceId/areas/:areaId", requireWorkspaceRole("owner"), async (c) => {
-        const areaId = c.req.param("areaId");
-        if (!isUuid(areaId)) return c.json(notFound, 404);
-        const deleted = await db
-          .delete(areas)
-          .where(and(eq(areas.workspaceId, c.get("workspace").id), eq(areas.id, areaId)))
-          .returning({ id: areas.id });
-        if (deleted.length === 0) return c.json(notFound, 404);
-        return c.body(null, 204);
-      })
+      .delete(
+        "/:workspaceId/areas/:areaId",
+        requireWorkspaceRole("owner", { claim: "structure:write", wholeWorkspace: true }),
+        async (c) => {
+          const areaId = c.req.param("areaId");
+          if (!isUuid(areaId)) return c.json(notFound, 404);
+          const deleted = await db
+            .delete(areas)
+            .where(and(eq(areas.workspaceId, c.get("workspace").id), eq(areas.id, areaId)))
+            .returning({ id: areas.id });
+          if (deleted.length === 0) return c.json(notFound, 404);
+          return c.body(null, 204);
+        },
+      )
 
       // --- Sub-areas -------------------------------------------------------------
-      .get("/:workspaceId/areas/:areaId/sub-areas", requireWorkspaceRole("viewer"), async (c) => {
-        const workspaceId = c.get("workspace").id;
-        const area = await findArea(workspaceId, c.req.param("areaId"));
-        if (!area) return c.json(notFound, 404);
-        const subs = await subAreasByArea(workspaceId, c.get("user").id, area.id);
-        return c.json(subs.get(area.id) ?? []);
-      })
+      .get(
+        "/:workspaceId/areas/:areaId/sub-areas",
+        requireWorkspaceRole("viewer", "structure:read"),
+        async (c) => {
+          const workspaceId = c.get("workspace").id;
+          const area = await findArea(workspaceId, c.req.param("areaId"), c.get("areaScope"));
+          if (!area) return c.json(notFound, 404);
+          const subs = await subAreasByArea(workspaceId, c.get("user").id, area.id);
+          return c.json(subs.get(area.id) ?? []);
+        },
+      )
       .post(
         "/:workspaceId/areas/:areaId/sub-areas",
-        requireWorkspaceRole("editor"),
+        requireWorkspaceRole("editor", "structure:write"),
         jsonBody(createSubArea),
         async (c) => {
           const workspaceId = c.get("workspace").id;
-          const area = await findArea(workspaceId, c.req.param("areaId"));
+          const area = await findArea(workspaceId, c.req.param("areaId"), c.get("areaScope"));
           if (!area) return c.json(notFound, 404);
           if (area.archivedAt) return c.json(areaArchived, 409);
           const input = c.req.valid("json");
@@ -439,10 +455,14 @@ export function structureRoutes({
       )
       .patch(
         "/:workspaceId/areas/:areaId/sub-areas/:subAreaId",
-        requireWorkspaceRole("editor"),
+        requireWorkspaceRole("editor", "structure:write"),
         jsonBody(patchSubArea),
         async (c) => {
-          const area = await findArea(c.get("workspace").id, c.req.param("areaId"));
+          const area = await findArea(
+            c.get("workspace").id,
+            c.req.param("areaId"),
+            c.get("areaScope"),
+          );
           if (!area) return c.json(notFound, 404);
           const subArea = await findSubArea(area.id, c.req.param("subAreaId"));
           if (!subArea) return c.json(notFound, 404);
@@ -469,9 +489,13 @@ export function structureRoutes({
       // Its work items stay in the area, without a sub-area (`ON DELETE SET NULL`).
       .delete(
         "/:workspaceId/areas/:areaId/sub-areas/:subAreaId",
-        requireWorkspaceRole("editor"),
+        requireWorkspaceRole("editor", "structure:write"),
         async (c) => {
-          const area = await findArea(c.get("workspace").id, c.req.param("areaId"));
+          const area = await findArea(
+            c.get("workspace").id,
+            c.req.param("areaId"),
+            c.get("areaScope"),
+          );
           if (!area) return c.json(notFound, 404);
           const subArea = await findSubArea(area.id, c.req.param("subAreaId"));
           if (!subArea) return c.json(notFound, 404);
