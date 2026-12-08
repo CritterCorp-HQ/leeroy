@@ -7,8 +7,46 @@
  * data together for screenshots or reviews.
  */
 
+export interface DemoLabel {
+  name: string;
+  color?: string;
+}
+
+export interface DemoArea {
+  name: string;
+  key: string;
+  emoji: string;
+  color?: string;
+  description?: string;
+  /** Archived after its work items were created. */
+  archived?: boolean;
+  subAreas: string[];
+}
+
+export interface DemoWorkItem {
+  /** Key of its area. */
+  area: string;
+  title: string;
+  /** Name of a starter type; default task. */
+  type?: "Task" | "Issue" | "Epic";
+  /** Name of a status of that type; default its first. */
+  status?: string;
+  subArea?: string;
+  assignee?: "owner" | "partner";
+  priority?: "urgent" | "high" | "medium" | "low" | "none";
+  /** Step label of the type's scale (Small, Medium, Large). */
+  weight?: string;
+  labels?: string[];
+  description?: string;
+  start?: string;
+  due?: string;
+}
+
 export interface DemoWorkspace {
   name: string;
+  labels?: DemoLabel[];
+  areas?: DemoArea[];
+  workItems?: DemoWorkItem[];
 }
 
 export interface DemoPerson {
@@ -43,13 +81,228 @@ export function addDays(date: string, days: number): string {
 
 /** The whole data set for `today`. */
 export function demoDataset({ today }: { today: string }): DemoDataset {
-  // `today` anchors every date once the app's domain data lands here.
-  void today;
+  const day = (offset: number) => addDays(today, offset);
   return {
     owner: { name: "Alex", ...DEMO_LOGIN },
     partner: { name: "Sam", email: "sam@example.com", password: DEMO_LOGIN.password },
     invitation: { email: "oma.ilse@example.com", role: "viewer" },
-    main: { name: "Zuhause" },
+    main: {
+      name: "Zuhause",
+      labels: [
+        { name: "Hardware", color: "teal" },
+        { name: "Software", color: "indigo" },
+        { name: "Sicherheit", color: "red" },
+        { name: "Einkauf", color: "yellow" },
+        { name: "Familie" },
+      ],
+      areas: [
+        {
+          name: "Digitale Infrastruktur",
+          key: "DI",
+          emoji: "🌐",
+          color: "blue",
+          description:
+            "Alles, was **online** läuft: Mail, DNS und die Webserver.\n\n- Domains und Zertifikate\n- Backups der Server",
+          subAreas: ["Mail", "DNS", "Webserver"],
+        },
+        {
+          name: "Homelab",
+          key: "HL",
+          emoji: "🖥️",
+          color: "teal",
+          description: "Server im Keller, Netzwerk und alles, was darauf läuft.",
+          subAreas: ["Backup", "Monitoring"],
+        },
+        {
+          name: "Hausautomatisierung",
+          key: "HA",
+          emoji: "💡",
+          color: "yellow",
+          subAreas: ["Licht", "Heizung", "Sensoren"],
+        },
+        {
+          name: "Haus",
+          key: "HAUS",
+          emoji: "🏠",
+          color: "orange",
+          subAreas: ["Garten", "Küche", "Werkstatt"],
+        },
+        { name: "Umzug", key: "UMZ", emoji: "📦", archived: true, subAreas: [] },
+      ],
+      workItems: [
+        {
+          area: "HL",
+          title: "Backup-Server einrichten",
+          status: "In Progress",
+          subArea: "Backup",
+          assignee: "owner",
+          priority: "high",
+          weight: "Large",
+          labels: ["Hardware", "Software"],
+          description:
+            "Ein zweiter Rechner nimmt nächtlich die Backups an.\n\n- [x] Festplatten bestellen\n- [ ] Borg einrichten\n- [ ] Wiederherstellung testen",
+          start: day(-5),
+          due: day(9),
+        },
+        {
+          area: "HL",
+          title: "WashData konfigurieren",
+          status: "Todo",
+          subArea: "Monitoring",
+          assignee: "partner",
+          priority: "medium",
+          weight: "Small",
+          labels: ["Software"],
+          due: day(-2),
+        },
+        {
+          area: "HL",
+          title: "Alarm bei vollem Datenträger",
+          subArea: "Monitoring",
+          priority: "low",
+          weight: "Small",
+        },
+        {
+          area: "HL",
+          title: "Netzwerkschrank neu verkabeln",
+          type: "Epic",
+          status: "Backlog",
+          weight: "Large",
+          labels: ["Hardware"],
+        },
+        {
+          area: "HL",
+          title: "Altes NAS aussortieren",
+          status: "Done",
+          subArea: "Backup",
+          assignee: "owner",
+          labels: ["Hardware"],
+        },
+        {
+          area: "HL",
+          title: "Router-Firmware aktualisieren",
+          status: "Cancelled",
+          labels: ["Sicherheit"],
+        },
+        {
+          area: "HA",
+          title: "Zweites Solarmodul anschließen",
+          status: "Todo",
+          subArea: "Sensoren",
+          assignee: "partner",
+          priority: "high",
+          weight: "Medium",
+          labels: ["Hardware", "Einkauf"],
+          due: day(14),
+        },
+        {
+          area: "HA",
+          title: "Licht im Vorgarten ist nicht angegangen",
+          type: "Issue",
+          status: "Investigating",
+          subArea: "Licht",
+          assignee: "owner",
+          priority: "urgent",
+          description: "Gestern Abend blieb das Licht dunkel, obwohl der Bewegungsmelder auslöste.",
+          labels: ["Hardware"],
+        },
+        {
+          area: "HA",
+          title: "Heizungssteuerung zeigt falsche Temperatur",
+          type: "Issue",
+          subArea: "Heizung",
+          priority: "medium",
+        },
+        {
+          area: "HA",
+          title: "Szenen für den Abend anlegen",
+          status: "Backlog",
+          subArea: "Licht",
+          weight: "Medium",
+          labels: ["Familie"],
+        },
+        {
+          area: "HA",
+          title: "Zigbee-Stick umziehen",
+          status: "Done",
+          subArea: "Sensoren",
+          assignee: "owner",
+        },
+        {
+          area: "HAUS",
+          title: "Hochbeet bauen",
+          status: "Todo",
+          subArea: "Garten",
+          assignee: "partner",
+          weight: "Large",
+          labels: ["Familie", "Einkauf"],
+          start: day(3),
+          due: day(21),
+        },
+        {
+          area: "HAUS",
+          title: "Werkstatt aufräumen",
+          subArea: "Werkstatt",
+          priority: "low",
+          weight: "Medium",
+        },
+        {
+          area: "HAUS",
+          title: "Wasserhahn in der Küche tropft",
+          type: "Issue",
+          status: "New",
+          subArea: "Küche",
+          priority: "high",
+        },
+        {
+          area: "HAUS",
+          title: "Regal in der Werkstatt montieren",
+          status: "In Progress",
+          subArea: "Werkstatt",
+          assignee: "owner",
+          weight: "Small",
+          due: day(2),
+        },
+        {
+          area: "DI",
+          title: "Zertifikate erneuern",
+          status: "Todo",
+          subArea: "Webserver",
+          assignee: "owner",
+          priority: "high",
+          weight: "Small",
+          labels: ["Sicherheit"],
+          due: day(6),
+        },
+        {
+          area: "DI",
+          title: "SPF- und DKIM-Einträge prüfen",
+          subArea: "Mail",
+          priority: "medium",
+          labels: ["Sicherheit"],
+        },
+        {
+          area: "DI",
+          title: "Mails kommen verspätet an",
+          type: "Issue",
+          status: "Resolved",
+          subArea: "Mail",
+          assignee: "partner",
+        },
+        {
+          area: "DI",
+          title: "DNS zu einem anderen Anbieter umziehen",
+          type: "Epic",
+          status: "In Progress",
+          subArea: "DNS",
+          assignee: "owner",
+          weight: "Large",
+          labels: ["Software"],
+        },
+        { area: "UMZ", title: "Kartons beschriften", status: "Done" },
+        { area: "UMZ", title: "Nachsendeauftrag stellen", status: "Cancelled" },
+      ],
+    },
     second: { name: "Verein" },
   };
 }

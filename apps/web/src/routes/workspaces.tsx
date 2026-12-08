@@ -7,6 +7,7 @@ import {
   Card,
   Flex,
   Group,
+  SimpleGrid,
   Stack,
   Text,
   TextInput,
@@ -19,6 +20,8 @@ import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
 import { meQuery } from "../session.ts";
+import { AreaDialog } from "../structure/area-dialogs.tsx";
+import { AreaIcon, AreaLink, KeyBadge, useAreas } from "../structure/shared.tsx";
 import { WorkspaceNav } from "./workspace-nav.tsx";
 
 export function useWorkspaceId() {
@@ -131,18 +134,66 @@ export function WorkspaceLayout() {
   );
 }
 
-/**
- * The workspace's start page. Placeholder: an app puts its main screen here (and its other
- * screens as further routes under `/workspaces/$workspaceId`, linked from `WorkspaceNav`).
- */
+/** The workspace's start page: its areas, or the invitation to create the first one. */
 export function WorkspaceOverviewPage() {
   const { t } = useTranslation();
   const workspace = useCurrentWorkspace();
+  const areas = useAreas();
+  const [creating, setCreating] = useState(false);
+  const navigate = useNavigate();
+  const workspaceId = useWorkspaceId();
   if (!workspace) return null;
+  const canWrite = workspace.role !== "viewer";
   return (
     <Stack gap="md">
       <Title order={2}>{workspace.name}</Title>
-      <Text c="dimmed">{t("workspace.placeholder")}</Text>
+      {areas.data?.length === 0 && (
+        <Card withBorder padding="xl">
+          <Stack align="center" gap="sm">
+            <Title order={4}>{t("areas.emptyTitle")}</Title>
+            <Text c="dimmed" ta="center">
+              {canWrite ? t("areas.emptyBody") : t("areas.emptyViewer")}
+            </Text>
+            {canWrite && (
+              <Button onClick={() => setCreating(true)}>{t("areas.createFirst")}</Button>
+            )}
+          </Stack>
+        </Card>
+      )}
+      <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }}>
+        {areas.data?.map((area) => (
+          <AreaLink key={area.id} areaId={area.id}>
+            <Card withBorder padding="md">
+              <Group gap="sm" wrap="nowrap">
+                <AreaIcon area={area} size={24} />
+                <Stack gap={2} style={{ minWidth: 0 }}>
+                  <Group gap="xs" wrap="nowrap">
+                    <Text fw={600} truncate>
+                      {area.name}
+                    </Text>
+                    <KeyBadge areaKey={area.key} color={area.color} />
+                  </Group>
+                  <Text size="sm" c="dimmed">
+                    {t("areas.workItemCount", { count: area.workItemCount })}
+                  </Text>
+                </Stack>
+              </Group>
+            </Card>
+          </AreaLink>
+        ))}
+      </SimpleGrid>
+      {creating && (
+        <AreaDialog
+          opened
+          onClose={() => setCreating(false)}
+          onSaved={(area) =>
+            navigate({
+              to: "/workspaces/$workspaceId/areas/$areaId",
+              params: { workspaceId, areaId: area.id },
+            })
+          }
+        />
+      )}
     </Stack>
   );
 }

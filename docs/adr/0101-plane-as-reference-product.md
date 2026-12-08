@@ -27,6 +27,12 @@ Known deviations so far:
   move through different statuses ([ADR 0102](0102-work-item-model.md)).
 - **A work item is in at most one sub-area and has at most one assignee**; Plane allows several
   modules and assignees.
+- **Sub-areas have no status, dates or lead** (Plane's modules do): they are lasting parts of an
+  area; time-boxed goals are projects.
+- **Work items have no archive** (Plane archives and auto-archives): completed and cancelled serve
+  that purpose. Archiving exists for areas and sub-areas.
+- **Status sets per type, English starter names:** the starter types come with fixed English names
+  until types are configurable.
 - **No cycles, pages, analytics or time tracking** ([vision](../vision.md#non-goals-for-now)).
 - **MCP is built in**, with the same tokens as the API ([ADR 0103](0103-api-tokens-and-mcp.md)).
 

@@ -94,12 +94,30 @@ export async function seedDemo({
   const invite = await call<{ url: string }>(owner, "POST", `/workspaces/${main.id}/invitations`, {
     role: "editor",
   });
-  await call(client(), "POST", `/invitations/${invite.url.split("/").pop()}/sign-up`, {
+  const partner = client();
+  await call(partner, "POST", `/invitations/${invite.url.split("/").pop()}/sign-up`, {
     ...dataset.partner,
+  });
+  // The structure comes last: its work items are assigned to both members.
+  const userId = async (who: ApiClient) =>
+    (await call<{ user: { id: string } }>(who, "GET", "/me")).user.id;
+  await seedStructure({
+    client: owner,
+    workspaceId: main.id,
+    workspace: dataset.main,
+    users: { owner: await userId(owner), partner: await userId(partner) },
+    log,
   });
   await call(owner, "POST", `/workspaces/${main.id}/invitations`, dataset.invitation);
 
   return { workspaces: 2 };
+}
+
+interface TypeInfo {
+  id: string;
+  name: string;
+  statuses: { id: string; name: string }[];
+  weightScale: { steps: { id: string; label: string }[] } | null;
 }
 
 /** Creates one workspace; the app's domain data for it is loaded here. */
@@ -116,4 +134,75 @@ async function seedWorkspace({
 }): Promise<{ id: string }> {
   log(`workspace ${workspace.name}`);
   return call<{ id: string }>(client, "POST", "/workspaces", { name: workspace.name });
+}
+
+/** Areas, labels and work items of a workspace (everything except the assignees). */
+export async function seedStructure({
+  client,
+  workspaceId,
+  workspace,
+  users,
+  log = () => {},
+}: {
+  client: ApiClient;
+  workspaceId: string;
+  workspace: DemoWorkspace;
+  users: { owner: string; partner: string };
+  log?: (message: string) => void;
+}) {
+  const base = `/workspaces/${workspaceId}`;
+  const types = await call<TypeInfo[]>(client, "GET", `${base}/work-item-types`);
+
+  const labelIds = new Map<string, string>();
+  for (const label of workspace.labels ?? []) {
+    const made = await call<{ id: string }>(client, "POST", `${base}/labels`, label);
+    labelIds.set(label.name, made.id);
+  }
+
+  const areaIds = new Map<string, string>();
+  const subAreaIds = new Map<string, string>();
+  for (const area of workspace.areas ?? []) {
+    const { subAreas, archived: _archived, ...fields } = area;
+    const made = await call<{ id: string }>(client, "POST", `${base}/areas`, fields);
+    areaIds.set(area.key, made.id);
+    for (const name of subAreas) {
+      const sub = await call<{ id: string }>(client, "POST", `${base}/areas/${made.id}/sub-areas`, {
+        name,
+      });
+      subAreaIds.set(`${area.key}/${name}`, sub.id);
+    }
+  }
+  log(`${areaIds.size} areas`);
+
+  for (const item of workspace.workItems ?? []) {
+    const type = types.find((t) => t.name === (item.type ?? "Task"));
+    if (!type) throw new Error(`demo seed: no type ${item.type}`);
+    const status = item.status ? type.statuses.find((s) => s.name === item.status) : undefined;
+    if (item.status && !status) throw new Error(`demo seed: no status ${item.status}`);
+    const weight = item.weight
+      ? type.weightScale?.steps.find((s) => s.label === item.weight)
+      : undefined;
+    await call(client, "POST", `${base}/work-items`, {
+      areaId: areaIds.get(item.area),
+      title: item.title,
+      typeId: type.id,
+      ...(status && { statusId: status.id }),
+      ...(item.subArea && { subAreaId: subAreaIds.get(`${item.area}/${item.subArea}`) }),
+      ...(item.assignee && { assigneeId: users[item.assignee] }),
+      ...(item.priority && { priority: item.priority }),
+      ...(weight && { weightStepId: weight.id }),
+      ...(item.labels && { labelIds: item.labels.map((name) => labelIds.get(name)) }),
+      ...(item.description && { description: item.description }),
+      ...(item.start && { startDate: item.start }),
+      ...(item.due && { dueDate: item.due }),
+    });
+  }
+  log(`${workspace.workItems?.length ?? 0} work items`);
+
+  // Archived last: an archived area is read-only.
+  for (const area of workspace.areas ?? []) {
+    if (area.archived) {
+      await call(client, "PATCH", `${base}/areas/${areaIds.get(area.key)}`, { archived: true });
+    }
+  }
 }

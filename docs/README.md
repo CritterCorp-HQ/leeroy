@@ -10,6 +10,8 @@
 | [operations/deployment.md](operations/deployment.md) | Running Leeroy with Docker                                                   |
 | [operations/releasing.md](operations/releasing.md)   | Cutting releases, release notes, update channels                             |
 | [development.md](development.md)                     | Local setup, commands, conventions                                           |
+| [domain/structure.md](domain/structure.md)           | Areas and sub-areas: fields, archive, order, API                             |
+| [domain/work-items.md](domain/work-items.md)         | Work items, starter types, labels, screens, API                              |
 | [adr/](adr/)                                         | Architecture decision records                                                |
 
 The app's own domain gets its documents under `domain/` (model, rules, screens) and

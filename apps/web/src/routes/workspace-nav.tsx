@@ -1,11 +1,12 @@
 /** The navigation of a workspace (sidebar, a drawer on phones): the app's screens, then management. */
 import { Box, Divider, NavLink, Stack, Text, Title } from "@mantine/core";
-import { IconHome, IconSettings, IconUsers } from "@tabler/icons-react";
+import { IconHome, IconLayoutGrid, IconSettings, IconTags, IconUsers } from "@tabler/icons-react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { AreaNav } from "../structure/area-nav.tsx";
 
-type Section = "members" | "settings";
+type Section = "areas" | "labels" | "members" | "settings";
 
 export function WorkspaceNav({ workspaceId, name }: { workspaceId: string; name: string }) {
   const { t } = useTranslation();
@@ -40,10 +41,24 @@ export function WorkspaceNav({ workspaceId, name }: { workspaceId: string; name:
       </Title>
       {link(t("workspace.overview"), icon(IconHome), "/workspaces/$workspaceId", overviewActive)}
       <Divider my="xs" />
+      <AreaNav workspaceId={workspaceId} />
+      <Divider my="xs" />
       <Box>
         <Text size="xs" fw={600} c="dimmed" tt="uppercase" px="sm" mb={2}>
           {t("workspace.manage")}
         </Text>
+        {link(
+          t("workspace.areasManage"),
+          icon(IconLayoutGrid),
+          "/workspaces/$workspaceId/areas",
+          pathname === `${base}/areas`,
+        )}
+        {link(
+          t("workspace.labels"),
+          icon(IconTags),
+          "/workspaces/$workspaceId/labels",
+          isActive("labels"),
+        )}
         {link(
           t("workspace.members"),
           icon(IconUsers),

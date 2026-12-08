@@ -1,0 +1,64 @@
+import { notifications } from "@mantine/notifications";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
+import { api } from "../api.ts";
+import { useWorkspaceId } from "../routes/workspaces.tsx";
+import { invalidateStructure, ok, okEmpty } from "../structure/shared.tsx";
+
+/** Changes fields of a work item; only what is given is sent. */
+export function useUpdateWorkItem() {
+  const { t } = useTranslation();
+  const workspaceId = useWorkspaceId();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, patch }: { id: string; patch: Record<string, unknown> }) =>
+      ok(
+        await api.workspaces[":workspaceId"]["work-items"][":workItemId"].$patch({
+          param: { workspaceId, workItemId: id },
+          json: patch as never,
+        }),
+        t,
+      ),
+    onSuccess: (item) => {
+      if ("weightCleared" in item && item.weightCleared) {
+        notifications.show({ color: "yellow", message: t("workItems.weightCleared") });
+      }
+    },
+    onError: (error) => notifications.show({ color: "red", message: error.message }),
+    onSettled: () => invalidateStructure(queryClient, workspaceId),
+  });
+}
+
+export function useCreateWorkItem() {
+  const { t } = useTranslation();
+  const workspaceId = useWorkspaceId();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (json: Record<string, unknown>) =>
+      ok(
+        await api.workspaces[":workspaceId"]["work-items"].$post({
+          param: { workspaceId },
+          json: json as never,
+        }),
+        t,
+      ),
+    onSettled: () => invalidateStructure(queryClient, workspaceId),
+  });
+}
+
+export function useDeleteWorkItem() {
+  const { t } = useTranslation();
+  const workspaceId = useWorkspaceId();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) =>
+      okEmpty(
+        await api.workspaces[":workspaceId"]["work-items"][":workItemId"].$delete({
+          param: { workspaceId, workItemId: id },
+        }),
+        t,
+      ),
+    onError: (error) => notifications.show({ color: "red", message: error.message }),
+    onSettled: () => invalidateStructure(queryClient, workspaceId),
+  });
+}

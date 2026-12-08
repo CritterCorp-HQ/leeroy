@@ -56,6 +56,10 @@ import {
   WorkspacesPage,
 } from "./routes/workspaces.tsx";
 import { meQuery, safeRedirect, setupQuery, signOut } from "./session.ts";
+import { AreaPage } from "./structure/area-page.tsx";
+import { AreasPage } from "./structure/areas-page.tsx";
+import { WorkItemDetailView } from "./work-items/detail.tsx";
+import { LabelsPage } from "./work-items/labels-page.tsx";
 
 const LAST_WORKSPACE_KEY = "app.lastWorkspace";
 
@@ -379,6 +383,63 @@ const membersRoute = createRoute({
 });
 
 // The app's own screens go here, as children of `workspaceRoute`.
+const areasRoute = createRoute({
+  getParentRoute: () => workspaceRoute,
+  path: "/areas",
+  component: AreasPage,
+});
+const areaRoute = createRoute({
+  getParentRoute: () => workspaceRoute,
+  path: "/areas/$areaId",
+  component: function Area() {
+    const { areaId } = areaRoute.useParams();
+    return <AreaPage key={areaId} areaId={areaId} />;
+  },
+});
+const subAreaRoute = createRoute({
+  getParentRoute: () => workspaceRoute,
+  path: "/areas/$areaId/sub-areas/$subAreaId",
+  component: function SubArea() {
+    const { areaId, subAreaId } = subAreaRoute.useParams();
+    return <AreaPage key={subAreaId} areaId={areaId} subAreaId={subAreaId} />;
+  },
+});
+const labelsRoute = createRoute({
+  getParentRoute: () => workspaceRoute,
+  path: "/labels",
+  component: LabelsPage,
+});
+
+/**
+ * A work item has one URL. Opened from a list it slides in as a drawer over that list (the list
+ * passes where it came from in the history state); opened directly it is a full page.
+ */
+const workItemRoute = createRoute({
+  getParentRoute: () => workspaceRoute,
+  path: "/work-items/$workItemId",
+  component: function WorkItem() {
+    const { workspaceId, workItemId } = workItemRoute.useParams();
+    const navigate = useNavigate();
+    const peek = useRouterState({ select: (state) => state.location.state.peek });
+    if (!peek) {
+      return (
+        <WorkItemDetailView
+          workItemId={workItemId}
+          onDeleted={() => navigate({ to: "/workspaces/$workspaceId", params: { workspaceId } })}
+        />
+      );
+    }
+    const close = () => window.history.back();
+    return (
+      <>
+        <AreaPage areaId={peek.areaId} subAreaId={peek.subAreaId} />
+        <Drawer opened onClose={close} position="right" size="xl" padding="md" title={null}>
+          <WorkItemDetailView workItemId={workItemId} onDeleted={close} />
+        </Drawer>
+      </>
+    );
+  },
+});
 
 const accountSettingsRoute = createRoute({
   getParentRoute: () => appRoute,
@@ -412,13 +473,29 @@ export const router = createRouter({
     appRoute.addChildren([
       indexRoute,
       workspacesRoute,
-      workspaceRoute.addChildren([workspaceOverviewRoute, membersRoute, workspaceSettingsRoute]),
+      workspaceRoute.addChildren([
+        workspaceOverviewRoute,
+        areasRoute,
+        areaRoute,
+        subAreaRoute,
+        workItemRoute,
+        labelsRoute,
+        membersRoute,
+        workspaceSettingsRoute,
+      ]),
       accountSettingsRoute,
       systemRoute,
       usersRoute,
     ]),
   ]),
 });
+
+declare module "@tanstack/history" {
+  interface HistoryState {
+    /** Set by a work item list that opens an item as a drawer: the list to show behind it. */
+    peek?: { areaId: string; subAreaId?: string };
+  }
+}
 
 declare module "@tanstack/react-router" {
   interface Register {
