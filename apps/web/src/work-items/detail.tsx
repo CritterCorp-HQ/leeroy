@@ -1,0 +1,388 @@
+/** One work item: title and description on the left, properties on the right. */
+import {
+  isDateOrderValid,
+  MAX_TITLE_LENGTH,
+  MAX_WORK_ITEM_DESCRIPTION_LENGTH,
+  normalizeTitle,
+} from "@leeroy/core";
+import {
+  ActionIcon,
+  Alert,
+  Badge,
+  Button,
+  Grid,
+  Group,
+  Loader,
+  Menu,
+  Modal,
+  Select,
+  Stack,
+  Text,
+  Textarea,
+  TextInput,
+  Title,
+} from "@mantine/core";
+import { notifications } from "@mantine/notifications";
+import { IconAlertTriangle, IconCopy, IconDots, IconLink, IconTrash } from "@tabler/icons-react";
+import { useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { api } from "../api.ts";
+import { useFormat } from "../i18n/format.ts";
+import { useWorkspaceId } from "../routes/workspaces.tsx";
+import { MarkdownEditor } from "../structure/markdown.tsx";
+import { LabelPicker } from "../structure/pickers.tsx";
+import {
+  type Area,
+  AreaTitle,
+  ok,
+  queryKeys,
+  TypeIcon,
+  useAccess,
+  useAreas,
+  useMembers,
+  useWorkItemTypes,
+  type WorkItemDetail,
+} from "../structure/shared.tsx";
+import { AssigneeMenu, PriorityMenu } from "./inline.tsx";
+import { useDeleteWorkItem, useUpdateWorkItem } from "./mutations.ts";
+
+export function WorkItemDetailView({
+  workItemId,
+  onDeleted,
+}: {
+  workItemId: string;
+  onDeleted: () => void;
+}) {
+  const { t } = useTranslation();
+  const workspaceId = useWorkspaceId();
+  const item = useQuery({
+    queryKey: queryKeys.item(workspaceId, workItemId),
+    queryFn: async () =>
+      ok(
+        await api.workspaces[":workspaceId"]["work-items"][":workItemId"].$get({
+          param: { workspaceId, workItemId },
+        }),
+        t,
+      ) as Promise<WorkItemDetail>,
+  });
+  if (item.isPending) {
+    return (
+      <Group justify="center" p="xl">
+        <Loader size="sm" />
+      </Group>
+    );
+  }
+  if (item.isError) return <Alert color="red">{t("workItems.notFound")}</Alert>;
+  return <Loaded item={item.data} onDeleted={onDeleted} />;
+}
+
+function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => void }) {
+  const { t } = useTranslation();
+  const { date, calendarDate } = useFormat();
+  const workspaceId = useWorkspaceId();
+  const { canWrite } = useAccess();
+  const types = useWorkItemTypes();
+  const members = useMembers();
+  const areas = useAreas();
+  const archivedAreas = useAreas(true);
+  const update = useUpdateWorkItem();
+  const remove = useDeleteWorkItem();
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const readOnly = !canWrite || item.areaArchived;
+  const patch = (fields: Record<string, unknown>) => update.mutate({ id: item.id, patch: fields });
+
+  // Title and description are edited locally and saved on blur or "Save".
+  const [title, setTitle] = useState(item.title);
+  const [description, setDescription] = useState(item.description);
+  useEffect(() => setTitle(item.title), [item.title]);
+  useEffect(() => setDescription(item.description), [item.description]);
+  const titleValid = normalizeTitle(title) !== null;
+  const saveTitle = () => {
+    if (!readOnly && titleValid && title.trim() !== item.title) patch({ title });
+    else if (!titleValid) setTitle(item.title);
+  };
+  const saveDescription = () => {
+    if (!readOnly && description !== item.description) patch({ description });
+  };
+
+  const [startDate, setStartDate] = useState(item.startDate ?? "");
+  const [dueDate, setDueDate] = useState(item.dueDate ?? "");
+  useEffect(() => setStartDate(item.startDate ?? ""), [item.startDate]);
+  useEffect(() => setDueDate(item.dueDate ?? ""), [item.dueDate]);
+  const datesOk = isDateOrderValid(startDate || null, dueDate || null);
+  const saveDate = (field: "startDate" | "dueDate", value: string) => {
+    if (!datesOk || value === (item[field] ?? "")) return;
+    patch({ [field]: value || null });
+  };
+
+  const type = types.data?.find((x) => x.id === item.typeId);
+  const allAreas: Area[] = [...(areas.data ?? []), ...(archivedAreas.data ?? [])];
+  const area = allAreas.find((a) => a.id === item.areaId);
+  const copy = (text: string) => {
+    navigator.clipboard?.writeText(text);
+    notifications.show({ color: "teal", message: t("workItems.copied") });
+  };
+
+  return (
+    <Stack gap="md">
+      {item.areaArchived && (
+        <Alert color="gray" icon={<IconAlertTriangle size={16} />}>
+          {t("workItems.areaArchived")}
+        </Alert>
+      )}
+      <Group justify="space-between" wrap="nowrap">
+        <Group gap="xs" wrap="nowrap">
+          {type && <TypeIcon type={type} size={18} />}
+          <Badge variant="light" color="gray" size="lg">
+            {item.identifier}
+          </Badge>
+        </Group>
+        <Menu position="bottom-end" withinPortal>
+          <Menu.Target>
+            <ActionIcon variant="subtle" color="gray" aria-label={t("areas.actions")}>
+              <IconDots size={18} />
+            </ActionIcon>
+          </Menu.Target>
+          <Menu.Dropdown>
+            <Menu.Item leftSection={<IconCopy size={14} />} onClick={() => copy(item.identifier)}>
+              {t("workItems.copyIdentifier")}
+            </Menu.Item>
+            <Menu.Item
+              leftSection={<IconLink size={14} />}
+              onClick={() =>
+                copy(`${location.origin}/workspaces/${workspaceId}/work-items/${item.id}`)
+              }
+            >
+              {t("workItems.copyLink")}
+            </Menu.Item>
+            {!readOnly && (
+              <Menu.Item
+                color="red"
+                leftSection={<IconTrash size={14} />}
+                onClick={() => setConfirmDelete(true)}
+              >
+                {t("workItems.delete")}
+              </Menu.Item>
+            )}
+          </Menu.Dropdown>
+        </Menu>
+      </Group>
+
+      <Grid gap="xl">
+        <Grid.Col span={{ base: 12, md: 8 }}>
+          <Stack gap="md">
+            {readOnly ? (
+              <Title order={3}>{item.title}</Title>
+            ) : (
+              <Textarea
+                autosize
+                minRows={1}
+                maxRows={4}
+                maxLength={MAX_TITLE_LENGTH}
+                aria-label={t("workItems.title")}
+                value={title}
+                error={titleValid ? undefined : t("workItems.titleRequired")}
+                styles={{ input: { fontSize: "var(--mantine-h3-font-size)", fontWeight: 700 } }}
+                onChange={(e) => setTitle(e.currentTarget.value.replace(/\n/g, " "))}
+                onBlur={saveTitle}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    e.currentTarget.blur();
+                  }
+                }}
+              />
+            )}
+            <MarkdownEditor
+              label={t("workItems.description")}
+              value={description}
+              onChange={setDescription}
+              onBlur={saveDescription}
+              maxLength={MAX_WORK_ITEM_DESCRIPTION_LENGTH}
+              disabled={readOnly}
+            />
+            {!readOnly && (
+              <Group>
+                <Button
+                  size="compact-md"
+                  variant="default"
+                  disabled={description === item.description && title.trim() === item.title}
+                  loading={update.isPending}
+                  onClick={() => {
+                    saveTitle();
+                    saveDescription();
+                  }}
+                >
+                  {t("common.save")}
+                </Button>
+              </Group>
+            )}
+          </Stack>
+        </Grid.Col>
+        <Grid.Col span={{ base: 12, md: 4 }}>
+          <Stack gap="sm">
+            <Property label={t("workItems.status")}>
+              <Select
+                allowDeselect={false}
+                disabled={readOnly}
+                data={(type?.statuses ?? []).map((s) => ({ value: s.id, label: s.name }))}
+                value={item.statusId}
+                onChange={(statusId) =>
+                  statusId && statusId !== item.statusId && patch({ statusId })
+                }
+              />
+            </Property>
+            <Property label={t("workItems.type")}>
+              <Select
+                allowDeselect={false}
+                disabled={readOnly}
+                data={(types.data ?? []).map((x) => ({ value: x.id, label: x.name }))}
+                value={item.typeId}
+                onChange={(typeId) => typeId && typeId !== item.typeId && patch({ typeId })}
+              />
+            </Property>
+            <Property label={t("workItems.priority")}>
+              <PriorityMenu
+                withLabel
+                value={item.priority}
+                disabled={readOnly}
+                onChange={(priority) => patch({ priority })}
+              />
+            </Property>
+            <Property label={t("workItems.assignee")}>
+              <AssigneeMenu
+                withName
+                members={members.data ?? []}
+                value={item.assigneeId}
+                disabled={readOnly}
+                onChange={(assigneeId) => patch({ assigneeId })}
+              />
+            </Property>
+            <Property label={t("workItems.area")}>
+              {readOnly ? (
+                <Text size="sm">{area ? <AreaTitle area={area} /> : null}</Text>
+              ) : (
+                <Select
+                  allowDeselect={false}
+                  data={(areas.data ?? []).map((a) => ({
+                    value: a.id,
+                    label: `${a.emoji ?? ""} ${a.name}`.trim(),
+                  }))}
+                  value={item.areaId}
+                  onChange={(areaId) => areaId && areaId !== item.areaId && patch({ areaId })}
+                />
+              )}
+            </Property>
+            <Property label={t("workItems.subArea")}>
+              <Select
+                clearable
+                disabled={readOnly}
+                data={(area?.subAreas ?? [])
+                  .filter((s) => !s.archivedAt || s.id === item.subAreaId)
+                  .map((s) => ({
+                    value: s.id,
+                    label: s.archivedAt ? `${s.name} (${t("areas.archived")})` : s.name,
+                  }))}
+                value={item.subAreaId}
+                onChange={(subAreaId) => patch({ subAreaId })}
+              />
+            </Property>
+            {type?.weightScale && (
+              <Property label={t("workItems.weight")}>
+                <Select
+                  clearable
+                  disabled={readOnly}
+                  data={type.weightScale.steps.map((s) => ({ value: s.id, label: s.label }))}
+                  value={item.weightStepId}
+                  onChange={(weightStepId) => patch({ weightStepId })}
+                />
+              </Property>
+            )}
+            <Property label={t("workItems.startDate")}>
+              {readOnly ? (
+                <Text size="sm">{item.startDate ? calendarDate(item.startDate) : "–"}</Text>
+              ) : (
+                <TextInput
+                  type="date"
+                  value={startDate}
+                  onChange={(e) => {
+                    setStartDate(e.currentTarget.value);
+                  }}
+                  onBlur={() => saveDate("startDate", startDate)}
+                />
+              )}
+            </Property>
+            <Property label={t("workItems.dueDate")}>
+              {readOnly ? (
+                <Text size="sm">{item.dueDate ? calendarDate(item.dueDate) : "–"}</Text>
+              ) : (
+                <TextInput
+                  type="date"
+                  value={dueDate}
+                  error={datesOk ? undefined : t("errors.invalidDates")}
+                  onChange={(e) => setDueDate(e.currentTarget.value)}
+                  onBlur={() => saveDate("dueDate", dueDate)}
+                />
+              )}
+            </Property>
+            <Property label={t("workItems.labels")}>
+              <LabelPicker
+                value={item.labelIds}
+                disabled={readOnly}
+                onChange={(labelIds) => patch({ labelIds })}
+              />
+            </Property>
+            <Text size="xs" c="dimmed" mt="sm">
+              {t("workItems.createdBy", {
+                name: members.data?.find((m) => m.userId === item.createdBy)?.name ?? "–",
+                date: date(item.createdAt),
+              })}
+            </Text>
+          </Stack>
+        </Grid.Col>
+      </Grid>
+
+      <Modal
+        opened={confirmDelete}
+        onClose={() => setConfirmDelete(false)}
+        title={<Text fw={600}>{t("workItems.deleteTitle", { identifier: item.identifier })}</Text>}
+      >
+        <Stack gap="md">
+          <Text size="sm">{t("workItems.deleteBody")}</Text>
+          <Group justify="flex-end">
+            <Button variant="default" onClick={() => setConfirmDelete(false)}>
+              {t("common.cancel")}
+            </Button>
+            <Button
+              color="red"
+              loading={remove.isPending}
+              onClick={() =>
+                remove.mutate(item.id, {
+                  onSuccess: () => {
+                    setConfirmDelete(false);
+                    onDeleted();
+                  },
+                })
+              }
+            >
+              {t("workItems.delete")}
+            </Button>
+          </Group>
+        </Stack>
+      </Modal>
+    </Stack>
+  );
+}
+
+function Property({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <Text size="xs" fw={600} c="dimmed" tt="uppercase" mb={2}>
+        {label}
+      </Text>
+      {children}
+    </div>
+  );
+}

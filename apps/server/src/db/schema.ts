@@ -6,6 +6,7 @@
 import { sql } from "drizzle-orm";
 import {
   boolean,
+  date,
   index,
   integer,
   pgEnum,
@@ -202,3 +203,232 @@ export const invitations = pgTable(
 // --- Domain ------------------------------------------------------------------
 //
 // The app's own tables go here; each one belongs to a workspace (`workspaceId`, cascade).
+//
+// Names are unique per workspace case-insensitively: the unique indexes are on `lower(name)`, and
+// the routes store names trimmed with whitespace collapsed (`normalizeName` in `@leeroy/core`).
+
+const workspaceId = () =>
+  uuid()
+    .notNull()
+    .references(() => workspaces.id, { onDelete: "cascade" });
+
+/** What work is about (ADR 0102, docs/domain/structure.md). Plane: project. */
+export const areas = pgTable(
+  "areas",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    name: text().notNull(),
+    /** Prefix of work item identifiers (`HL-42`): 2–5 uppercase letters or digits. */
+    key: text().notNull(),
+    description: text().notNull().default(""),
+    emoji: text(),
+    /** One of the Mantine color names in `COLOR_NAMES`; null = gray. */
+    color: text(),
+    /** Set while the area is archived (read-only, out of the navigation). */
+    archivedAt: timestamp({ withTimezone: true }),
+    /** Last number given to a work item of this area; only ever goes up, so numbers aren't reused. */
+    workItemCounter: integer().notNull().default(0),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex("areas_workspace_name").on(t.workspaceId, sql`lower(${t.name})`),
+    uniqueIndex("areas_workspace_key").on(t.workspaceId, t.key),
+  ],
+);
+
+/** A lasting part of one area (Backup, Monitoring, …). Plane: module. */
+export const subAreas = pgTable(
+  "sub_areas",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    areaId: uuid()
+      .notNull()
+      .references(() => areas.id, { onDelete: "cascade" }),
+    name: text().notNull(),
+    description: text().notNull().default(""),
+    archivedAt: timestamp({ withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex("sub_areas_area_name").on(t.areaId, sql`lower(${t.name})`)],
+);
+
+/** One member's own position of an area in the navigation. Members without rows see creation order. */
+export const areaOrders = pgTable(
+  "area_orders",
+  {
+    workspaceId: workspaceId(),
+    userId: text()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    areaId: uuid()
+      .notNull()
+      .references(() => areas.id, { onDelete: "cascade" }),
+    position: integer().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.areaId] }), index().on(t.workspaceId)],
+);
+
+/** One member's own position of a sub-area within its area. */
+export const subAreaOrders = pgTable(
+  "sub_area_orders",
+  {
+    workspaceId: workspaceId(),
+    userId: text()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    subAreaId: uuid()
+      .notNull()
+      .references(() => subAreas.id, { onDelete: "cascade" }),
+    position: integer().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.subAreaId] }), index().on(t.workspaceId)],
+);
+
+// --- Work items (ADR 0102, docs/domain/work-items.md) ------------------------------------------
+
+export const statusGroup = pgEnum("status_group", [
+  "backlog",
+  "unstarted",
+  "started",
+  "completed",
+  "cancelled",
+]);
+export const priority = pgEnum("priority", ["urgent", "high", "medium", "low", "none"]);
+
+/** Steps of a weight scale (S/M/L, Fibonacci, …) are in `weightSteps`. */
+export const weightScales = pgTable(
+  "weight_scales",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    name: text().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("weight_scales_workspace_name").on(t.workspaceId, sql`lower(${t.name})`)],
+);
+
+export const weightSteps = pgTable(
+  "weight_steps",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    scaleId: uuid()
+      .notNull()
+      .references(() => weightScales.id, { onDelete: "cascade" }),
+    label: text().notNull(),
+    /** For sums; null for steps that are only a label. */
+    value: integer(),
+    position: integer().notNull(),
+  },
+  (t) => [index().on(t.scaleId)],
+);
+
+export const workItemTypes = pgTable(
+  "work_item_types",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    name: text().notNull(),
+    /** Name of a Tabler icon (`IconCircleCheck`). */
+    icon: text().notNull(),
+    /** Mantine color name. */
+    color: text().notNull(),
+    /** The scale weights of this type are chosen from; null = the type has no weight. */
+    weightScaleId: uuid().references(() => weightScales.id, { onDelete: "set null" }),
+    /** Order in pickers; the first type is the default for new work items. */
+    position: integer().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("work_item_types_workspace_name").on(t.workspaceId, sql`lower(${t.name})`)],
+);
+
+export const statuses = pgTable(
+  "statuses",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    typeId: uuid()
+      .notNull()
+      .references(() => workItemTypes.id, { onDelete: "cascade" }),
+    name: text().notNull(),
+    group: statusGroup().notNull(),
+    /** Mantine color name. */
+    color: text().notNull(),
+    position: integer().notNull(),
+    /** The status new work items of the type start in; exactly one per type. */
+    isDefault: boolean().notNull().default(false),
+  },
+  (t) => [
+    index().on(t.typeId),
+    uniqueIndex("statuses_one_default_per_type").on(t.typeId).where(sql`${t.isDefault}`),
+  ],
+);
+
+export const labels = pgTable(
+  "labels",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    name: text().notNull(),
+    color: text(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("labels_workspace_name").on(t.workspaceId, sql`lower(${t.name})`)],
+);
+
+export const workItems = pgTable(
+  "work_items",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    /** Deleting an area deletes its work items. */
+    areaId: uuid()
+      .notNull()
+      .references(() => areas.id, { onDelete: "cascade" }),
+    /** Deleting a sub-area keeps the work item in its area. */
+    subAreaId: uuid().references(() => subAreas.id, { onDelete: "set null" }),
+    /** Per area, from `areas.workItemCounter`; identifier = area key + number. */
+    number: integer().notNull(),
+    typeId: uuid()
+      .notNull()
+      .references(() => workItemTypes.id),
+    statusId: uuid()
+      .notNull()
+      .references(() => statuses.id),
+    title: text().notNull(),
+    description: text().notNull().default(""),
+    /** An owner or editor of the workspace when assigned; unassigned when they leave it. */
+    assigneeId: text().references(() => users.id, { onDelete: "set null" }),
+    startDate: date({ mode: "string" }),
+    dueDate: date({ mode: "string" }),
+    priority: priority().notNull().default("none"),
+    weightStepId: uuid().references(() => weightSteps.id, { onDelete: "set null" }),
+    createdBy: text().references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex("work_items_area_number").on(t.areaId, t.number),
+    index().on(t.workspaceId),
+    index().on(t.subAreaId),
+    index().on(t.assigneeId),
+  ],
+);
+
+export const workItemLabels = pgTable(
+  "work_item_labels",
+  {
+    workspaceId: workspaceId(),
+    workItemId: uuid()
+      .notNull()
+      .references(() => workItems.id, { onDelete: "cascade" }),
+    labelId: uuid()
+      .notNull()
+      .references(() => labels.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.workItemId, t.labelId] }), index().on(t.labelId)],
+);

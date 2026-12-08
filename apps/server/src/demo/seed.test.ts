@@ -43,5 +43,19 @@ describe("seedDemo", () => {
       await owner.get(`/workspaces/${main.id}/invitations`)
     ).json()) as unknown[];
     expect(invitations).toHaveLength(1);
+
+    // The structure and the work items: archived areas aside, the four areas of the demo.
+    const areas = (await (await owner.get(`/workspaces/${main.id}/areas`)).json()) as {
+      name: string;
+      key: string;
+      workItemCount: number;
+      subAreas: unknown[];
+    }[];
+    expect(areas.map((a) => a.key)).toEqual(["DI", "HL", "HA", "HAUS"]);
+    expect(areas.every((a) => a.subAreas.length >= 2 && a.workItemCount > 0)).toBe(true);
+    const archived = (await (
+      await owner.get(`/workspaces/${main.id}/areas?archived=true`)
+    ).json()) as { key: string }[];
+    expect(archived.map((a) => a.key)).toEqual(["UMZ"]);
   });
 });

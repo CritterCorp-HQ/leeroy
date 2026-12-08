@@ -12,8 +12,16 @@ import { z } from "zod";
 import { INVITATION_TTL_DAYS, newInvitationToken } from "../auth/invitations.ts";
 import type { authMiddleware, SessionEnv } from "../auth/middleware.ts";
 import type { Database } from "../db/client.ts";
-import { invitations, memberRole, users, workspaceMembers, workspaces } from "../db/schema.ts";
+import {
+  invitations,
+  memberRole,
+  users,
+  workItems,
+  workspaceMembers,
+  workspaces,
+} from "../db/schema.ts";
 import { jsonBody } from "../lib/validate.ts";
+import { createStarterData } from "./starter-data.ts";
 
 const role = z.enum(memberRole.enumValues);
 const name = z
@@ -79,6 +87,7 @@ export function workspaceRoutes({
           await tx
             .insert(workspaceMembers)
             .values({ workspaceId: created.id, userId, role: "owner" });
+          await createStarterData(tx, created.id);
           return created;
         });
         return c.json({ ...workspace, role: "owner" as const }, 201);
@@ -191,6 +200,11 @@ export function workspaceRoutes({
                 eq(workspaceMembers.userId, userId),
               ),
             );
+          // Nobody who left stays assigned to work in this workspace.
+          await tx
+            .update(workItems)
+            .set({ assigneeId: null })
+            .where(and(eq(workItems.workspaceId, workspaceId), eq(workItems.assigneeId, userId)));
           return "ok" as const;
         });
         if (result === "not_found") return c.json({ error: "not_found" as const }, 404);

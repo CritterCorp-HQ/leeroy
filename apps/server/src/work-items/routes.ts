@@ -1,0 +1,624 @@
+/**
+ * Work items, their types and labels (docs/domain/work-items.md, ADR 0102), under
+ * `/workspaces/:workspaceId/…`.
+ *
+ * Roles: viewers read; owners and editors create, edit, move and delete work items and manage
+ * labels. A work item of an archived area is read-only. Every id in a request body is looked up
+ * in the workspace, so an id of another workspace is refused like one that doesn't exist.
+ */
+import {
+  COLOR_NAMES,
+  isDateOrderValid,
+  MAX_WORK_ITEM_DESCRIPTION_LENGTH,
+  mapStatusOnTypeChange,
+  normalizeLabelName,
+  normalizeTitle,
+  PRIORITIES,
+  type StatusGroup,
+  statusBelongsToType,
+  weightAfterTypeChange,
+  weightStepBelongsToType,
+  workItemIdentifier,
+} from "@leeroy/core";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { Hono } from "hono";
+import { z } from "zod";
+import type { authMiddleware, SessionEnv } from "../auth/middleware.ts";
+import type { Database } from "../db/client.ts";
+import {
+  areas,
+  labels,
+  statuses,
+  subAreas,
+  weightScales,
+  weightSteps,
+  workItemLabels,
+  workItems,
+  workItemTypes,
+  workspaceMembers,
+} from "../db/schema.ts";
+import { uniqueViolation } from "../lib/db-errors.ts";
+import { calendarDate } from "../lib/schemas.ts";
+import { isUuid } from "../lib/uuid.ts";
+import { jsonBody, queryParams } from "../lib/validate.ts";
+
+const id = z.string().refine(isUuid, "not an id");
+const title = z
+  .string()
+  .max(2000)
+  .transform((value, ctx) => {
+    const normalized = normalizeTitle(value);
+    if (normalized === null) {
+      ctx.addIssue({ code: "custom", message: "title must be 1–255 characters" });
+      return z.NEVER;
+    }
+    return normalized;
+  });
+const description = z.string().max(MAX_WORK_ITEM_DESCRIPTION_LENGTH);
+const labelName = z
+  .string()
+  .max(1000)
+  .transform((value, ctx) => {
+    const normalized = normalizeLabelName(value);
+    if (normalized === null) {
+      ctx.addIssue({ code: "custom", message: "name must be 1–50 characters" });
+      return z.NEVER;
+    }
+    return normalized;
+  });
+
+const createWorkItem = z.object({
+  areaId: id,
+  title,
+  description: description.optional(),
+  typeId: id.optional(),
+  statusId: id.optional(),
+  subAreaId: id.nullish(),
+  assigneeId: z.string().min(1).nullish(),
+  startDate: calendarDate.nullish(),
+  dueDate: calendarDate.nullish(),
+  priority: z.enum(PRIORITIES).optional(),
+  weightStepId: id.nullish(),
+  labelIds: z.array(id).max(100).optional(),
+});
+const patchWorkItem = z.object({
+  title: title.optional(),
+  description: description.optional(),
+  areaId: id.optional(),
+  typeId: id.optional(),
+  statusId: id.optional(),
+  subAreaId: id.nullable().optional(),
+  assigneeId: z.string().min(1).nullable().optional(),
+  startDate: calendarDate.nullable().optional(),
+  dueDate: calendarDate.nullable().optional(),
+  priority: z.enum(PRIORITIES).optional(),
+  weightStepId: id.nullable().optional(),
+  labelIds: z.array(id).max(100).optional(),
+});
+const listQuery = z.object({ areaId: id, subAreaId: id.optional() });
+const createLabel = z.object({ name: labelName, color: z.enum(COLOR_NAMES).nullish() });
+const patchLabel = z.object({
+  name: labelName.optional(),
+  color: z.enum(COLOR_NAMES).nullable().optional(),
+});
+
+const notFound = { error: "not_found" as const };
+const areaArchived = {
+  error: "area_archived" as const,
+  message: "The area is archived; its work items are read-only.",
+};
+const invalid = (field: string, message = "Unknown or not allowed here.") => ({
+  error: "invalid_reference" as const,
+  field,
+  message,
+});
+
+export function workItemRoutes({
+  db,
+  mw: { requireSession, requireWorkspaceRole },
+}: {
+  db: Database;
+  mw: ReturnType<typeof authMiddleware>;
+}) {
+  /** The types of a workspace with their status sets and scales, in picker order. */
+  async function loadTypes(workspaceId: string) {
+    const [types, statusRows, scales, steps] = await Promise.all([
+      db
+        .select()
+        .from(workItemTypes)
+        .where(eq(workItemTypes.workspaceId, workspaceId))
+        .orderBy(asc(workItemTypes.position)),
+      db
+        .select()
+        .from(statuses)
+        .where(eq(statuses.workspaceId, workspaceId))
+        .orderBy(asc(statuses.position)),
+      db.select().from(weightScales).where(eq(weightScales.workspaceId, workspaceId)),
+      db
+        .select()
+        .from(weightSteps)
+        .where(eq(weightSteps.workspaceId, workspaceId))
+        .orderBy(asc(weightSteps.position)),
+    ]);
+    return types.map((type) => {
+      const scale = scales.find((s) => s.id === type.weightScaleId);
+      return {
+        id: type.id,
+        name: type.name,
+        icon: type.icon,
+        color: type.color,
+        position: type.position,
+        statuses: statusRows
+          .filter((s) => s.typeId === type.id)
+          .map((s) => ({
+            id: s.id,
+            name: s.name,
+            group: s.group,
+            color: s.color,
+            isDefault: s.isDefault,
+          })),
+        weightScale: scale
+          ? {
+              id: scale.id,
+              name: scale.name,
+              steps: steps
+                .filter((step) => step.scaleId === scale.id)
+                .map((step) => ({ id: step.id, label: step.label, value: step.value })),
+            }
+          : null,
+      };
+    });
+  }
+  type LoadedType = Awaited<ReturnType<typeof loadTypes>>[number];
+
+  const itemFields = {
+    id: workItems.id,
+    areaId: workItems.areaId,
+    areaKey: areas.key,
+    areaArchivedAt: areas.archivedAt,
+    subAreaId: workItems.subAreaId,
+    number: workItems.number,
+    typeId: workItems.typeId,
+    statusId: workItems.statusId,
+    title: workItems.title,
+    description: workItems.description,
+    assigneeId: workItems.assigneeId,
+    startDate: workItems.startDate,
+    dueDate: workItems.dueDate,
+    priority: workItems.priority,
+    weightStepId: workItems.weightStepId,
+    createdBy: workItems.createdBy,
+    createdAt: workItems.createdAt,
+    updatedAt: workItems.updatedAt,
+  };
+
+  const selectItems = () =>
+    db.select(itemFields).from(workItems).innerJoin(areas, eq(areas.id, workItems.areaId));
+
+  type ItemRow = Awaited<ReturnType<typeof selectItems>>[number];
+
+  /** The API shape of work items; the list leaves the (long) description out, see `presentOne`. */
+  async function present(rows: ItemRow[]) {
+    const labelRows =
+      rows.length === 0
+        ? []
+        : await db
+            .select({ workItemId: workItemLabels.workItemId, labelId: workItemLabels.labelId })
+            .from(workItemLabels)
+            .where(
+              inArray(
+                workItemLabels.workItemId,
+                rows.map((r) => r.id),
+              ),
+            );
+    return rows.map(({ areaKey, areaArchivedAt, description: _description, ...row }) => ({
+      ...row,
+      identifier: workItemIdentifier(areaKey, row.number),
+      areaArchived: areaArchivedAt !== null,
+      labelIds: labelRows.filter((l) => l.workItemId === row.id).map((l) => l.labelId),
+    }));
+  }
+
+  /** One work item with its description. */
+  async function presentOne(row: ItemRow) {
+    const [shaped] = await present([row]);
+    if (!shaped) throw new Error("work item not shaped");
+    return { ...shaped, description: row.description };
+  }
+
+  const findItem = async (workspaceId: string, itemId: string) => {
+    if (!isUuid(itemId)) return null;
+    const [row] = await selectItems().where(
+      and(eq(workItems.workspaceId, workspaceId), eq(workItems.id, itemId)),
+    );
+    return row ?? null;
+  };
+  const findArea = async (workspaceId: string, areaId: string) => {
+    const [row] = await db
+      .select({ id: areas.id, archivedAt: areas.archivedAt })
+      .from(areas)
+      .where(and(eq(areas.workspaceId, workspaceId), eq(areas.id, areaId)));
+    return row ?? null;
+  };
+
+  /** Whether `userId` may be assigned: an owner or editor of the workspace. */
+  const canBeAssigned = async (workspaceId: string, userId: string) => {
+    const [member] = await db
+      .select({ role: workspaceMembers.role })
+      .from(workspaceMembers)
+      .where(
+        and(eq(workspaceMembers.workspaceId, workspaceId), eq(workspaceMembers.userId, userId)),
+      );
+    return member !== undefined && member.role !== "viewer";
+  };
+
+  /** Ids of `labelIds` that are no label of the workspace (empty when all are fine). */
+  const unknownLabels = async (workspaceId: string, labelIds: string[]) => {
+    if (labelIds.length === 0) return false;
+    const found = await db
+      .select({ id: labels.id })
+      .from(labels)
+      .where(and(eq(labels.workspaceId, workspaceId), inArray(labels.id, labelIds)));
+    return found.length !== new Set(labelIds).size;
+  };
+
+  /** A sub-area can be assigned when it belongs to the area and isn't archived. */
+  const assignableSubArea = async (areaId: string, subAreaId: string) => {
+    const [row] = await db
+      .select({ archivedAt: subAreas.archivedAt })
+      .from(subAreas)
+      .where(and(eq(subAreas.areaId, areaId), eq(subAreas.id, subAreaId)));
+    return row !== undefined && row.archivedAt === null;
+  };
+
+  const nextNumber = async (tx: Pick<Database, "update">, areaId: string) => {
+    const [row] = await tx
+      .update(areas)
+      .set({ workItemCounter: sql`${areas.workItemCounter} + 1` })
+      .where(eq(areas.id, areaId))
+      .returning({ number: areas.workItemCounter });
+    if (!row) throw new Error("area counter update returned no row");
+    return row.number;
+  };
+
+  const setLabels = async (
+    tx: Pick<Database, "delete" | "insert">,
+    workspaceId: string,
+    workItemId: string,
+    labelIds: string[],
+  ) => {
+    await tx.delete(workItemLabels).where(eq(workItemLabels.workItemId, workItemId));
+    const unique = [...new Set(labelIds)];
+    if (unique.length > 0) {
+      await tx
+        .insert(workItemLabels)
+        .values(unique.map((labelId) => ({ workspaceId, workItemId, labelId })));
+    }
+  };
+
+  const weightFor = (type: LoadedType, stepId: string | null | undefined) => {
+    if (stepId === null || stepId === undefined) return { ok: true as const, stepId: null };
+    if (type.weightScale === null) {
+      return {
+        ok: false as const,
+        error: {
+          error: "weight_not_allowed" as const,
+          message: "This type has no weight.",
+        },
+      };
+    }
+    if (
+      !weightStepBelongsToType({ statuses: type.statuses, weightScale: type.weightScale }, stepId)
+    )
+      return { ok: false as const, error: invalid("weightStepId") };
+    return { ok: true as const, stepId };
+  };
+
+  return (
+    new Hono<SessionEnv>()
+      .use("*", requireSession)
+
+      // --- Work items --------------------------------------------------------------
+      .get(
+        "/:workspaceId/work-items",
+        requireWorkspaceRole("viewer"),
+        queryParams(listQuery),
+        async (c) => {
+          const workspaceId = c.get("workspace").id;
+          const { areaId, subAreaId } = c.req.valid("query");
+          const rows = await selectItems()
+            .where(
+              and(
+                eq(workItems.workspaceId, workspaceId),
+                eq(workItems.areaId, areaId),
+                ...(subAreaId ? [eq(workItems.subAreaId, subAreaId)] : []),
+              ),
+            )
+            .orderBy(asc(workItems.number));
+          return c.json(await present(rows));
+        },
+      )
+      .post(
+        "/:workspaceId/work-items",
+        requireWorkspaceRole("editor"),
+        jsonBody(createWorkItem),
+        async (c) => {
+          const workspaceId = c.get("workspace").id;
+          const input = c.req.valid("json");
+          const area = await findArea(workspaceId, input.areaId);
+          if (!area) return c.json(invalid("areaId"), 400);
+          if (area.archivedAt) return c.json(areaArchived, 409);
+
+          const types = await loadTypes(workspaceId);
+          const type = input.typeId ? types.find((t) => t.id === input.typeId) : types[0];
+          if (!type) return c.json(invalid("typeId"), 400);
+          const status = input.statusId
+            ? type.statuses.find((s) => s.id === input.statusId)
+            : type.statuses.find((s) => s.isDefault);
+          if (!status) return c.json(invalid("statusId"), 400);
+
+          if (input.subAreaId && !(await assignableSubArea(area.id, input.subAreaId)))
+            return c.json(invalid("subAreaId"), 400);
+          const weight = weightFor(type, input.weightStepId);
+          if (!weight.ok) return c.json(weight.error, 400);
+          if (input.assigneeId && !(await canBeAssigned(workspaceId, input.assigneeId)))
+            return c.json(invalid("assigneeId", "Only owners and editors can be assigned."), 400);
+          if (await unknownLabels(workspaceId, input.labelIds ?? []))
+            return c.json(invalid("labelIds"), 400);
+          if (!isDateOrderValid(input.startDate ?? null, input.dueDate ?? null))
+            return c.json(
+              {
+                error: "invalid_dates" as const,
+                message: "The due date can't be before the start date.",
+              },
+              400,
+            );
+
+          const created = await db.transaction(async (tx) => {
+            const number = await nextNumber(tx, area.id);
+            const [row] = await tx
+              .insert(workItems)
+              .values({
+                workspaceId,
+                areaId: area.id,
+                subAreaId: input.subAreaId ?? null,
+                number,
+                typeId: type.id,
+                statusId: status.id,
+                title: input.title,
+                description: input.description ?? "",
+                assigneeId: input.assigneeId ?? null,
+                startDate: input.startDate ?? null,
+                dueDate: input.dueDate ?? null,
+                priority: input.priority ?? "none",
+                weightStepId: weight.stepId,
+                createdBy: c.get("user").id,
+              })
+              .returning({ id: workItems.id });
+            if (!row) throw new Error("work item insert returned no row");
+            await setLabels(tx, workspaceId, row.id, input.labelIds ?? []);
+            return row;
+          });
+          const item = await findItem(workspaceId, created.id);
+          if (!item) throw new Error("created work item not found");
+          return c.json(await presentOne(item), 201);
+        },
+      )
+      .get("/:workspaceId/work-items/:workItemId", requireWorkspaceRole("viewer"), async (c) => {
+        const item = await findItem(c.get("workspace").id, c.req.param("workItemId"));
+        if (!item) return c.json(notFound, 404);
+        return c.json(await presentOne(item));
+      })
+      .patch(
+        "/:workspaceId/work-items/:workItemId",
+        requireWorkspaceRole("editor"),
+        jsonBody(patchWorkItem),
+        async (c) => {
+          const workspaceId = c.get("workspace").id;
+          const item = await findItem(workspaceId, c.req.param("workItemId"));
+          if (!item) return c.json(notFound, 404);
+          if (item.areaArchivedAt) return c.json(areaArchived, 409);
+          const input = c.req.valid("json");
+
+          const types = await loadTypes(workspaceId);
+          const currentType = types.find((t) => t.id === item.typeId);
+          const currentStatus = currentType?.statuses.find((s) => s.id === item.statusId);
+          if (!currentType || !currentStatus) throw new Error("work item without type or status");
+
+          // Moving to another area: next number there, the sub-area is cleared.
+          const moving = input.areaId !== undefined && input.areaId !== item.areaId;
+          if (moving) {
+            const target = await findArea(workspaceId, input.areaId as string);
+            if (!target) return c.json(invalid("areaId"), 400);
+            if (target.archivedAt) return c.json(areaArchived, 409);
+          }
+          const areaId = moving ? (input.areaId as string) : item.areaId;
+
+          const type =
+            input.typeId !== undefined ? types.find((t) => t.id === input.typeId) : currentType;
+          if (!type) return c.json(invalid("typeId"), 400);
+          const typeChanged = type.id !== currentType.id;
+
+          let statusId = item.statusId;
+          if (input.statusId !== undefined) {
+            if (!statusBelongsToType(type, input.statusId)) return c.json(invalid("statusId"), 400);
+            statusId = input.statusId;
+          } else if (typeChanged) {
+            const mapped = mapStatusOnTypeChange(
+              currentStatus.group as StatusGroup,
+              type.statuses.map((s) => ({ id: s.id, group: s.group, isDefault: s.isDefault })),
+            );
+            if (!mapped) return c.json(invalid("typeId"), 400);
+            statusId = mapped;
+          }
+
+          let weightStepId = item.weightStepId;
+          let weightCleared = false;
+          if (input.weightStepId !== undefined) {
+            const weight = weightFor(type, input.weightStepId);
+            if (!weight.ok) return c.json(weight.error, 400);
+            weightStepId = weight.stepId;
+          } else if (typeChanged) {
+            const after = weightAfterTypeChange(
+              currentType.weightScale,
+              type.weightScale,
+              item.weightStepId,
+            );
+            weightStepId = after.stepId;
+            weightCleared = after.cleared;
+          }
+
+          let subAreaId = moving ? null : item.subAreaId;
+          if (input.subAreaId !== undefined) {
+            if (
+              input.subAreaId !== null &&
+              !(input.subAreaId === item.subAreaId && !moving) &&
+              !(await assignableSubArea(areaId, input.subAreaId))
+            )
+              return c.json(invalid("subAreaId"), 400);
+            subAreaId = input.subAreaId;
+          }
+
+          if (
+            input.assigneeId &&
+            input.assigneeId !== item.assigneeId &&
+            !(await canBeAssigned(workspaceId, input.assigneeId))
+          )
+            return c.json(invalid("assigneeId", "Only owners and editors can be assigned."), 400);
+          if (input.labelIds && (await unknownLabels(workspaceId, input.labelIds)))
+            return c.json(invalid("labelIds"), 400);
+
+          const startDate = input.startDate !== undefined ? input.startDate : item.startDate;
+          const dueDate = input.dueDate !== undefined ? input.dueDate : item.dueDate;
+          if (!isDateOrderValid(startDate, dueDate))
+            return c.json(
+              {
+                error: "invalid_dates" as const,
+                message: "The due date can't be before the start date.",
+              },
+              400,
+            );
+
+          await db.transaction(async (tx) => {
+            await tx
+              .update(workItems)
+              .set({
+                areaId,
+                subAreaId,
+                ...(moving && { number: await nextNumber(tx, areaId) }),
+                typeId: type.id,
+                statusId,
+                weightStepId,
+                startDate,
+                dueDate,
+                ...(input.title !== undefined && { title: input.title }),
+                ...(input.description !== undefined && { description: input.description }),
+                ...(input.assigneeId !== undefined && { assigneeId: input.assigneeId }),
+                ...(input.priority !== undefined && { priority: input.priority }),
+              })
+              .where(and(eq(workItems.workspaceId, workspaceId), eq(workItems.id, item.id)));
+            if (input.labelIds) await setLabels(tx, workspaceId, item.id, input.labelIds);
+          });
+          const updated = await findItem(workspaceId, item.id);
+          if (!updated) throw new Error("updated work item not found");
+          return c.json({ ...(await presentOne(updated)), weightCleared });
+        },
+      )
+      .delete("/:workspaceId/work-items/:workItemId", requireWorkspaceRole("editor"), async (c) => {
+        const workspaceId = c.get("workspace").id;
+        const item = await findItem(workspaceId, c.req.param("workItemId"));
+        if (!item) return c.json(notFound, 404);
+        if (item.areaArchivedAt) return c.json(areaArchived, 409);
+        await db.delete(workItems).where(eq(workItems.id, item.id));
+        return c.body(null, 204);
+      })
+
+      // --- Types (configurable with #8; for now the starter types) -----------------
+      .get("/:workspaceId/work-item-types", requireWorkspaceRole("viewer"), async (c) =>
+        c.json(await loadTypes(c.get("workspace").id)),
+      )
+
+      // --- Labels --------------------------------------------------------------------
+      .get("/:workspaceId/labels", requireWorkspaceRole("viewer"), async (c) => {
+        const workspaceId = c.get("workspace").id;
+        const [rows, counts] = await Promise.all([
+          db
+            .select({ id: labels.id, name: labels.name, color: labels.color })
+            .from(labels)
+            .where(eq(labels.workspaceId, workspaceId))
+            .orderBy(sql`lower(${labels.name})`),
+          db
+            .select({ id: workItemLabels.labelId, n: sql<number>`count(*)::int` })
+            .from(workItemLabels)
+            .where(eq(workItemLabels.workspaceId, workspaceId))
+            .groupBy(workItemLabels.labelId),
+        ]);
+        const byLabel = new Map(counts.map((row) => [row.id, row.n]));
+        return c.json(rows.map((row) => ({ ...row, workItemCount: byLabel.get(row.id) ?? 0 })));
+      })
+      .post(
+        "/:workspaceId/labels",
+        requireWorkspaceRole("editor"),
+        jsonBody(createLabel),
+        async (c) => {
+          const input = c.req.valid("json");
+          try {
+            const [created] = await db
+              .insert(labels)
+              .values({
+                workspaceId: c.get("workspace").id,
+                name: input.name,
+                color: input.color ?? null,
+              })
+              .returning({ id: labels.id, name: labels.name, color: labels.color });
+            if (!created) throw new Error("label insert returned no row");
+            return c.json({ ...created, workItemCount: 0 }, 201);
+          } catch (error) {
+            if (uniqueViolation(error) === null) throw error;
+            return c.json(labelNameTaken, 409);
+          }
+        },
+      )
+      .patch(
+        "/:workspaceId/labels/:labelId",
+        requireWorkspaceRole("editor"),
+        jsonBody(patchLabel),
+        async (c) => {
+          const labelId = c.req.param("labelId");
+          if (!isUuid(labelId)) return c.json(notFound, 404);
+          const input = c.req.valid("json");
+          try {
+            const [updated] = await db
+              .update(labels)
+              .set({
+                ...(input.name !== undefined && { name: input.name }),
+                ...(input.color !== undefined && { color: input.color }),
+              })
+              .where(and(eq(labels.workspaceId, c.get("workspace").id), eq(labels.id, labelId)))
+              .returning({ id: labels.id, name: labels.name, color: labels.color });
+            if (!updated) return c.json(notFound, 404);
+            return c.json(updated);
+          } catch (error) {
+            if (uniqueViolation(error) === null) throw error;
+            return c.json(labelNameTaken, 409);
+          }
+        },
+      )
+      // Takes the label off every work item it is on.
+      .delete("/:workspaceId/labels/:labelId", requireWorkspaceRole("editor"), async (c) => {
+        const labelId = c.req.param("labelId");
+        if (!isUuid(labelId)) return c.json(notFound, 404);
+        const deleted = await db
+          .delete(labels)
+          .where(and(eq(labels.workspaceId, c.get("workspace").id), eq(labels.id, labelId)))
+          .returning({ id: labels.id });
+        if (deleted.length === 0) return c.json(notFound, 404);
+        return c.body(null, 204);
+      })
+  );
+}
+
+const labelNameTaken = {
+  error: "name_taken" as const,
+  message: "A label with this name already exists.",
+};
