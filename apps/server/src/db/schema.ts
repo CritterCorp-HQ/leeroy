@@ -544,3 +544,46 @@ export const workItemRelations = pgTable(
     index().on(t.workspaceId),
   ],
 );
+
+// --- API tokens (ADR 0103) ---------------------------------------------------
+
+/**
+ * A token acts as its member (`userId`) inside one workspace. Only the SHA-256 of the secret is
+ * stored; `prefix` (the first characters) lets the member recognize it in the list. `allAreas`
+ * means the whole workspace, otherwise the areas in `api_token_areas` are the scope.
+ */
+export const apiTokens = pgTable(
+  "api_tokens",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    userId: text()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    name: text().notNull(),
+    tokenHash: text().notNull().unique(),
+    prefix: text().notNull(),
+    claims: text().array().notNull(),
+    allAreas: boolean().notNull(),
+    expiresAt: timestamp({ withTimezone: true }),
+    lastUsedAt: timestamp({ withTimezone: true }),
+    revokedAt: timestamp({ withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.workspaceId), index().on(t.userId)],
+);
+
+/** The areas of a token that is not scoped to the whole workspace. */
+export const apiTokenAreas = pgTable(
+  "api_token_areas",
+  {
+    workspaceId: workspaceId(),
+    tokenId: uuid()
+      .notNull()
+      .references(() => apiTokens.id, { onDelete: "cascade" }),
+    areaId: uuid()
+      .notNull()
+      .references(() => areas.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.tokenId, t.areaId] }), index().on(t.workspaceId)],
+);

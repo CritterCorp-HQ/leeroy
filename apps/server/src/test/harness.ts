@@ -111,6 +111,43 @@ export class TestClient {
   }
 }
 
+/**
+ * A program talking to `/api/v1` with an API token: no cookies and, like curl, no `Origin`
+ * (the CSRF check must not stand in its way, ADR 0103).
+ */
+export class TokenClient {
+  readonly #app: ReturnType<typeof createApp>;
+  readonly #headers: Record<string, string>;
+
+  constructor(
+    app: ReturnType<typeof createApp>,
+    secret: string,
+    headers: Record<string, string> = {},
+  ) {
+    this.#app = app;
+    this.#headers = { authorization: `Bearer ${secret}`, ...headers };
+  }
+
+  request(method: string, path: string, body?: unknown): Promise<Response> {
+    const headers = { ...this.#headers };
+    const hasBody = body !== undefined && method !== "GET" && method !== "HEAD";
+    if (hasBody) headers["content-type"] = "application/json";
+    return Promise.resolve(
+      this.#app.request(
+        `/api/v1${path}`,
+        { method, headers, ...(hasBody && { body: JSON.stringify(body) }) },
+        { incoming: { socket: { remoteAddress: "127.0.0.1" } } },
+      ),
+    );
+  }
+
+  get = (path: string) => this.request("GET", path);
+  post = (path: string, body?: unknown) => this.request("POST", path, body ?? {});
+  patch = (path: string, body: unknown) => this.request("PATCH", path, body);
+  put = (path: string, body: unknown) => this.request("PUT", path, body);
+  delete = (path: string) => this.request("DELETE", path);
+}
+
 export function createTestApp(
   db: Database,
   {
@@ -123,7 +160,9 @@ export function createTestApp(
     proxies,
     breachCheck,
     log,
+    tokenRateLimit,
   }: {
+    tokenRateLimit?: { limit: number; windowMs: number } | undefined;
     updater?: UpdaterClient | undefined;
     version?: string;
     webDist?: string;
@@ -162,8 +201,15 @@ export function createTestApp(
     today,
     proxies: proxies && trustedProxies(proxies),
     log,
+    tokenRateLimit,
   });
-  return { app, secrets, client: (options?: ClientOptions) => new TestClient(app, options) };
+  return {
+    app,
+    secrets,
+    client: (options?: ClientOptions) => new TestClient(app, options),
+    token: (secret: string, headers?: Record<string, string>) =>
+      new TokenClient(app, secret, headers),
+  };
 }
 
 const unexpectedFetch: typeof fetch = async (input) => {

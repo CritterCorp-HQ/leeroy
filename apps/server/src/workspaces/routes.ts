@@ -10,7 +10,7 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { INVITATION_TTL_DAYS, newInvitationToken } from "../auth/invitations.ts";
-import type { authMiddleware, SessionEnv } from "../auth/middleware.ts";
+import type { ApiEnv, authMiddleware } from "../auth/middleware.ts";
 import type { Database } from "../db/client.ts";
 import {
   invitations,
@@ -50,7 +50,7 @@ const createInvitation = z.object({
 export function workspaceRoutes({
   db,
   appUrl,
-  mw: { requireSession, requireWorkspaceRole },
+  mw: { requireSession, requireUser, requireWorkspaceRole },
 }: {
   db: Database;
   appUrl: string;
@@ -59,9 +59,10 @@ export function workspaceRoutes({
   const lastOwnerError = { error: "last_owner" as const };
 
   return (
-    new Hono<SessionEnv>()
-      .use("*", requireSession)
-      .get("/", async (c) => {
+    new Hono<ApiEnv>()
+      .use("*", requireUser)
+      // Sessions only: no workspace role is involved, so a token must not get here.
+      .get("/", requireSession, async (c) => {
         const rows = await db
           .select({
             id: workspaces.id,
@@ -74,7 +75,7 @@ export function workspaceRoutes({
           .orderBy(asc(workspaces.createdAt));
         return c.json(rows);
       })
-      .post("/", jsonBody(createWorkspace), async (c) => {
+      .post("/", requireSession, jsonBody(createWorkspace), async (c) => {
         const input = c.req.valid("json");
         const userId = c.get("user").id;
         // One transaction: a workspace never exists without its owner.

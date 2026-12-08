@@ -28,6 +28,12 @@
  * `POST /api/admin/users/:id/disable` and the like would otherwise accept. Body-less requests
  * from `fetch` (no content type) are fine.
  *
+ * API tokens are the exception (ADR 0103): a request to `/api/v1/…` with an
+ * `Authorization: Bearer` header skips all of this. A browser cannot add that header to a
+ * cross-site request without a CORS preflight (never granted), and the request is authenticated
+ * by the header alone, a cookie sent along is ignored (`requireUser`). Bearer on any other path
+ * is not an exception.
+ *
  * GET stays open on purpose: a redirect back from an external service (OAuth-style callback) is
  * a cross-site top-level GET, and no GET route may change state without a one-time `state` that
  * only the logged-in user holds.
@@ -96,6 +102,12 @@ export function csrfMiddleware({
   return async (c, next) => {
     if (SAFE_METHODS.has(c.req.method)) return next();
     const headers = c.req.raw.headers;
+    if (
+      c.req.path.startsWith("/api/v1/") &&
+      /^Bearer\s/i.test(headers.get("authorization") ?? "")
+    ) {
+      return next();
+    }
 
     const origin = headers.get("origin");
     if (origin !== null && origin !== own) return reject(c, "origin", origin);

@@ -4,10 +4,12 @@ import { APIError } from "better-auth/api";
 import { count, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
+import { apiTokenRoutes } from "./api-tokens/routes.ts";
 import { type Auth, withInvitation } from "./auth/auth.ts";
 import { acceptInvitation, findOpenInvitation } from "./auth/invitations.ts";
 import { authMiddleware, type SessionEnv } from "./auth/middleware.ts";
 import { sessionRoutes, userAdminRoutes } from "./auth/routes.ts";
+import { tokenRateLimiter } from "./auth/tokens.ts";
 import type { Database } from "./db/client.ts";
 import { users, workspaceMembers, workspaces } from "./db/schema.ts";
 import { clientIpMiddleware, type TrustedProxies, trustedProxies } from "./lib/client-ip.ts";
@@ -15,6 +17,7 @@ import type { Today } from "./lib/clock.ts";
 import { type CsrfLog, csrfMiddleware } from "./lib/csrf.ts";
 import type { SecretBox } from "./lib/secret-box.ts";
 import { jsonBody } from "./lib/validate.ts";
+import { openApiDocument } from "./openapi.ts";
 import { projectRoutes } from "./projects/routes.ts";
 import { structureRoutes } from "./structure/routes.ts";
 import { type UpdaterClient, UpdaterError } from "./system/updater-client.ts";
@@ -40,6 +43,8 @@ export interface AppDeps {
   today?: Today | undefined;
   /** Reverse proxies whose `X-Forwarded-For` is believed (`TRUSTED_PROXIES`); default none. */
   proxies?: TrustedProxies | undefined;
+  /** Requests per window one API token may make (ADR 0103); default 600 per minute. */
+  tokenRateLimit?: { limit: number; windowMs: number } | undefined;
   /** Where rejected cross-origin requests are reported (once per distinct origin). */
   log?: CsrfLog | undefined;
 }
@@ -57,8 +62,9 @@ export function createApi({
   version,
   updater,
   proxies = trustedProxies([]),
+  tokenRateLimit = { limit: 600, windowMs: 60_000 },
 }: AppDeps) {
-  const mw = authMiddleware({ auth, db });
+  const mw = authMiddleware({ auth, db, tokenLimiter: tokenRateLimiter(tokenRateLimit) });
   const { requireSession, requireInstanceOwner } = mw;
 
   /** Runs an updater call and folds "not configured" and "unreachable" into the response. */
@@ -90,114 +96,120 @@ export function createApi({
       return c.json({ version, updater: await updaterInfo((u) => u.setChannel(channel)) });
     });
 
-  return (
-    new Hono()
-      // First, so better-auth and the routes only ever see the resolved client IP.
-      .use("*", clientIpMiddleware(proxies))
-      .get("/health", async (c) => {
-        try {
-          await db.execute(sql`select 1`);
-          return c.json({ status: "ok" as const, version });
-        } catch {
-          return c.json({ status: "degraded" as const, version }, 503);
-        }
-      })
-      // better-auth: /api/auth/sign-in/email, /sign-out, /get-session, …
-      // (sign-up is gated in auth/auth.ts)
-      .on(["GET", "POST"], "/auth/*", (c) => auth.handler(c.req.raw))
-      // Public: lets the web app show the first-run setup instead of the login.
-      .get("/setup", async (c) => {
-        const [row] = await db.select({ n: count() }).from(users);
-        return c.json({ needed: (row?.n ?? 0) === 0 });
-      })
-      // Public: what an invitation link is for, so the page can greet before anyone logs in.
-      .get("/invitations/:token", async (c) => {
-        const open = await findOpenInvitation(db, c.req.param("token"));
-        if (!open) return c.json({ error: "not_found" as const }, 404);
-        return c.json({
-          workspaceName: open.workspaceName,
-          role: open.role,
-          email: open.email,
-          inviterName: open.inviterName,
-          expiresAt: open.expiresAt,
-        });
-      })
-      // Public: the only way to create an account once the instance has its owner.
-      .post("/invitations/:token/sign-up", jsonBody(signUpViaInvitation), async (c) => {
-        const token = c.req.param("token");
-        const body = c.req.valid("json");
-        if (!(await findOpenInvitation(db, token)))
-          return c.json({ error: "not_found" as const }, 404);
-        try {
-          const { headers, response } = await withInvitation(token, () =>
-            auth.api.signUpEmail({ body, headers: c.req.raw.headers, returnHeaders: true }),
+  // Domain routes: one `.route("/workspaces", …Routes({ db, mw }))` per area, see
+  // workspaces/routes.ts for the access checks. Mounted twice, see below.
+  const workspaceApi = new Hono()
+    .route("/workspaces", workspaceRoutes({ db, appUrl, mw }))
+    .route("/workspaces", structureRoutes({ db, mw }))
+    .route("/workspaces", projectRoutes({ db, mw }))
+    .route("/workspaces", workItemRoutes({ db, mw }))
+    .route("/workspaces", typeRoutes({ db, mw }))
+    .route("/workspaces", weightRoutes({ db, mw }))
+    .route("/workspaces", relationRoutes({ db, mw }))
+    .route("/workspaces", apiTokenRoutes({ db, mw }));
+
+  const api = new Hono()
+    // First, so better-auth and the routes only ever see the resolved client IP.
+    .use("*", clientIpMiddleware(proxies))
+    .get("/health", async (c) => {
+      try {
+        await db.execute(sql`select 1`);
+        return c.json({ status: "ok" as const, version });
+      } catch {
+        return c.json({ status: "degraded" as const, version }, 503);
+      }
+    })
+    // better-auth: /api/auth/sign-in/email, /sign-out, /get-session, …
+    // (sign-up is gated in auth/auth.ts)
+    .on(["GET", "POST"], "/auth/*", (c) => auth.handler(c.req.raw))
+    // Public: lets the web app show the first-run setup instead of the login.
+    .get("/setup", async (c) => {
+      const [row] = await db.select({ n: count() }).from(users);
+      return c.json({ needed: (row?.n ?? 0) === 0 });
+    })
+    // Public: what an invitation link is for, so the page can greet before anyone logs in.
+    .get("/invitations/:token", async (c) => {
+      const open = await findOpenInvitation(db, c.req.param("token"));
+      if (!open) return c.json({ error: "not_found" as const }, 404);
+      return c.json({
+        workspaceName: open.workspaceName,
+        role: open.role,
+        email: open.email,
+        inviterName: open.inviterName,
+        expiresAt: open.expiresAt,
+      });
+    })
+    // Public: the only way to create an account once the instance has its owner.
+    .post("/invitations/:token/sign-up", jsonBody(signUpViaInvitation), async (c) => {
+      const token = c.req.param("token");
+      const body = c.req.valid("json");
+      if (!(await findOpenInvitation(db, token)))
+        return c.json({ error: "not_found" as const }, 404);
+      try {
+        const { headers, response } = await withInvitation(token, () =>
+          auth.api.signUpEmail({ body, headers: c.req.raw.headers, returnHeaders: true }),
+        );
+        const accepted = await acceptInvitation(db, response.user, token);
+        const res = c.json(
+          { workspaceId: accepted.ok ? accepted.workspaceId : null },
+          accepted.ok ? 201 : 409,
+        );
+        for (const cookie of headers.getSetCookie()) res.headers.append("set-cookie", cookie);
+        return res;
+      } catch (error) {
+        if (error instanceof APIError) {
+          return c.json(
+            { error: error.body?.code ?? "sign_up_failed", message: error.message },
+            error.statusCode as 400 | 403 | 422,
           );
-          const accepted = await acceptInvitation(db, response.user, token);
-          const res = c.json(
-            { workspaceId: accepted.ok ? accepted.workspaceId : null },
-            accepted.ok ? 201 : 409,
-          );
-          for (const cookie of headers.getSetCookie()) res.headers.append("set-cookie", cookie);
-          return res;
-        } catch (error) {
-          if (error instanceof APIError) {
-            return c.json(
-              { error: error.body?.code ?? "sign_up_failed", message: error.message },
-              error.statusCode as 400 | 403 | 422,
-            );
-          }
-          throw error;
         }
-      })
-      // Logged-in users join a workspace through an invitation.
-      .post("/invitations/:token/accept", requireSession, async (c) => {
-        const result = await acceptInvitation(db, c.get("user"), c.req.param("token"));
-        if (!result.ok) {
-          return c.json({ error: result.reason }, result.reason === "invalid" ? 404 : 403);
-        }
-        return c.json({ workspaceId: result.workspaceId });
-      })
-      .get("/me", requireSession, async (c) => {
-        const user = c.get("user");
-        const memberships = await db
-          .select({
-            id: workspaces.id,
-            name: workspaces.name,
-            role: workspaceMembers.role,
-          })
-          .from(workspaceMembers)
-          .innerJoin(workspaces, eq(workspaces.id, workspaceMembers.workspaceId))
-          .where(eq(workspaceMembers.userId, user.id))
-          .orderBy(workspaces.createdAt);
-        return c.json({ user, workspaces: memberships });
-      })
-      // Security state of the signed-in user. Enabling, verifying and disabling 2FA go through
-      // better-auth (`/api/auth/two-factor/*`, ADR 0021).
-      .get("/account/security", requireSession, async (c) => {
-        const user = c.get("user");
-        let backupCodesRemaining = 0;
-        if (user.twoFactorEnabled) {
-          // Only the number leaves the server, never the codes.
-          const stored = await auth.api
-            .viewBackupCodes({ body: { userId: user.id } })
-            .catch(() => null);
-          backupCodesRemaining = stored?.backupCodes.length ?? 0;
-        }
-        return c.json({ twoFactorEnabled: user.twoFactorEnabled, backupCodesRemaining });
-      })
-      // The user's own sessions (ADR 0024).
-      .route("/account/sessions", sessionRoutes({ db, requireSession }))
-      .route("/admin", admin)
-      .route("/workspaces", workspaceRoutes({ db, appUrl, mw }))
-      // Domain routes: one `.route("/workspaces", …Routes({ db, mw }))` per area, see
-      // workspaces/routes.ts for the access checks.
-      .route("/workspaces", structureRoutes({ db, mw }))
-      .route("/workspaces", projectRoutes({ db, mw }))
-      .route("/workspaces", workItemRoutes({ db, mw }))
-      .route("/workspaces", typeRoutes({ db, mw }))
-      .route("/workspaces", weightRoutes({ db, mw }))
-      .route("/workspaces", relationRoutes({ db, mw }))
-  );
+        throw error;
+      }
+    })
+    // Logged-in users join a workspace through an invitation.
+    .post("/invitations/:token/accept", requireSession, async (c) => {
+      const result = await acceptInvitation(db, c.get("user"), c.req.param("token"));
+      if (!result.ok) {
+        return c.json({ error: result.reason }, result.reason === "invalid" ? 404 : 403);
+      }
+      return c.json({ workspaceId: result.workspaceId });
+    })
+    .get("/me", requireSession, async (c) => {
+      const user = c.get("user");
+      const memberships = await db
+        .select({
+          id: workspaces.id,
+          name: workspaces.name,
+          role: workspaceMembers.role,
+        })
+        .from(workspaceMembers)
+        .innerJoin(workspaces, eq(workspaces.id, workspaceMembers.workspaceId))
+        .where(eq(workspaceMembers.userId, user.id))
+        .orderBy(workspaces.createdAt);
+      return c.json({ user, workspaces: memberships });
+    })
+    // Security state of the signed-in user. Enabling, verifying and disabling 2FA go through
+    // better-auth (`/api/auth/two-factor/*`, ADR 0021).
+    .get("/account/security", requireSession, async (c) => {
+      const user = c.get("user");
+      let backupCodesRemaining = 0;
+      if (user.twoFactorEnabled) {
+        // Only the number leaves the server, never the codes.
+        const stored = await auth.api
+          .viewBackupCodes({ body: { userId: user.id } })
+          .catch(() => null);
+        backupCodesRemaining = stored?.backupCodes.length ?? 0;
+      }
+      return c.json({ twoFactorEnabled: user.twoFactorEnabled, backupCodesRemaining });
+    })
+    // The user's own sessions (ADR 0024).
+    .route("/account/sessions", sessionRoutes({ db, requireSession }))
+    .route("/admin", admin)
+    .route("/", workspaceApi)
+    // The versioned API for programs (ADR 0103): the same routes, API tokens accepted.
+    .route("/v1", workspaceApi);
+  api.get("/v1/openapi.json", (c) => c.json(openApiDocument(api.routes, { version, appUrl })));
+  return api;
 }
 
 export function createApp(deps: AppDeps) {

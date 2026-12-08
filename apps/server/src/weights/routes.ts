@@ -15,7 +15,7 @@ import {
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
-import type { authMiddleware, SessionEnv } from "../auth/middleware.ts";
+import type { ApiEnv, authMiddleware } from "../auth/middleware.ts";
 import type { Database } from "../db/client.ts";
 import { areas, weightScales, weightSteps, workItems } from "../db/schema.ts";
 import { uniqueViolation } from "../lib/db-errors.ts";
@@ -74,9 +74,16 @@ const stepsInvalid = (error: string) => ({
   message: "The steps of the scale are not valid.",
 });
 
+/**
+ * Types, statuses and scales apply to every area (and their counts span them), so a token needs
+ * the whole workspace for them (ADR 0103).
+ */
+const CONFIG_READ = { claim: "config:read", wholeWorkspace: true } as const;
+const CONFIG_WRITE = { claim: "config:write", wholeWorkspace: true } as const;
+
 export function weightRoutes({
   db,
-  mw: { requireSession, requireWorkspaceRole },
+  mw: { requireUser, requireWorkspaceRole },
 }: {
   db: Database;
   mw: ReturnType<typeof authMiddleware>;
@@ -96,14 +103,14 @@ export function weightRoutes({
     return config.scales.map((scale) => ({ ...scale, usage: usageOf(config, scale.id) }));
   }
 
-  return new Hono<SessionEnv>()
-    .use("*", requireSession)
-    .get("/:workspaceId/weight-scales", requireWorkspaceRole("viewer"), async (c) =>
+  return new Hono<ApiEnv>()
+    .use("*", requireUser)
+    .get("/:workspaceId/weight-scales", requireWorkspaceRole("viewer", CONFIG_READ), async (c) =>
       c.json(await present(c.get("workspace").id)),
     )
     .get(
       "/:workspaceId/weight-scales/:weightScaleId",
-      requireWorkspaceRole("viewer"),
+      requireWorkspaceRole("viewer", CONFIG_READ),
       async (c) => {
         const scale = (await present(c.get("workspace").id)).find(
           (s) => s.id === c.req.param("weightScaleId"),
@@ -113,7 +120,7 @@ export function weightRoutes({
     )
     .post(
       "/:workspaceId/weight-scales",
-      requireWorkspaceRole("owner"),
+      requireWorkspaceRole("owner", CONFIG_WRITE),
       jsonBody(createScale),
       async (c) => {
         const workspaceId = c.get("workspace").id;
@@ -148,7 +155,7 @@ export function weightRoutes({
     )
     .patch(
       "/:workspaceId/weight-scales/:weightScaleId",
-      requireWorkspaceRole("owner"),
+      requireWorkspaceRole("owner", CONFIG_WRITE),
       jsonBody(patchScale),
       async (c) => {
         const workspaceId = c.get("workspace").id;
@@ -266,7 +273,7 @@ export function weightRoutes({
     )
     .delete(
       "/:workspaceId/weight-scales/:weightScaleId",
-      requireWorkspaceRole("owner"),
+      requireWorkspaceRole("owner", CONFIG_WRITE),
       async (c) => {
         const workspaceId = c.get("workspace").id;
         const config = await loadConfig(db, workspaceId);

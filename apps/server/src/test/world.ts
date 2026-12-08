@@ -10,9 +10,15 @@ export const json = async <T = Record<string, unknown>>(res: Response) => (await
 
 export async function createWorld(
   database: Awaited<ReturnType<typeof createTestDatabase>>,
-  { today }: { today?: (() => string) | undefined } = {},
+  {
+    today,
+    tokenRateLimit,
+  }: {
+    today?: (() => string) | undefined;
+    tokenRateLimit?: { limit: number; windowMs: number } | undefined;
+  } = {},
 ) {
-  const { client } = createTestApp(database.db, { today });
+  const { app, client, token } = createTestApp(database.db, { today, tokenRateLimit });
   const owner = client();
   await owner.signUp("owner@example.com", "Olga");
   const home = await json<{ id: string }>(await owner.post("/workspaces", { name: "Home" }));
@@ -33,6 +39,8 @@ export async function createWorld(
   }
 
   return {
+    app,
+    token,
     owner,
     home: home.id,
     other: other.id,

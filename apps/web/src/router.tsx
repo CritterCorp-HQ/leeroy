@@ -44,6 +44,7 @@ import { ProjectPage } from "./projects/project-page.tsx";
 import { ProjectsPage } from "./projects/projects-page.tsx";
 import { queryClient } from "./query-client.ts";
 import { AccountPage } from "./routes/account.tsx";
+import { ApiTokensPage } from "./routes/api-tokens.tsx";
 import { LoginPage, SetupPage } from "./routes/auth.tsx";
 import { InvitePage } from "./routes/invite.tsx";
 import { MembersPage } from "./routes/members.tsx";
@@ -387,6 +388,12 @@ const membersRoute = createRoute({
   component: MembersPage,
 });
 
+const apiTokensRoute = createRoute({
+  getParentRoute: () => workspaceRoute,
+  path: "/api-tokens",
+  component: ApiTokensPage,
+});
+
 // The app's own screens go here, as children of `workspaceRoute`.
 const areasRoute = createRoute({
   getParentRoute: () => workspaceRoute,
@@ -526,6 +533,7 @@ export const router = createRouter({
         typeRoute,
         scalesRoute,
         membersRoute,
+        apiTokensRoute,
         workspaceSettingsRoute,
       ]),
       accountSettingsRoute,

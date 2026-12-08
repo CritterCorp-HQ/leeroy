@@ -4,6 +4,7 @@
  * - {@link requireSession}: 401 unless the request carries a valid session cookie of an enabled
  *   account within the maximum session age (ADR 0024); sets `user` and `sessionId`. The account's
  *   state is read from the database on every request, so disabling takes effect immediately.
+ * - {@link requireUser}: like requireSession, but on `/api/v1/` also an API token (ADR 0103).
  * - {@link requireInstanceOwner}: additionally 403 unless the user owns the installation.
  * - {@link requireWorkspaceRole}: for routes under `/workspaces/:workspaceId/...`. Resolves the workspace from
  *   the route, checks the user's `workspace_members.role` against a minimum (`viewer` < `editor` <
@@ -20,12 +21,14 @@
  *
  * and scope all queries by `c.get("workspace").id`.
  */
+import type { ApiClaim, AreaScope } from "@leeroy/core";
 import { and, eq } from "drizzle-orm";
 import { createMiddleware } from "hono/factory";
 import type { Database } from "../db/client.ts";
 import { workspaceMembers, workspaces } from "../db/schema.ts";
 import type { Auth } from "./auth.ts";
 import { discardIfDead } from "./sessions.ts";
+import { type ResolvedToken, resolveToken, type TokenRateLimiter } from "./tokens.ts";
 
 export type MemberRole = "owner" | "editor" | "viewer";
 export type InstanceRole = "owner" | "member";
@@ -49,29 +52,105 @@ export interface SessionEnv {
   Variables: { user: SessionUser; sessionId: string };
 }
 
+/**
+ * What domain routes see: the member a request acts as, and, for an API token (ADR 0103), the
+ * token. A session request has no `token`.
+ */
+export interface ApiEnv {
+  Variables: { user: SessionUser; token: ResolvedToken | undefined };
+}
+
 export interface WorkspaceEnv {
-  Variables: { workspace: { id: string; name: string }; role: MemberRole };
+  Variables: {
+    workspace: { id: string; name: string };
+    role: MemberRole;
+    /** The areas the request may reach; `null` is the whole workspace (always for a session). */
+    areaScope: AreaScope;
+  };
+}
+
+/**
+ * What a route declares to be reachable with an API token: the claim it needs, and whether the
+ * token must also be scoped to the whole workspace (it affects more than one area). A route that
+ * declares nothing is for sessions only: tokens get 403 there.
+ */
+export type ApiAccess = ApiClaim | { claim: ApiClaim; wholeWorkspace: true };
+
+const declared = new WeakMap<object, ApiAccess>();
+
+/** What the route middleware `handler` declares for API tokens; `undefined`: sessions only. */
+export const apiAccessOf = (handler: object) => declared.get(handler);
+
+/** Where API tokens are accepted; they carry no cookie and so skip the CSRF check (ADR 0103). */
+export const API_PREFIX = "/api/v1/";
+
+/** The secret of an `Authorization: Bearer` header, or `null`. */
+export function bearerToken(headers: Headers): string | null {
+  const match = /^Bearer\s+(\S+)$/i.exec(headers.get("authorization") ?? "");
+  return match?.[1] ?? null;
 }
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export function authMiddleware({ auth, db }: { auth: Auth; db: Database }) {
-  const requireSession = createMiddleware<SessionEnv>(async (c, next) => {
-    const session = await auth.api.getSession({ headers: c.req.raw.headers });
-    if (!session) return c.json({ error: "unauthorized" as const }, 401);
+export function authMiddleware({
+  auth,
+  db,
+  tokenLimiter,
+}: {
+  auth: Auth;
+  db: Database;
+  tokenLimiter?: TokenRateLimiter | undefined;
+}) {
+  /** The signed-in user of the cookie, or `null`. The account's state comes from the database. */
+  async function sessionOf(headers: Headers) {
+    const session = await auth.api.getSession({ headers });
     // Never trust anything cached: the account's state comes from the database on every request.
-    if (await discardIfDead(db, session)) return c.json({ error: "unauthorized" as const }, 401);
+    if (!session || (await discardIfDead(db, session))) return null;
     const { id, name, email } = session.user;
     const instanceRole = (session.user as { instanceRole?: string }).instanceRole;
-    c.set("sessionId", session.session.id);
-    c.set("user", {
+    const user: SessionUser = {
       id,
       name,
       email,
       instanceRole: instanceRole === "owner" ? "owner" : "member",
       twoFactorEnabled: session.user.twoFactorEnabled === true,
-    });
+    };
+    return { user, sessionId: session.session.id };
+  }
+
+  const requireSession = createMiddleware<SessionEnv>(async (c, next) => {
+    const session = await sessionOf(c.req.raw.headers);
+    if (!session) return c.json({ error: "unauthorized" as const }, 401);
+    c.set("sessionId", session.sessionId);
+    c.set("user", session.user);
     await next();
+  });
+
+  /**
+   * For routes that an API token may reach as well: a session cookie, or on `/api/v1/` an
+   * `Authorization: Bearer` token. With a bearer header only the token counts, never a cookie
+   * sent along. Resolves once per request, the routers of `/workspaces` all call it.
+   */
+  const requireUser = createMiddleware<ApiEnv>(async (c, next) => {
+    if (c.get("user")) return next();
+    const secret = bearerToken(c.req.raw.headers);
+    if (secret === null) {
+      const session = await sessionOf(c.req.raw.headers);
+      if (!session) return c.json({ error: "unauthorized" as const }, 401);
+      c.set("user", session.user);
+      return next();
+    }
+    if (!c.req.path.startsWith(API_PREFIX)) return c.json({ error: "unauthorized" as const }, 401);
+    const token = await resolveToken(db, secret);
+    if (!token) return c.json({ error: "unauthorized" as const }, 401);
+    const wait = tokenLimiter?.hit(token.id) ?? null;
+    if (wait !== null) {
+      c.header("retry-after", String(wait));
+      return c.json({ error: "rate_limited" as const }, 429);
+    }
+    c.set("token", token);
+    c.set("user", { ...token.user, twoFactorEnabled: false });
+    return next();
   });
 
   const requireInstanceOwner = createMiddleware<SessionEnv>(async (c, next) => {
@@ -81,11 +160,17 @@ export function authMiddleware({ auth, db }: { auth: Auth; db: Database }) {
     await next();
   });
 
-  /** Use after {@link requireSession}. */
-  function requireWorkspaceRole(minimum: MemberRole, param = "workspaceId") {
-    return createMiddleware<SessionEnv & WorkspaceEnv>(async (c, next) => {
+  /**
+   * Use after {@link requireUser}. `api` says what an API token needs here (see {@link ApiAccess});
+   * this is the one place where a token's workspace, claims and scope are checked.
+   */
+  function requireWorkspaceRole(minimum: MemberRole, api?: ApiAccess, param = "workspaceId") {
+    const middleware = createMiddleware<ApiEnv & WorkspaceEnv>(async (c, next) => {
       const workspaceId = c.req.param(param);
       if (!workspaceId || !uuid.test(workspaceId))
+        return c.json({ error: "not_found" as const }, 404);
+      const token = c.get("token");
+      if (token && token.workspaceId !== workspaceId.toLowerCase())
         return c.json({ error: "not_found" as const }, 404);
       const [row] = await db
         .select({
@@ -102,12 +187,25 @@ export function authMiddleware({ auth, db }: { auth: Auth; db: Database }) {
           ),
         );
       if (!row) return c.json({ error: "not_found" as const }, 404);
+      if (token) {
+        if (!api) return c.json({ error: "forbidden" as const }, 403);
+        const { claim, wholeWorkspace } =
+          typeof api === "string" ? { claim: api, wholeWorkspace: false } : api;
+        if (!token.claims.has(claim))
+          return c.json({ error: "missing_claim" as const, claim }, 403);
+        if (wholeWorkspace && token.scope !== null)
+          return c.json({ error: "scope_too_narrow" as const }, 403);
+      }
       if (!hasRole(row.role, minimum)) return c.json({ error: "forbidden" as const }, 403);
       c.set("workspace", { id: row.id, name: row.name });
       c.set("role", row.role);
+      c.set("areaScope", token ? token.scope : null);
       await next();
     });
+    // Lets the API description list exactly what the routes declare (openapi.ts).
+    if (api) declared.set(middleware, api);
+    return middleware;
   }
 
-  return { requireSession, requireInstanceOwner, requireWorkspaceRole };
+  return { requireSession, requireUser, requireInstanceOwner, requireWorkspaceRole };
 }

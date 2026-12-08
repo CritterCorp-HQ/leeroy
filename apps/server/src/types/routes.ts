@@ -32,7 +32,7 @@ import {
 import { and, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
-import type { authMiddleware, SessionEnv } from "../auth/middleware.ts";
+import type { ApiEnv, authMiddleware } from "../auth/middleware.ts";
 import type { Database } from "../db/client.ts";
 import { areas, areaTypes, statuses, workItems, workItemTypes } from "../db/schema.ts";
 import { uniqueViolation } from "../lib/db-errors.ts";
@@ -107,9 +107,16 @@ const nameTaken = {
   message: "A type or status with this name already exists.",
 };
 
+/**
+ * Types, statuses and scales apply to every area (and their counts span them), so a token needs
+ * the whole workspace for them (ADR 0103).
+ */
+const CONFIG_READ = { claim: "config:read", wholeWorkspace: true } as const;
+const CONFIG_WRITE = { claim: "config:write", wholeWorkspace: true } as const;
+
 export function typeRoutes({
   db,
-  mw: { requireSession, requireWorkspaceRole },
+  mw: { requireUser, requireWorkspaceRole },
 }: {
   db: Database;
   mw: ReturnType<typeof authMiddleware>;
@@ -159,16 +166,18 @@ export function typeRoutes({
   }
 
   return (
-    new Hono<SessionEnv>()
-      .use("*", requireSession)
+    new Hono<ApiEnv>()
+      .use("*", requireUser)
 
       // --- Types -----------------------------------------------------------------
-      .get("/:workspaceId/work-item-types", requireWorkspaceRole("viewer"), async (c) =>
-        c.json(await presentTypes(c.get("workspace").id)),
+      .get(
+        "/:workspaceId/work-item-types",
+        requireWorkspaceRole("viewer", CONFIG_READ),
+        async (c) => c.json(await presentTypes(c.get("workspace").id)),
       )
       .post(
         "/:workspaceId/work-item-types",
-        requireWorkspaceRole("owner"),
+        requireWorkspaceRole("owner", CONFIG_WRITE),
         jsonBody(createType),
         async (c) => {
           const workspaceId = c.get("workspace").id;
@@ -234,14 +243,18 @@ export function typeRoutes({
           }
         },
       )
-      .get("/:workspaceId/work-item-types/:typeId", requireWorkspaceRole("viewer"), async (c) => {
-        const typeId = c.req.param("typeId");
-        const type = isUuid(typeId) && (await presentType(c.get("workspace").id, typeId));
-        return type ? c.json(type) : c.json(notFound, 404);
-      })
+      .get(
+        "/:workspaceId/work-item-types/:typeId",
+        requireWorkspaceRole("viewer", CONFIG_READ),
+        async (c) => {
+          const typeId = c.req.param("typeId");
+          const type = isUuid(typeId) && (await presentType(c.get("workspace").id, typeId));
+          return type ? c.json(type) : c.json(notFound, 404);
+        },
+      )
       .get(
         "/:workspaceId/work-item-types/:typeId/usage",
-        requireWorkspaceRole("viewer"),
+        requireWorkspaceRole("viewer", CONFIG_READ),
         async (c) => {
           const workspaceId = c.get("workspace").id;
           const typeId = c.req.param("typeId");
@@ -252,7 +265,7 @@ export function typeRoutes({
       )
       .patch(
         "/:workspaceId/work-item-types/:typeId",
-        requireWorkspaceRole("owner"),
+        requireWorkspaceRole("owner", CONFIG_WRITE),
         jsonBody(patchType),
         async (c) => {
           const workspaceId = c.get("workspace").id;
@@ -390,98 +403,102 @@ export function typeRoutes({
         },
       )
       // Permanent. Its work items are converted to `targetTypeId` (as on a type change).
-      .delete("/:workspaceId/work-item-types/:typeId", requireWorkspaceRole("owner"), async (c) => {
-        const workspaceId = c.get("workspace").id;
-        const typeId = c.req.param("typeId");
-        const config = await loadConfig(db, workspaceId);
-        const type = isUuid(typeId) ? findType(config, typeId) : null;
-        if (!type) return c.json(notFound, 404);
-        const parsed = deleteQuery.safeParse(c.req.query());
-        if (!parsed.success) return c.json({ error: "invalid_request" as const }, 400);
-        if (config.types.length <= 1)
-          return c.json(
-            {
-              error: "last_type" as const,
-              message: "The last type of a workspace can't be deleted.",
-            },
-            409,
-          );
-        const [count] = await db
-          .select({ n: sql<number>`count(*)::int` })
-          .from(workItems)
-          .where(eq(workItems.typeId, type.id));
-        const target = parsed.data.targetTypeId
-          ? findType(config, parsed.data.targetTypeId)
-          : (config.types.find((t) => t.id !== type.id) ?? null);
-        if ((count?.n ?? 0) > 0) {
-          if (!parsed.data.targetTypeId)
+      .delete(
+        "/:workspaceId/work-item-types/:typeId",
+        requireWorkspaceRole("owner", CONFIG_WRITE),
+        async (c) => {
+          const workspaceId = c.get("workspace").id;
+          const typeId = c.req.param("typeId");
+          const config = await loadConfig(db, workspaceId);
+          const type = isUuid(typeId) ? findType(config, typeId) : null;
+          if (!type) return c.json(notFound, 404);
+          const parsed = deleteQuery.safeParse(c.req.query());
+          if (!parsed.success) return c.json({ error: "invalid_request" as const }, 400);
+          if (config.types.length <= 1)
             return c.json(
               {
-                error: "target_required" as const,
-                message: "Work items of this type need a target type.",
-                workItemCount: count?.n ?? 0,
+                error: "last_type" as const,
+                message: "The last type of a workspace can't be deleted.",
               },
               409,
             );
-          if (!target || target.id === type.id) return c.json(invalidRef("targetTypeId"), 400);
-        }
-        if (!target) return c.json(invalidRef("targetTypeId"), 400);
+          const [count] = await db
+            .select({ n: sql<number>`count(*)::int` })
+            .from(workItems)
+            .where(eq(workItems.typeId, type.id));
+          const target = parsed.data.targetTypeId
+            ? findType(config, parsed.data.targetTypeId)
+            : (config.types.find((t) => t.id !== type.id) ?? null);
+          if ((count?.n ?? 0) > 0) {
+            if (!parsed.data.targetTypeId)
+              return c.json(
+                {
+                  error: "target_required" as const,
+                  message: "Work items of this type need a target type.",
+                  workItemCount: count?.n ?? 0,
+                },
+                409,
+              );
+            if (!target || target.id === type.id) return c.json(invalidRef("targetTypeId"), 400);
+          }
+          if (!target) return c.json(invalidRef("targetTypeId"), 400);
 
-        await db.transaction(async (tx) => {
-          const afterAreaTypes = [...config.areaTypes];
-          const typeAreas = config.areaTypes.filter((a) => a.typeId === type.id);
-          const itemAreas = new Set(
-            (
-              await tx
-                .selectDistinct({ areaId: workItems.areaId })
-                .from(workItems)
-                .where(eq(workItems.typeId, type.id))
-            ).map((r) => r.areaId),
-          );
-          const hasTarget = parsed.data.targetTypeId !== undefined;
-          // The target becomes allowed where it is needed, and the default where this was.
-          for (const area of typeAreas) {
-            const needsTarget =
-              hasTarget &&
-              (itemAreas.has(area.areaId) || config.defaultTypes.get(area.areaId) === type.id);
-            const otherAllowed = afterAreaTypes.some(
-              (a) => a.areaId === area.areaId && a.typeId !== type.id,
+          await db.transaction(async (tx) => {
+            const afterAreaTypes = [...config.areaTypes];
+            const typeAreas = config.areaTypes.filter((a) => a.typeId === type.id);
+            const itemAreas = new Set(
+              (
+                await tx
+                  .selectDistinct({ areaId: workItems.areaId })
+                  .from(workItems)
+                  .where(eq(workItems.typeId, type.id))
+              ).map((r) => r.areaId),
             );
-            if (!needsTarget && otherAllowed) continue;
-            if (afterAreaTypes.some((a) => a.areaId === area.areaId && a.typeId === target.id))
-              continue;
-            const row = { areaId: area.areaId, typeId: target.id, weightScaleId: null };
-            afterAreaTypes.push(row);
-            await tx
-              .insert(areaTypes)
-              .values({ workspaceId, ...row })
-              .onConflictDoNothing();
-          }
-          const after: Config = {
-            ...config,
-            areaTypes: afterAreaTypes.filter((a) => a.typeId !== type.id),
-          };
-          if ((count?.n ?? 0) > 0)
-            await convertItems(tx, workspaceId, config, after, type.id, target.id);
-          // Areas whose default was this type: the target if given, else the first remaining.
-          for (const area of typeAreas) {
-            if (config.defaultTypes.get(area.areaId) !== type.id) continue;
-            const next =
-              hasTarget &&
-              after.areaTypes.some((a) => a.areaId === area.areaId && a.typeId === target.id)
-                ? target.id
-                : (config.types.find((t) =>
-                    after.areaTypes.some((a) => a.areaId === area.areaId && a.typeId === t.id),
-                  )?.id ?? target.id);
-            await tx.update(areas).set({ defaultTypeId: next }).where(eq(areas.id, area.areaId));
-          }
-          await tx.delete(workItemTypes).where(eq(workItemTypes.id, type.id));
-        });
-        return c.body(null, 204);
-      })
+            const hasTarget = parsed.data.targetTypeId !== undefined;
+            // The target becomes allowed where it is needed, and the default where this was.
+            for (const area of typeAreas) {
+              const needsTarget =
+                hasTarget &&
+                (itemAreas.has(area.areaId) || config.defaultTypes.get(area.areaId) === type.id);
+              const otherAllowed = afterAreaTypes.some(
+                (a) => a.areaId === area.areaId && a.typeId !== type.id,
+              );
+              if (!needsTarget && otherAllowed) continue;
+              if (afterAreaTypes.some((a) => a.areaId === area.areaId && a.typeId === target.id))
+                continue;
+              const row = { areaId: area.areaId, typeId: target.id, weightScaleId: null };
+              afterAreaTypes.push(row);
+              await tx
+                .insert(areaTypes)
+                .values({ workspaceId, ...row })
+                .onConflictDoNothing();
+            }
+            const after: Config = {
+              ...config,
+              areaTypes: afterAreaTypes.filter((a) => a.typeId !== type.id),
+            };
+            if ((count?.n ?? 0) > 0)
+              await convertItems(tx, workspaceId, config, after, type.id, target.id);
+            // Areas whose default was this type: the target if given, else the first remaining.
+            for (const area of typeAreas) {
+              if (config.defaultTypes.get(area.areaId) !== type.id) continue;
+              const next =
+                hasTarget &&
+                after.areaTypes.some((a) => a.areaId === area.areaId && a.typeId === target.id)
+                  ? target.id
+                  : (config.types.find((t) =>
+                      after.areaTypes.some((a) => a.areaId === area.areaId && a.typeId === t.id),
+                    )?.id ?? target.id);
+              await tx.update(areas).set({ defaultTypeId: next }).where(eq(areas.id, area.areaId));
+            }
+            await tx.delete(workItemTypes).where(eq(workItemTypes.id, type.id));
+          });
+          return c.body(null, 204);
+        },
+      )
       .put(
         "/:workspaceId/work-item-type-order",
-        requireWorkspaceRole("owner"),
+        requireWorkspaceRole("owner", CONFIG_WRITE),
         jsonBody(idList),
         async (c) => {
           const workspaceId = c.get("workspace").id;
@@ -510,7 +527,7 @@ export function typeRoutes({
       // --- Statuses --------------------------------------------------------------
       .post(
         "/:workspaceId/work-item-types/:typeId/statuses",
-        requireWorkspaceRole("owner"),
+        requireWorkspaceRole("owner", CONFIG_WRITE),
         jsonBody(createStatus),
         async (c) => {
           const workspaceId = c.get("workspace").id;
@@ -556,7 +573,7 @@ export function typeRoutes({
       )
       .patch(
         "/:workspaceId/work-item-types/:typeId/statuses/:statusId",
-        requireWorkspaceRole("owner"),
+        requireWorkspaceRole("owner", CONFIG_WRITE),
         jsonBody(patchStatus),
         async (c) => {
           const workspaceId = c.get("workspace").id;
@@ -600,7 +617,7 @@ export function typeRoutes({
       // Work items in the status move to `targetStatusId` of the same type, in one transaction.
       .delete(
         "/:workspaceId/work-item-types/:typeId/statuses/:statusId",
-        requireWorkspaceRole("owner"),
+        requireWorkspaceRole("owner", CONFIG_WRITE),
         async (c) => {
           const workspaceId = c.get("workspace").id;
           const typeId = c.req.param("typeId");
@@ -654,7 +671,7 @@ export function typeRoutes({
       // The complete list; the groups keep their fixed order, so only the order within a group counts.
       .put(
         "/:workspaceId/work-item-types/:typeId/status-order",
-        requireWorkspaceRole("owner"),
+        requireWorkspaceRole("owner", CONFIG_WRITE),
         jsonBody(idList),
         async (c) => {
           const workspaceId = c.get("workspace").id;

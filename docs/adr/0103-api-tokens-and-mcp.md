@@ -41,6 +41,28 @@ tokens. Its tools are designed for the tasks an AI does (find work items, create
 area with the right type, change status, add a relation), not one tool per REST endpoint. Each tool
 needs the claims its REST counterpart needs.
 
+## Details decided with the REST API
+
+- **Claims:** `work_items:read|write|delete`, `structure:read|write`, `config:read|write`. A token
+  can only be given the claims its member's role allows, and the role is checked again on every
+  request. Labels belong to the work item claims; types, statuses and weight scales to `config`.
+- **Area scope:** out-of-scope areas and work items don't exist for the token (404). A token
+  limited to areas can't create, change or delete areas, manages only their sub-areas, and has no
+  `config:*` (types and scales apply to every area and their counts span them). Projects need the
+  whole workspace to be changed; their counts, and the parents, children and relations of work
+  items, include only what is in scope, while `blocked`/`blocking` are derived from all relations
+  without naming the other work item.
+- **Same routes, versioned prefix:** the app's workspace routes are also mounted under `/api/v1`,
+  where (and only where) a bearer token is accepted. No second set of handlers means no second set
+  of rules; the routes are versioned and documented from now on. A route reachable by tokens
+  declares its claim in `requireWorkspaceRole`; one that declares nothing refuses tokens.
+- **OpenAPI** is generated from those declarations (operations, claims, scope), with hand-written
+  summaries; a test fails when they diverge.
+- **Rate limit:** 600 requests per minute per token, in memory.
+- The UI lists a member's tokens (owners see all) and revokes them; changes made through a token
+  are recorded as made by its member (`created_by`); recording the token itself comes with an
+  audit log.
+
 ## Consequences
 
 - Access for programs is as narrow as needed, and the same rules apply to the API and the AI.
