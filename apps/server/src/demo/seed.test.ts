@@ -90,5 +90,10 @@ describe("seedDemo", () => {
       await owner.get(`/workspaces/${main.id}/work-items/${issue?.id}`)
     ).json()) as { relations: { kind: string }[] };
     expect(detail.relations.map((r) => r.kind).sort()).toEqual(["duplicated_by", "relates_to"]);
+
+    const views = (await (await owner.get(`/workspaces/${main.id}/views`)).json()) as {
+      name: string;
+    }[];
+    expect(views.map((v) => v.name)).toContain("Homelab-Board");
   });
 });

@@ -15,6 +15,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ProjectNav } from "../projects/project-nav.tsx";
 import { AreaNav } from "../structure/area-nav.tsx";
+import { ViewNav } from "../views/view-nav.tsx";
 
 type Section =
   | "areas"
@@ -57,6 +58,8 @@ export function WorkspaceNav({ workspaceId, name }: { workspaceId: string; name:
         {name}
       </Title>
       {link(t("workspace.overview"), icon(IconHome), "/workspaces/$workspaceId", overviewActive)}
+      <Divider my="xs" />
+      <ViewNav workspaceId={workspaceId} />
       <Divider my="xs" />
       <AreaNav workspaceId={workspaceId} />
       <Divider my="xs" />

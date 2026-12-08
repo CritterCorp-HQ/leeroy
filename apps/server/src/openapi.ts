@@ -27,7 +27,8 @@ export const SUMMARIES: Record<string, string> = {
   "GET /workspaces/:workspaceId/projects/:projectId": "Read a project with its progress",
   "PATCH /workspaces/:workspaceId/projects/:projectId": "Change, archive or restore a project",
   "DELETE /workspaces/:workspaceId/projects/:projectId": "Delete a project",
-  "GET /workspaces/:workspaceId/work-items": "List or search work items",
+  "GET /workspaces/:workspaceId/work-items":
+    "List, search or filter work items (by area, project, `filter` or saved `viewId`)",
   "POST /workspaces/:workspaceId/work-items": "Create a work item",
   "GET /workspaces/:workspaceId/work-items/:workItemId":
     "Read a work item with parent, children and relations",
@@ -38,6 +39,11 @@ export const SUMMARIES: Record<string, string> = {
     "Set the relation between two work items",
   "DELETE /workspaces/:workspaceId/work-items/:workItemId/relations/:otherWorkItemId":
     "Remove the relation between two work items",
+  "GET /workspaces/:workspaceId/views": "List the saved views",
+  "POST /workspaces/:workspaceId/views": "Save a view (filter and display options)",
+  "GET /workspaces/:workspaceId/views/:viewId": "Read a saved view",
+  "PATCH /workspaces/:workspaceId/views/:viewId": "Rename a view or change its filter or display",
+  "DELETE /workspaces/:workspaceId/views/:viewId": "Delete a saved view",
   "GET /workspaces/:workspaceId/labels": "List the labels",
   "POST /workspaces/:workspaceId/labels": "Create a label",
   "PATCH /workspaces/:workspaceId/labels/:labelId": "Change a label",

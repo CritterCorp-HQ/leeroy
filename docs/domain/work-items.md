@@ -165,7 +165,7 @@ workspace (`400 invalid_reference` with the field).
 
 | Route                                               | Purpose                                                                                         |
 | --------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `GET /work-items?areaId=&subAreaId=`                | all matches, no pagination yet (`areaId` required)                                              |
+| `GET /work-items?areaId=&subAreaId=`                | all matches, no pagination yet (`areaId`, `projectId`, `q`, `filter` or `viewId` required)      |
 | `POST /work-items`                                  | create                                                                                          |
 | `GET/PATCH/DELETE /work-items/:workItemId`          | one work item (the list omits the description)                                                  |
 | `GET /work-item-types`                              | types with statuses, rules, scale, work item count                                              |
@@ -183,4 +183,6 @@ scales with `config:read`/`config:write`; the work item conversions they cause n
 
 ## Not yet
 
-Activity and comments, a rich text editor, weight sums on boards, filters, nested display of children, saved views, attachments.
+Activity and comments, a rich text editor, attachments. Filters, boards, nested display of
+children and saved views are in [views.md](views.md); the area and project pages keep their fixed
+lists.

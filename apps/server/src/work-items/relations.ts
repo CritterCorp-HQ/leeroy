@@ -100,7 +100,19 @@ export async function loadGraph(db: Database, workspaceId: string) {
       areaArchived: row.areaArchivedAt !== null,
     });
   }
-  return { nodes, relations };
+  // Indexes, so deriving the values of every work item of a workspace-wide list stays linear.
+  const children = new Map<string, Node[]>();
+  for (const node of nodes.values()) {
+    if (node.parentId) children.set(node.parentId, [...(children.get(node.parentId) ?? []), node]);
+  }
+  const blockersOf = new Map<string, string[]>();
+  const blockedBy = new Map<string, string[]>();
+  for (const rel of relations) {
+    if (rel.kind !== "blocks") continue;
+    blockersOf.set(rel.targetId, [...(blockersOf.get(rel.targetId) ?? []), rel.sourceId]);
+    blockedBy.set(rel.sourceId, [...(blockedBy.get(rel.sourceId) ?? []), rel.targetId]);
+  }
+  return { nodes, relations, children, blockersOf, blockedBy };
 }
 export type Graph = Awaited<ReturnType<typeof loadGraph>>;
 
@@ -114,19 +126,11 @@ const summary = ({ parentId: _parentId, ...rest }: Node): ItemSummary => rest;
 export function derived(graph: Graph, itemId: string, scope: AreaScope = null) {
   const node = graph.nodes.get(itemId);
   const parent = node?.parentId ? graph.nodes.get(node.parentId) : undefined;
-  const children = [...graph.nodes.values()].filter(
-    (n) => n.parentId === itemId && inScope(scope, n.areaId),
-  );
+  const children = (graph.children.get(itemId) ?? []).filter((n) => inScope(scope, n.areaId));
   const progress = childProgress(children.map((c) => c.statusGroup));
-  const blockers: StatusGroup[] = [];
-  const blocked: StatusGroup[] = [];
-  for (const rel of graph.relations) {
-    if (rel.kind !== "blocks") continue;
-    if (rel.targetId === itemId)
-      blockers.push(graph.nodes.get(rel.sourceId)?.statusGroup ?? "cancelled");
-    if (rel.sourceId === itemId)
-      blocked.push(graph.nodes.get(rel.targetId)?.statusGroup ?? "cancelled");
-  }
+  const groupOf = (id: string): StatusGroup => graph.nodes.get(id)?.statusGroup ?? "cancelled";
+  const blockers = (graph.blockersOf.get(itemId) ?? []).map(groupOf);
+  const blocked = (graph.blockedBy.get(itemId) ?? []).map(groupOf);
   return {
     parentId: parent && inScope(scope, parent.areaId) ? parent.id : null,
     childCount: progress.total,

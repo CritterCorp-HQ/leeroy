@@ -22,6 +22,7 @@ import { projectRoutes } from "./projects/routes.ts";
 import { structureRoutes } from "./structure/routes.ts";
 import { type UpdaterClient, UpdaterError } from "./system/updater-client.ts";
 import { typeRoutes } from "./types/routes.ts";
+import { viewRoutes } from "./views/routes.ts";
 import { weightRoutes } from "./weights/routes.ts";
 import { relationRoutes } from "./work-items/relations.ts";
 import { workItemRoutes } from "./work-items/routes.ts";
@@ -61,6 +62,7 @@ export function createApi({
   appUrl,
   version,
   updater,
+  today,
   proxies = trustedProxies([]),
   tokenRateLimit = { limit: 600, windowMs: 60_000 },
 }: AppDeps) {
@@ -102,10 +104,11 @@ export function createApi({
     .route("/workspaces", workspaceRoutes({ db, appUrl, mw }))
     .route("/workspaces", structureRoutes({ db, mw }))
     .route("/workspaces", projectRoutes({ db, mw }))
-    .route("/workspaces", workItemRoutes({ db, mw }))
+    .route("/workspaces", workItemRoutes({ db, mw, ...(today && { today }) }))
     .route("/workspaces", typeRoutes({ db, mw }))
     .route("/workspaces", weightRoutes({ db, mw }))
     .route("/workspaces", relationRoutes({ db, mw }))
+    .route("/workspaces", viewRoutes({ db, mw }))
     .route("/workspaces", apiTokenRoutes({ db, mw }));
 
   const api = new Hono()

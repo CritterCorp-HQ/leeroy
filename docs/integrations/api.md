@@ -49,7 +49,9 @@ The routes and bodies are those of the app's own API (see [structure](../domain/
 | `config:write`      | Change types, statuses and weight scales (whole-workspace token only)                        |
 
 Putting a work item into a project, setting a parent and adding or removing a relation need
-`work_items:write` (reading them `work_items:read`).
+`work_items:write` (reading them `work_items:read`). Filtering work items and reading saved views
+need `work_items:read`; creating, changing and deleting views need `work_items:write` and a
+whole-workspace token ([views](../domain/views.md#api)).
 
 ## Scope: tokens limited to areas
 

@@ -16,6 +16,7 @@ import {
   inScope,
   isDateOrderValid,
   MAX_WORK_ITEM_DESCRIPTION_LENGTH,
+  matchesFilter,
   missingRequired,
   normalizeLabelName,
   normalizeTitle,
@@ -33,10 +34,12 @@ import {
   labels,
   projects,
   subAreas,
+  views,
   workItemLabels,
   workItems,
   workspaceMembers,
 } from "../db/schema.ts";
+import { localToday, type Today } from "../lib/clock.ts";
 import { uniqueViolation } from "../lib/db-errors.ts";
 import { calendarDate } from "../lib/schemas.ts";
 import { areaCondition } from "../lib/scope.ts";
@@ -50,6 +53,7 @@ import {
   loadConfig,
   planConversion,
 } from "../types/config.ts";
+import { filterParam } from "../views/filter.ts";
 import { checkParent, derived, detailExtras, loadGraph } from "./relations.ts";
 
 const id = z.string().refine(isUuid, "not an id");
@@ -110,7 +114,7 @@ const patchWorkItem = z.object({
   parentId: id.nullable().optional(),
 });
 const MAX_SEARCH_HITS = 20;
-/** One of `areaId`, `projectId` (not both) or a search `q` is required. */
+/** One of `areaId`, `projectId` (not both), a search `q`, a `filter` or a `viewId` is required. */
 const listQuery = z
   .object({
     areaId: id.optional(),
@@ -119,11 +123,20 @@ const listQuery = z
     /** Search by identifier (`HL-42`) or title across the workspace. */
     q: z.string().trim().min(1).max(200).optional(),
     excludeId: id.optional(),
+    /** A filter as JSON (docs/domain/views.md). */
+    filter: filterParam.optional(),
+    /** The filter of a saved view. */
+    viewId: id.optional(),
   })
   .refine((query) => !(query.areaId && query.projectId), "areaId and projectId exclude each other")
+  .refine((query) => !(query.filter && query.viewId), "filter and viewId exclude each other")
   .refine(
-    (query) => query.areaId || query.projectId || query.q,
-    "areaId, projectId or q is required",
+    (query) => !(query.q && (query.filter || query.viewId)),
+    "q can't be combined with a filter",
+  )
+  .refine(
+    (query) => query.areaId || query.projectId || query.q || query.filter || query.viewId,
+    "areaId, projectId, q, filter or viewId is required",
   );
 const createLabel = z.object({ name: labelName, color: z.enum(COLOR_NAMES).nullish() });
 const patchLabel = z.object({
@@ -132,6 +145,12 @@ const patchLabel = z.object({
 });
 
 const notFound = { error: "not_found" as const };
+
+/** Work items of archived areas only when the filter names their area. */
+const archivedAreaCondition = (areaIds: readonly string[] | undefined) =>
+  areaIds && areaIds.length > 0
+    ? or(isNull(areas.archivedAt), inArray(areas.id, [...areaIds]))
+    : isNull(areas.archivedAt);
 
 /** Identifier (`HL-42`) or title; `%` and `_` in the query match literally. */
 function searchCondition(q: string) {
@@ -175,9 +194,12 @@ const invalid = (field: string, message = "Unknown or not allowed here.") => ({
 export function workItemRoutes({
   db,
   mw: { requireUser, requireWorkspaceRole },
+  today = localToday,
 }: {
   db: Database;
   mw: ReturnType<typeof authMiddleware>;
+  /** For relative dates in filters. */
+  today?: Today;
 }) {
   const itemFields = {
     id: workItems.id,
@@ -349,9 +371,22 @@ export function workItemRoutes({
         async (c) => {
           const workspaceId = c.get("workspace").id;
           const scope = c.get("areaScope");
-          const { areaId, projectId, subAreaId, q, excludeId } = c.req.valid("query");
+          const { areaId, projectId, subAreaId, q, excludeId, viewId, ...query } =
+            c.req.valid("query");
           if (areaId && !inScope(scope, areaId)) return c.json(notFound, 404);
+          let filter = query.filter;
+          if (viewId) {
+            const [view] = await db
+              .select({ filter: views.filter })
+              .from(views)
+              .where(and(eq(views.workspaceId, workspaceId), eq(views.id, viewId)));
+            if (!view) return c.json(notFound, 404);
+            filter = view.filter;
+          }
           const search = q ? searchCondition(q) : undefined;
+          // A filter leaves out archived areas unless it names them; a list by area doesn't.
+          const archivedAreas =
+            filter && !areaId ? archivedAreaCondition(filter.areaIds) : undefined;
           const rows = await selectItems()
             .where(
               and(
@@ -361,15 +396,33 @@ export function workItemRoutes({
                 ...(subAreaId ? [eq(workItems.subAreaId, subAreaId)] : []),
                 ...(search ? [search, isNull(areas.archivedAt)] : []),
                 ...(excludeId ? [ne(workItems.id, excludeId)] : []),
+                ...(archivedAreas ? [archivedAreas] : []),
                 areaCondition(workItems.areaId, scope),
               ),
             )
             .orderBy(asc(areas.key), asc(workItems.number))
             .limit(q ? MAX_SEARCH_HITS : 100_000);
           const graph = await loadGraph(db, workspaceId);
-          return c.json(
-            (await present(rows)).map((row) => ({ ...row, ...derived(graph, row.id, scope) })),
-          );
+          const listed = (await present(rows)).map((row) => ({
+            ...row,
+            ...derived(graph, row.id, scope),
+          }));
+          if (!filter) return c.json(listed);
+          const context = { today: today(), userId: c.get("user").id };
+          const matches = (row: (typeof listed)[number]) =>
+            matchesFilter(
+              {
+                ...row,
+                statusGroup: graph.nodes.get(row.id)?.statusGroup ?? "backlog",
+                // Cancelled children count too (`childCount` leaves them out for progress).
+                childCount: (graph.children.get(row.id) ?? []).filter((n) =>
+                  inScope(scope, n.areaId),
+                ).length,
+              },
+              filter,
+              context,
+            );
+          return c.json(listed.filter(matches));
         },
       )
       .post(
