@@ -1,3 +1,4 @@
+import type { Attribute } from "@leeroy/core";
 import { notifications } from "@mantine/notifications";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -20,8 +21,14 @@ export function useUpdateWorkItem() {
         t,
       ),
     onSuccess: (item) => {
-      if ("weightCleared" in item && item.weightCleared) {
-        notifications.show({ color: "yellow", message: t("workItems.weightCleared") });
+      const cleared = ("clearedAttributes" in item ? item.clearedAttributes : []) as Attribute[];
+      if (cleared.length > 0) {
+        notifications.show({
+          color: "yellow",
+          message: t("workItems.cleared", {
+            fields: cleared.map((a) => t(`attributes.${a}`)).join(", "),
+          }),
+        });
       }
     },
     onError: (error) => notifications.show({ color: "red", message: error.message }),

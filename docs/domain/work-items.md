@@ -15,7 +15,7 @@ into or out of an archived area is rejected.
 
 Created in the workspace create handler (`workspaces/starter-data.ts`) and by migration
 `0001_areas_and_work_items.sql` for existing workspaces (a test keeps both equal). Names are fixed
-English until types become configurable.
+English; afterwards they are ordinary types owners can change.
 
 - **Task** — Backlog (backlog) · Todo (unstarted) · In Progress (started) · Done (completed) ·
   Cancelled (cancelled)
@@ -40,10 +40,60 @@ archived can't be newly assigned.
 
 ## Changing the type
 
-`PATCH { typeId }`: the status maps by group — the first status of the same group in the target
-type, otherwise its default. The weight stays only on the same scale, otherwise it is cleared and
-the response says `weightCleared: true` (the UI shows a notice). An explicit `statusId` or
-`weightStepId` in the same request wins.
+`PATCH { typeId }` (or `{ areaId }`): the status maps by group — the first status of the same group
+in the target type, otherwise its default. Attributes the target type forbids are cleared. The
+weight stays only on the same effective scale, otherwise it is cleared. The response lists
+`clearedAttributes` (and `weightCleared`); the UI announces it beforehand. Required attributes the
+item lacks stay gaps and don't block. If the weight is required and lost to another scale, the
+request needs a new `weightStepId` (422 `missing_required`). The target type must be allowed in
+the target area (422 `type_not_allowed`): moving into an area that doesn't allow the type works
+only together with a new `typeId`. An explicit `statusId` or `weightStepId` in the request wins.
+
+## Configurable types (#8)
+
+Owners manage types, statuses and attribute rules ("Manage → Types"); editors and viewers read.
+
+- **Type:** name (≤ 50, unique case-insensitive), icon (one of 30 Tabler icons), color (12 Mantine
+  colors), description (≤ 255, exposed for MCP), one workspace-wide order. At most 50 per workspace;
+  the last one can't be deleted. A new type copies the statuses of an existing type or the standard
+  set and is allowed in no area yet.
+- **Status:** name (≤ 50, unique within the type), group, color; groups have a fixed order,
+  statuses are ordered within their group. Exactly one default status (set explicitly; the default
+  can't be deleted). At most 50 per type, at least one. Deleting a status with work items needs
+  `?targetStatusId=` and moves them in one transaction.
+- **Attribute rules:** description, assignee, start date, due date, priority, labels and weight
+  are `required`, `allowed` or `forbidden` per type. "Required" means a non-blank description, at
+  least one label, a priority other than none. No weight scale means weight is forbidden. Create
+  without a required attribute: 422 `missing_required` with `missing`; setting a forbidden one: 422
+  `attribute_forbidden`. A `PATCH` is refused only where it clears a required value; existing gaps
+  stay and the detail shows an orange hint. Forbidding an attribute clears its values after
+  confirmation (`confirmClear: true`; without it 409 `confirmation_required` with the counts).
+- **Allowed types per area:** the area dialog (owners and editors, not for archived areas) sets
+  `allowedTypeIds` and `defaultTypeId`; a new area allows all types. Removing a type that has work
+  items there needs `typeMigrations: { from: to }` (409 `migration_required` with counts) and
+  converts them. Quick create and **C** use the default type; if it has required attributes
+  besides title and status, Enter in the inline input opens the dialog.
+- **Deleting a type** needs `?targetTypeId=` when work items use it; they are converted, the target
+  becomes allowed where needed and the default where the deleted type was.
+- Statuses of the migrations apply to work items in archived areas too; each runs in one
+  transaction.
+
+## Weight scales (#9)
+
+Owners manage scales ("Manage → Weight scales"); everyone reads. A scale has a name (≤ 50, unique),
+an optional unit (≤ 10) and 2–20 steps: label (≤ 20, unique in the scale) and either a number on
+every step or on none (≥ 0, two decimals, strictly ascending). Presets (Small/Medium/Large, T-shirt,
+Fibonacci, Hours, Empty) only prefill the form. A work item's weight is always a step of its
+**effective scale**: the area's override for the type, else the type's scale. An area can only
+replace a scale, not give or take one (`weightScaleOverrides` on the area `PATCH`, owners only).
+
+Changes that affect existing weights take `stepMapping: { oldStepId: newStepId | null }`; without
+it the answer is 409 `mapping_required` with the work items per old step (the UI builds the mapping
+dialog, prefilled by equal label, then number). That covers a type getting another scale, an
+override being set, changed or removed, and deleting steps in use (replacement from the same
+scale). Where weight is required, "none" is refused. Deleting a scale in use is 409 `scale_in_use`.
+List group headers show sums per numeric scale ("Σ 13 SP · 6 h"); named scales and work items
+without weight don't count.
 
 ## Labels
 
@@ -113,18 +163,24 @@ icon.
 Session only. Under `/api/workspaces/:workspaceId`; every id in a request is checked against the
 workspace (`400 invalid_reference` with the field).
 
-| Route                                               | Purpose                                            |
-| --------------------------------------------------- | -------------------------------------------------- |
-| `GET /work-items?areaId=&subAreaId=`                | all matches, no pagination yet (`areaId` required) |
-| `POST /work-items`                                  | create                                             |
-| `GET/PATCH/DELETE /work-items/:workItemId`          | one work item (the list omits the description)     |
-| `GET /work-item-types`                              | types with status sets and weight scale            |
-| `GET/POST /labels`, `PATCH/DELETE /labels/:labelId` | labels (with work item counts)                     |
+| Route                                               | Purpose                                                                                         |
+| --------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `GET /work-items?areaId=&subAreaId=`                | all matches, no pagination yet (`areaId` required)                                              |
+| `POST /work-items`                                  | create                                                                                          |
+| `GET/PATCH/DELETE /work-items/:workItemId`          | one work item (the list omits the description)                                                  |
+| `GET /work-item-types`                              | types with statuses, rules, scale, work item count                                              |
+| `POST/PATCH/DELETE /work-item-types[/:typeId]`      | owners; `DELETE ?targetTypeId=`                                                                 |
+| `PUT /work-item-type-order`                         | the complete list of type ids                                                                   |
+| `POST/PATCH/DELETE …/:typeId/statuses[/:statusId]`  | owners; `DELETE ?targetStatusId=`                                                               |
+| `PUT …/:typeId/status-order`                        | the complete list of status ids                                                                 |
+| `GET …/:typeId/usage`                               | numbers for the dialogs                                                                         |
+| `GET/POST/PATCH/DELETE /weight-scales[/:id]`        | scales; steps as the complete list                                                              |
+| `PATCH /areas/:areaId`                              | also `allowedTypeIds`, `defaultTypeId`, `typeMigrations`, `weightScaleOverrides`, `stepMapping` |
+| `GET/POST /labels`, `PATCH/DELETE /labels/:labelId` | labels (with work item counts)                                                                  |
 
 Claim names for tokens (ADR 0103): `work_items:read/write/delete`; types with `config:read`;
-labels readable with `work_items:read`, created/changed/deleted with `config:write`.
+scales with `config:read`/`config:write`; the work item conversions they cause need no additional `work_items:write`; an area's allowed types and default type go through `structure:write`; labels readable with `work_items:read`, created/changed/deleted with `config:write`.
 
 ## Not yet
 
-Activity and comments, a rich text editor, configurable types and attribute rules, weight sums,
-filters, nested display of children, saved views, attachments.
+Activity and comments, a rich text editor, weight sums on boards, filters, nested display of children, saved views, attachments.

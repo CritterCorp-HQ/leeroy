@@ -8,6 +8,7 @@ import { LabelBadge } from "../structure/pickers.tsx";
 import {
   type SubArea,
   TypeIcon,
+  useEffectiveScaleOf,
   useLabels,
   useMembers,
   useWorkItemTypes,
@@ -46,10 +47,11 @@ export function WorkItemRow({
   const update = useUpdateWorkItem();
 
   const type = types.data?.find((x) => x.id === item.typeId);
+  const scale = useEffectiveScaleOf(item.areaId, type);
   const status = type?.statuses.find((s) => s.id === item.statusId);
   if (!type || !status) return null;
 
-  const weight = type.weightScale?.steps.find((s) => s.id === item.weightStepId);
+  const weight = scale?.steps.find((s) => s.id === item.weightStepId);
   const sub = item.subAreaId ? subAreas.find((s) => s.id === item.subAreaId) : undefined;
   const project =
     showProject && item.projectId

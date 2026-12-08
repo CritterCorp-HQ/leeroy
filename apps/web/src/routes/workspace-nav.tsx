@@ -1,13 +1,21 @@
 /** The navigation of a workspace (sidebar, a drawer on phones): the app's screens, then management. */
 import { Box, Divider, NavLink, Stack, Text, Title } from "@mantine/core";
-import { IconHome, IconLayoutGrid, IconSettings, IconTags, IconUsers } from "@tabler/icons-react";
+import {
+  IconCategory,
+  IconHome,
+  IconLayoutGrid,
+  IconRuler2,
+  IconSettings,
+  IconTags,
+  IconUsers,
+} from "@tabler/icons-react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ProjectNav } from "../projects/project-nav.tsx";
 import { AreaNav } from "../structure/area-nav.tsx";
 
-type Section = "areas" | "labels" | "members" | "settings";
+type Section = "areas" | "labels" | "types" | "weight-scales" | "members" | "settings";
 
 export function WorkspaceNav({ workspaceId, name }: { workspaceId: string; name: string }) {
   const { t } = useTranslation();
@@ -61,6 +69,18 @@ export function WorkspaceNav({ workspaceId, name }: { workspaceId: string; name:
           icon(IconTags),
           "/workspaces/$workspaceId/labels",
           isActive("labels"),
+        )}
+        {link(
+          t("workspace.types"),
+          icon(IconCategory),
+          "/workspaces/$workspaceId/types",
+          pathname === `${base}/types` || pathname.startsWith(`${base}/types/`),
+        )}
+        {link(
+          t("workspace.weightScales"),
+          icon(IconRuler2),
+          "/workspaces/$workspaceId/weight-scales",
+          isActive("weight-scales"),
         )}
         {link(
           t("workspace.members"),

@@ -34,6 +34,9 @@ export function MarkdownEditor({
   label,
   minRows = 6,
   disabled,
+  required,
+  error,
+  warning,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -42,6 +45,11 @@ export function MarkdownEditor({
   label?: string;
   minRows?: number;
   disabled?: boolean;
+  /** Marks the field as required (an asterisk). */
+  required?: boolean;
+  error?: string | undefined;
+  /** An orange hint, e.g. "required field missing" on an existing work item. */
+  warning?: string | undefined;
 }) {
   const { t } = useTranslation();
   return (
@@ -49,6 +57,7 @@ export function MarkdownEditor({
       {label && (
         <Text size="sm" fw={500} mb={4}>
           {label}
+          {required && " *"}
         </Text>
       )}
       <Tabs defaultValue="write" variant="outline">
@@ -80,6 +89,16 @@ export function MarkdownEditor({
           )}
         </Tabs.Panel>
       </Tabs>
+      {error && (
+        <Text size="xs" c="red" mt={4}>
+          {error}
+        </Text>
+      )}
+      {warning && (
+        <Text size="xs" c="orange" mt={4}>
+          {warning}
+        </Text>
+      )}
     </Box>
   );
 }

@@ -3,6 +3,7 @@
  * so the data obeys the same rules as data a person enters. Only what the API cannot do (e.g.
  * state an import or a background job would leave) is written directly through `db`.
  */
+import { STATUS_GROUP_COLORS } from "@leeroy/core";
 import type { Database } from "../db/client.ts";
 import type { DemoDataset, DemoWorkspace } from "./dataset.ts";
 
@@ -113,11 +114,20 @@ export async function seedDemo({
   return { workspaces: 2 };
 }
 
+interface Step {
+  id: string;
+  label: string;
+}
 interface TypeInfo {
   id: string;
   name: string;
   statuses: { id: string; name: string }[];
-  weightScale: { steps: { id: string; label: string }[] } | null;
+  weightScale: { id: string; steps: Step[] } | null;
+}
+interface ScaleInfo {
+  id: string;
+  name: string;
+  steps: Step[];
 }
 
 /** Creates one workspace; the app's domain data for it is loaded here. */
@@ -151,7 +161,50 @@ export async function seedStructure({
   log?: (message: string) => void;
 }) {
   const base = `/workspaces/${workspaceId}`;
-  const types = await call<TypeInfo[]>(client, "GET", `${base}/work-item-types`);
+
+  // Weight scales and custom types first; the areas choose among them.
+  for (const scale of workspace.scales ?? []) {
+    await call(client, "POST", `${base}/weight-scales`, {
+      name: scale.name,
+      unit: scale.unit ?? "",
+      steps: scale.steps.map((step) => ({ label: step.label, value: step.value ?? null })),
+    });
+  }
+  for (const type of workspace.types ?? []) {
+    const made = await call<TypeInfo>(client, "POST", `${base}/work-item-types`, {
+      name: type.name,
+      icon: type.icon,
+      color: type.color,
+      ...(type.description && { description: type.description }),
+      ...(type.attributes && { attributes: type.attributes }),
+    });
+    // The standard statuses (Backlog … Cancelled) are renamed and regrouped into the type's own.
+    for (const [index, status] of type.statuses.entries()) {
+      const standard = made.statuses[index];
+      if (!standard) throw new Error(`demo seed: too many statuses for ${type.name}`);
+      await call(client, "PATCH", `${base}/work-item-types/${made.id}/statuses/${standard.id}`, {
+        ...status,
+        color: STATUS_GROUP_COLORS[status.group],
+      });
+    }
+  }
+  let types = await call<TypeInfo[]>(client, "GET", `${base}/work-item-types`);
+  for (const rule of workspace.typeRules ?? []) {
+    const type = types.find((t) => t.name === rule.type);
+    if (!type) throw new Error(`demo seed: no type ${rule.type}`);
+    await call(client, "PATCH", `${base}/work-item-types/${type.id}`, {
+      attributes: rule.attributes,
+    });
+  }
+  const scales = await call<ScaleInfo[]>(client, "GET", `${base}/weight-scales`);
+  types = await call<TypeInfo[]>(client, "GET", `${base}/work-item-types`);
+  const typeId = (name: string) => {
+    const found = types.find((t) => t.name === name);
+    if (!found) throw new Error(`demo seed: no type ${name}`);
+    return found.id;
+  };
+  /** The scale a type has in an area, by the area's override and else the type's own. */
+  const effectiveScale = new Map<string, ScaleInfo | undefined>();
 
   const labelIds = new Map<string, string>();
   for (const label of workspace.labels ?? []) {
@@ -176,6 +229,27 @@ export async function seedStructure({
     const { subAreas, archived: _archived, ...fields } = area;
     const made = await call<{ id: string }>(client, "POST", `${base}/areas`, fields);
     areaIds.set(area.key, made.id);
+    if (area.allowedTypes || area.scaleOverrides) {
+      await call(client, "PATCH", `${base}/areas/${made.id}`, {
+        ...(area.allowedTypes && { allowedTypeIds: area.allowedTypes.map(typeId) }),
+        ...(area.scaleOverrides && {
+          weightScaleOverrides: Object.fromEntries(
+            Object.entries(area.scaleOverrides).map(([type, scale]) => [
+              typeId(type),
+              scales.find((s) => s.name === scale)?.id,
+            ]),
+          ),
+        }),
+      });
+    }
+    for (const type of types) {
+      const own = type.weightScale ? scales.find((s) => s.id === type.weightScale?.id) : undefined;
+      const override = area.scaleOverrides?.[type.name];
+      effectiveScale.set(
+        `${area.key}/${type.name}`,
+        override ? scales.find((s) => s.name === override) : own,
+      );
+    }
     for (const name of subAreas) {
       const sub = await call<{ id: string }>(client, "POST", `${base}/areas/${made.id}/sub-areas`, {
         name,
@@ -192,8 +266,10 @@ export async function seedStructure({
     const status = item.status ? type.statuses.find((s) => s.name === item.status) : undefined;
     if (item.status && !status) throw new Error(`demo seed: no status ${item.status}`);
     const weight = item.weight
-      ? type.weightScale?.steps.find((s) => s.label === item.weight)
+      ? effectiveScale.get(`${item.area}/${type.name}`)?.steps.find((s) => s.label === item.weight)
       : undefined;
+    if (item.weight && !weight)
+      throw new Error(`demo seed: no weight ${item.weight} for ${item.title}`);
     const made = await call<{ id: string }>(client, "POST", `${base}/work-items`, {
       areaId: areaIds.get(item.area),
       title: item.title,

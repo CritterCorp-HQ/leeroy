@@ -1,6 +1,40 @@
 /** What the structure and work item screens share: queries, roles, small visual parts. */
+
+import type { Attribute } from "@leeroy/core";
 import { Badge, Group, Text } from "@mantine/core";
-import { IconAlertCircle, IconCircleCheck, IconStack2, type TablerIcon } from "@tabler/icons-react";
+import {
+  IconAlertCircle,
+  IconBolt,
+  IconBookmark,
+  IconBug,
+  IconBulb,
+  IconCalendarEvent,
+  IconCar,
+  IconCircleCheck,
+  IconClipboardList,
+  IconCode,
+  IconFileText,
+  IconFlag,
+  IconHeart,
+  IconHome,
+  IconMessage,
+  IconMoneybag,
+  IconPackage,
+  IconPhone,
+  IconPlant,
+  IconQuestionMark,
+  IconRocket,
+  IconServer,
+  IconSettings,
+  IconShieldCheck,
+  IconShoppingCart,
+  IconStack2,
+  IconStar,
+  IconTarget,
+  IconTool,
+  IconTruckDelivery,
+  type TablerIcon,
+} from "@tabler/icons-react";
 import { type QueryClient, queryOptions, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { InferResponseType } from "hono/client";
@@ -16,6 +50,9 @@ export type SubArea = Area["subAreas"][number];
 type ListTypes = (typeof api.workspaces)[":workspaceId"]["work-item-types"]["$get"];
 export type WorkItemType = Extract<InferResponseType<ListTypes>, unknown[]>[number];
 export type Status = WorkItemType["statuses"][number];
+type ListScales = (typeof api.workspaces)[":workspaceId"]["weight-scales"]["$get"];
+export type WeightScale = Extract<InferResponseType<ListScales>, unknown[]>[number];
+export type WeightStep = WeightScale["steps"][number];
 type ListLabels = (typeof api.workspaces)[":workspaceId"]["labels"]["$get"];
 export type Label = Extract<InferResponseType<ListLabels>, unknown[]>[number];
 type ListItems = (typeof api.workspaces)[":workspaceId"]["work-items"]["$get"];
@@ -55,6 +92,32 @@ export async function errorMessage(
       return t("errors.areaArchived");
     case "weight_not_allowed":
       return t("errors.weightNotAllowed");
+    case "limit_reached":
+      return t("errors.limitReached");
+    case "last_type":
+      return t("errors.lastType");
+    case "last_status":
+      return t("errors.lastStatus");
+    case "default_status":
+      return t("errors.defaultStatus");
+    case "default_required":
+      return t("errors.defaultRequired");
+    case "type_not_allowed":
+      return t("errors.typeNotAllowed");
+    case "attribute_forbidden":
+      return t("errors.attributeForbidden");
+    case "missing_required":
+      return t("errors.missingRequired", {
+        fields: ((body as { missing?: string[] }).missing ?? [])
+          .map((a) => t(`attributes.${a as Attribute}`))
+          .join(", "),
+      });
+    case "invalid_steps":
+      return t("errors.invalidSteps");
+    case "scale_in_use":
+      return t("errors.scaleInUse");
+    case "no_scale":
+      return t("errors.noScale");
     case "invalid_dates":
       return t("errors.invalidDates");
     default:
@@ -66,6 +129,14 @@ export const queryKeys = {
   areas: (workspaceId: string, archived = false) => ["workspaces", workspaceId, "areas", archived],
   area: (workspaceId: string, areaId: string) => ["workspaces", workspaceId, "area", areaId],
   types: (workspaceId: string) => ["workspaces", workspaceId, "work-item-types"],
+  scales: (workspaceId: string) => ["workspaces", workspaceId, "weight-scales"],
+  typeUsage: (workspaceId: string, typeId: string) => [
+    "workspaces",
+    workspaceId,
+    "work-item-types",
+    "usage",
+    typeId,
+  ],
   labels: (workspaceId: string) => ["workspaces", workspaceId, "labels"],
   members: (workspaceId: string) => ["workspaces", workspaceId, "members"],
   items: (workspaceId: string, areaId: string, subAreaId?: string) => [
@@ -108,6 +179,14 @@ export const invalidateStructure = (queryClient: QueryClient, workspaceId: strin
     queryClient.invalidateQueries({ queryKey: ["workspaces", workspaceId, "work-items"] }),
     queryClient.invalidateQueries({ queryKey: ["workspaces", workspaceId, "labels"] }),
     queryClient.invalidateQueries({ queryKey: ["workspaces", workspaceId, "projects"] }),
+    invalidateConfig(queryClient, workspaceId),
+  ]);
+
+/** Types, statuses, attribute rules and weight scales (and what depends on them). */
+export const invalidateConfig = (queryClient: QueryClient, workspaceId: string) =>
+  Promise.all([
+    queryClient.invalidateQueries({ queryKey: queryKeys.types(workspaceId) }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.scales(workspaceId) }),
   ]);
 
 export function areasQuery(workspaceId: string, archived: boolean, t: TFunction) {
@@ -157,6 +236,64 @@ export function useWorkItemTypes() {
       ),
     staleTime: 60_000,
   });
+}
+
+export function useWeightScales() {
+  const { t } = useTranslation();
+  const workspaceId = useWorkspaceId();
+  return useQuery({
+    queryKey: queryKeys.scales(workspaceId),
+    queryFn: async () =>
+      ok(await api.workspaces[":workspaceId"]["weight-scales"].$get({ param: { workspaceId } }), t),
+    staleTime: 60_000,
+  });
+}
+
+export interface ScaleView {
+  id: string;
+  name: string;
+  unit: string;
+  steps: { id: string; label: string; value: number | null }[];
+}
+
+/** The scale weights of `type` are chosen from in `area`: the area's override, else the type's. */
+export function effectiveScale(
+  area: Pick<Area, "allowedTypes"> | undefined,
+  type: Pick<WorkItemType, "id" | "weightScale"> | undefined,
+  scales: readonly ScaleView[] | undefined,
+): ScaleView | null {
+  if (!type?.weightScale) return null;
+  const override = area?.allowedTypes.find((a) => a.typeId === type.id)?.weightScaleId;
+  return (override && scales?.find((s) => s.id === override)) || type.weightScale;
+}
+
+/** The types an area allows, in workspace order. */
+export const allowedTypesOf = (
+  area: Pick<Area, "allowedTypes"> | undefined,
+  types: readonly WorkItemType[] | undefined,
+) => (types ?? []).filter((x) => area?.allowedTypes.some((a) => a.typeId === x.id));
+
+/** A step for display: "M · 2" (label, number and unit in gray), or "5 SP" when label is the number. */
+export function formatStep(
+  step: { label: string; value: number | null },
+  scale: Pick<ScaleView, "unit">,
+  locale: string,
+): { main: string; detail: string } {
+  if (step.value === null) return { main: step.label, detail: "" };
+  const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(step.value);
+  const unit = scale.unit ? ` ${scale.unit}` : "";
+  return step.label === String(step.value)
+    ? { main: `${number}${unit}`, detail: "" }
+    : { main: step.label, detail: `${number}${unit}` };
+}
+
+/** The scale of `type` in the area of a work item (areas incl. archived ones), or none. */
+export function useEffectiveScaleOf(areaId: string, type: WorkItemType | undefined) {
+  const areas = useAreas();
+  const archived = useAreas(true);
+  const scales = useWeightScales();
+  const area = [...(areas.data ?? []), ...(archived.data ?? [])].find((a) => a.id === areaId);
+  return effectiveScale(area, type, scales.data);
 }
 
 export function useLabels() {
@@ -277,10 +414,38 @@ export function AreaTitle({ area }: { area: Area }) {
   );
 }
 
-const TYPE_ICONS: Record<string, TablerIcon> = {
+/** The icons a type can use (`TYPE_ICONS` in `@leeroy/core` lists the names). */
+export const TYPE_ICON_COMPONENTS: Record<string, TablerIcon> = {
   IconCircleCheck,
   IconAlertCircle,
   IconStack2,
+  IconBug,
+  IconBulb,
+  IconRocket,
+  IconFlag,
+  IconStar,
+  IconHeart,
+  IconBookmark,
+  IconTool,
+  IconHome,
+  IconShoppingCart,
+  IconCalendarEvent,
+  IconClipboardList,
+  IconFileText,
+  IconMessage,
+  IconQuestionMark,
+  IconShieldCheck,
+  IconSettings,
+  IconServer,
+  IconCode,
+  IconPackage,
+  IconTruckDelivery,
+  IconMoneybag,
+  IconPlant,
+  IconCar,
+  IconPhone,
+  IconBolt,
+  IconTarget,
 };
 
 export function TypeIcon({
@@ -290,7 +455,7 @@ export function TypeIcon({
   type: Pick<WorkItemType, "icon" | "color">;
   size?: number;
 }) {
-  const Icon = TYPE_ICONS[type.icon] ?? IconCircleCheck;
+  const Icon = TYPE_ICON_COMPONENTS[type.icon] ?? IconCircleCheck;
   return <Icon size={size} stroke={1.75} color={colorVar(type.color)} style={{ flexShrink: 0 }} />;
 }
 

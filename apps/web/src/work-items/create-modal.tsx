@@ -1,7 +1,9 @@
 /** The create dialog with all fields ("C" on an area page). */
 import {
+  type Attribute,
   isDateOrderValid,
   MAX_WORK_ITEM_DESCRIPTION_LENGTH,
+  missingRequired,
   normalizeTitle,
   PRIORITIES,
   type Priority,
@@ -25,9 +27,24 @@ import { useTranslation } from "react-i18next";
 import { useProjects } from "../projects/shared.tsx";
 import { MarkdownEditor } from "../structure/markdown.tsx";
 import { LabelPicker } from "../structure/pickers.tsx";
-import { type Area, useAreas, useMembers, useWorkItemTypes } from "../structure/shared.tsx";
+import {
+  type Area,
+  allowedTypesOf,
+  effectiveScale,
+  useAreas,
+  useMembers,
+  useWeightScales,
+  useWorkItemTypes,
+} from "../structure/shared.tsx";
 import { useCreateWorkItem } from "./mutations.ts";
 import { WorkItemSearch } from "./relations.tsx";
+
+/** What the dialog starts with, e.g. from the quick create input. */
+export interface InitialValues {
+  title?: string;
+  typeId?: string;
+  statusId?: string;
+}
 
 export interface ParentRef {
   id: string;
@@ -44,10 +61,12 @@ export function CreateWorkItemModal({
   subAreaId,
   projectId,
   parent,
+  initial,
   opened,
   onClose,
 }: {
   area?: Area | undefined;
+  initial?: InitialValues | undefined;
   /** Preset on a sub-area page. */
   subAreaId?: string | undefined;
   /** Preset on a project page. */
@@ -81,6 +100,7 @@ export function CreateWorkItemModal({
         subAreaId={subAreaId}
         projectId={projectId}
         parent={parent}
+        initial={initial}
         onClose={onClose}
       />
     </Modal>
@@ -92,8 +112,10 @@ function CreateForm({
   subAreaId: presetSubArea,
   projectId: presetProject,
   parent: presetParent,
+  initial,
   onClose,
 }: {
+  initial: InitialValues | undefined;
   area: Area | undefined;
   subAreaId: string | undefined;
   projectId: string | undefined;
@@ -107,17 +129,26 @@ function CreateForm({
   const area = presetArea ?? areas.data?.find((a) => a.id === areaId);
   const [projectId, setProjectId] = useState<string | null>(presetProject ?? null);
   const types = useWorkItemTypes();
+  const scales = useWeightScales();
   const members = useMembers();
   const create = useCreateWorkItem();
 
-  const typeList = types.data ?? [];
-  const [typeId, setTypeId] = useState<string | null>(null);
-  const type = typeList.find((x) => x.id === typeId) ?? typeList[0];
-  const [statusId, setStatusId] = useState<string | null>(null);
+  // Only the types the area allows; its default type comes first unless one was chosen.
+  const typeList = area ? allowedTypesOf(area, types.data) : (types.data ?? []);
+  const [typeId, setTypeId] = useState<string | null>(initial?.typeId ?? null);
+  const type =
+    typeList.find((x) => x.id === typeId) ??
+    typeList.find((x) => x.id === area?.defaultTypeId) ??
+    typeList[0];
+  const [statusId, setStatusId] = useState<string | null>(initial?.statusId ?? null);
   const status =
     type?.statuses.find((s) => s.id === statusId) ?? type?.statuses.find((s) => s.isDefault);
+  const scale = effectiveScale(area, type, scales.data);
+  const rules = type?.attributes;
+  const shows = (attribute: Attribute) => rules?.[attribute] !== "forbidden";
+  const isRequired = (attribute: Attribute) => rules?.[attribute] === "required";
 
-  const [title, setTitle] = useState("");
+  const [title, setTitle] = useState(initial?.title ?? "");
   const [description, setDescription] = useState("");
   const [subAreaId, setSubAreaId] = useState<string | null>(presetSubArea ?? null);
   const [assigneeId, setAssigneeId] = useState<string | null>(null);
@@ -131,7 +162,27 @@ function CreateForm({
   const [pickingParent, setPickingParent] = useState(false);
 
   const datesOk = isDateOrderValid(startDate || null, dueDate || null);
-  const valid = normalizeTitle(title) !== null && datesOk && !!type && !!status && !!area;
+  // Required attributes without a value are marked; the dialog opened from quick create shows them at once.
+  const missing = rules
+    ? missingRequired(rules, {
+        description,
+        assigneeId,
+        startDate: startDate || null,
+        dueDate: dueDate || null,
+        priority,
+        labelIds,
+        weightStepId,
+      })
+    : [];
+  const mark = (attribute: Attribute) =>
+    missing.includes(attribute) ? t("workItems.requiredMissing") : undefined;
+  const valid =
+    normalizeTitle(title) !== null &&
+    datesOk &&
+    !!type &&
+    !!status &&
+    !!area &&
+    missing.length === 0;
 
   const submit = () => {
     if (!valid || !type || !status || !area) return;
@@ -140,16 +191,16 @@ function CreateForm({
         areaId: area.id,
         projectId,
         title,
-        description,
+        ...(shows("description") && { description }),
         typeId: type.id,
         statusId: status.id,
         subAreaId,
-        assigneeId,
-        priority,
-        weightStepId: type.weightScale ? weightStepId : null,
-        startDate: startDate || null,
-        dueDate: dueDate || null,
-        labelIds,
+        assigneeId: shows("assignee") ? assigneeId : null,
+        ...(shows("priority") && { priority }),
+        weightStepId: scale && shows("weight") ? weightStepId : null,
+        startDate: shows("startDate") ? startDate || null : null,
+        dueDate: shows("dueDate") ? dueDate || null : null,
+        ...(shows("labels") && { labelIds }),
         parentId: parent?.id ?? null,
       },
       {
@@ -194,13 +245,17 @@ function CreateForm({
             value={title}
             onChange={(e) => setTitle(e.currentTarget.value)}
           />
-          <MarkdownEditor
-            label={t("workItems.description")}
-            value={description}
-            onChange={setDescription}
-            maxLength={MAX_WORK_ITEM_DESCRIPTION_LENGTH}
-            minRows={4}
-          />
+          {shows("description") && (
+            <MarkdownEditor
+              label={t("workItems.description")}
+              value={description}
+              onChange={setDescription}
+              maxLength={MAX_WORK_ITEM_DESCRIPTION_LENGTH}
+              minRows={4}
+              required={isRequired("description")}
+              error={mark("description")}
+            />
+          )}
           <SimpleGrid cols={{ base: 1, sm: 2 }}>
             {!presetArea && (
               <Select
@@ -253,44 +308,61 @@ function CreateForm({
               value={subAreaId}
               onChange={setSubAreaId}
             />
-            <Select
-              label={t("workItems.assignee")}
-              clearable
-              data={(members.data ?? [])
-                .filter((m) => m.role !== "viewer")
-                .map((m) => ({ value: m.userId, label: m.name }))}
-              value={assigneeId}
-              onChange={setAssigneeId}
-            />
-            <Select
-              label={t("workItems.priority")}
-              allowDeselect={false}
-              data={PRIORITIES.map((p) => ({ value: p, label: t(`priority.${p}`) }))}
-              value={priority}
-              onChange={(value) => value && setPriority(value as Priority)}
-            />
-            {type?.weightScale && (
+            {shows("assignee") && (
+              <Select
+                label={t("workItems.assignee")}
+                clearable
+                required={isRequired("assignee")}
+                error={mark("assignee")}
+                data={(members.data ?? [])
+                  .filter((m) => m.role !== "viewer")
+                  .map((m) => ({ value: m.userId, label: m.name }))}
+                value={assigneeId}
+                onChange={setAssigneeId}
+              />
+            )}
+            {shows("priority") && (
+              <Select
+                label={t("workItems.priority")}
+                allowDeselect={false}
+                required={isRequired("priority")}
+                error={mark("priority")}
+                data={PRIORITIES.map((p) => ({ value: p, label: t(`priority.${p}`) }))}
+                value={priority}
+                onChange={(value) => value && setPriority(value as Priority)}
+              />
+            )}
+            {scale && shows("weight") && (
               <Select
                 label={t("workItems.weight")}
                 clearable
-                data={type.weightScale.steps.map((s) => ({ value: s.id, label: s.label }))}
+                required={isRequired("weight")}
+                error={mark("weight")}
+                data={scale.steps.map((s) => ({ value: s.id, label: s.label }))}
                 value={weightStepId}
                 onChange={setWeightStepId}
               />
             )}
-            <TextInput
-              type="date"
-              label={t("workItems.startDate")}
-              value={startDate}
-              onChange={(e) => setStartDate(e.currentTarget.value)}
-            />
-            <TextInput
-              type="date"
-              label={t("workItems.dueDate")}
-              value={dueDate}
-              error={datesOk ? undefined : t("errors.invalidDates")}
-              onChange={(e) => setDueDate(e.currentTarget.value)}
-            />
+            {shows("startDate") && (
+              <TextInput
+                type="date"
+                label={t("workItems.startDate")}
+                required={isRequired("startDate")}
+                error={mark("startDate")}
+                value={startDate}
+                onChange={(e) => setStartDate(e.currentTarget.value)}
+              />
+            )}
+            {shows("dueDate") && (
+              <TextInput
+                type="date"
+                label={t("workItems.dueDate")}
+                required={isRequired("dueDate")}
+                value={dueDate}
+                error={datesOk ? mark("dueDate") : t("errors.invalidDates")}
+                onChange={(e) => setDueDate(e.currentTarget.value)}
+              />
+            )}
           </SimpleGrid>
           <div>
             <Text size="sm" fw={500} mb={4}>
@@ -316,12 +388,20 @@ function CreateForm({
               }}
             />
           </div>
-          <div>
-            <Text size="sm" fw={500} mb={4}>
-              {t("workItems.labels")}
-            </Text>
-            <LabelPicker value={labelIds} onChange={setLabelIds} />
-          </div>
+          {shows("labels") && (
+            <div>
+              <Text size="sm" fw={500} mb={4}>
+                {t("workItems.labels")}
+                {isRequired("labels") && " *"}
+              </Text>
+              <LabelPicker value={labelIds} onChange={setLabelIds} />
+              {mark("labels") && (
+                <Text size="xs" c="red" mt={4}>
+                  {mark("labels")}
+                </Text>
+              )}
+            </div>
+          )}
           {create.isError && (
             <Alert color="red" icon={<IconAlertTriangle size={16} />}>
               {create.error.message}
