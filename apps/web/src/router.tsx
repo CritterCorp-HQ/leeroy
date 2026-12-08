@@ -64,6 +64,8 @@ import { AreasPage } from "./structure/areas-page.tsx";
 import { ScalesPage } from "./types/scales-page.tsx";
 import { TypePage } from "./types/type-page.tsx";
 import { TypesPage } from "./types/types-page.tsx";
+import { type ViewSearch, validateViewSearch } from "./views/shared.ts";
+import { ViewPage } from "./views/view-page.tsx";
 import { WorkItemDetailView } from "./work-items/detail.tsx";
 import { LabelsPage } from "./work-items/labels-page.tsx";
 
@@ -453,6 +455,39 @@ const labelsRoute = createRoute({
   component: LabelsPage,
 });
 
+/** All work items of the workspace, filtered and displayed as the URL says. */
+const allItemsRoute = createRoute({
+  getParentRoute: () => workspaceRoute,
+  path: "/work-items",
+  validateSearch: validateViewSearch,
+  component: function AllItems() {
+    const search = allItemsRoute.useSearch();
+    const navigate = allItemsRoute.useNavigate();
+    return (
+      <ViewPage search={search} onSearch={(next) => navigate({ search: next, replace: true })} />
+    );
+  },
+});
+/** A saved view; the URL holds filter and display while they differ from the saved ones. */
+const viewRoute = createRoute({
+  getParentRoute: () => workspaceRoute,
+  path: "/views/$viewId",
+  validateSearch: validateViewSearch,
+  component: function View() {
+    const { viewId } = viewRoute.useParams();
+    const search = viewRoute.useSearch();
+    const navigate = viewRoute.useNavigate();
+    return (
+      <ViewPage
+        key={viewId}
+        viewId={viewId}
+        search={search}
+        onSearch={(next) => navigate({ search: next, replace: true })}
+      />
+    );
+  },
+});
+
 /**
  * A work item has one URL. Opened from a list it slides in as a drawer over that list (the list
  * passes where it came from in the history state); opened directly it is a full page.
@@ -475,7 +510,25 @@ const workItemRoute = createRoute({
     const close = () => window.history.back();
     return (
       <>
-        {"projectId" in peek ? (
+        {"view" in peek ? (
+          <ViewPage
+            viewId={peek.view.viewId}
+            search={peek.view.search}
+            onSearch={(search) =>
+              peek.view.viewId
+                ? navigate({
+                    to: "/workspaces/$workspaceId/views/$viewId",
+                    params: { workspaceId, viewId: peek.view.viewId },
+                    search,
+                  })
+                : navigate({
+                    to: "/workspaces/$workspaceId/work-items",
+                    params: { workspaceId },
+                    search,
+                  })
+            }
+          />
+        ) : "projectId" in peek ? (
           <ProjectPage projectId={peek.projectId} />
         ) : (
           <AreaPage areaId={peek.areaId} subAreaId={peek.subAreaId} />
@@ -527,6 +580,8 @@ export const router = createRouter({
         subAreaRoute,
         projectsRoute,
         projectRoute,
+        allItemsRoute,
+        viewRoute,
         workItemRoute,
         labelsRoute,
         typesRoute,
@@ -546,7 +601,10 @@ export const router = createRouter({
 declare module "@tanstack/history" {
   interface HistoryState {
     /** Set by a work item list that opens an item as a drawer: the list to show behind it. */
-    peek?: { areaId: string; subAreaId?: string } | { projectId: string };
+    peek?:
+      | { areaId: string; subAreaId?: string }
+      | { projectId: string }
+      | { view: { viewId?: string; search: ViewSearch } };
   }
 }
 

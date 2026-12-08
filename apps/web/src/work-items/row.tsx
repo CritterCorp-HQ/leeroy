@@ -23,6 +23,7 @@ export function WorkItemRow({
   subAreas = [],
   writable,
   showProject = true,
+  depth = 0,
   onOpen,
   onRemoveFromProject,
 }: {
@@ -33,6 +34,8 @@ export function WorkItemRow({
   writable: boolean;
   /** The project page leaves the project out: every row has it. */
   showProject?: boolean;
+  /** Nesting level under a parent shown above (views with nested sub-work items). */
+  depth?: number;
   onOpen: () => void;
   /** Set on the project page for owners and editors: "Remove from project" in the row menu. */
   onRemoveFromProject?: (() => void) | undefined;
@@ -73,6 +76,7 @@ export function WorkItemRow({
       wrap="nowrap"
       px="sm"
       py={8}
+      {...(depth > 0 && { pl: `calc(var(--mantine-spacing-sm) + ${depth * 20}px)` })}
       onClick={onOpen}
       onKeyDown={(e) => {
         if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {

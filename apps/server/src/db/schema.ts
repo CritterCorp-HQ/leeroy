@@ -3,7 +3,7 @@
  * - Everything a user can see belongs to exactly one workspace.
  * - Platform tables (users, auth, workspaces, invitations) come first, domain tables after them.
  */
-import type { Attribute, AttributeRule } from "@leeroy/core";
+import type { Attribute, AttributeRule, ViewDisplay, WorkItemFilter } from "@leeroy/core";
 import { sql } from "drizzle-orm";
 import {
   type AnyPgColumn,
@@ -586,4 +586,24 @@ export const apiTokenAreas = pgTable(
       .references(() => areas.id, { onDelete: "cascade" }),
   },
   (t) => [primaryKey({ columns: [t.tokenId, t.areaId] }), index().on(t.workspaceId)],
+);
+
+/**
+ * A saved view (docs/domain/views.md, ADR 0105): a named filter with display options, shared by
+ * the workspace. `filter` and `display` hold the shapes `parseFilter` and `parseDisplay` of
+ * `@leeroy/core` read; ids in the filter that were deleted since simply match nothing.
+ */
+export const views = pgTable(
+  "views",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    name: text().notNull(),
+    filter: jsonb().$type<WorkItemFilter>().notNull(),
+    display: jsonb().$type<ViewDisplay>().notNull(),
+    createdBy: text().references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex("views_workspace_name").on(t.workspaceId, sql`lower(${t.name})`)],
 );

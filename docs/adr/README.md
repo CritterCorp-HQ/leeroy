@@ -43,3 +43,4 @@ Status is one of _Proposed_, _Accepted_, _Superseded by NNNN_.
 | [0102](0102-work-item-model.md)            | The work item model: areas, sub-areas, projects, types       | Accepted |
 | [0103](0103-api-tokens-and-mcp.md)         | API tokens with scope and claims; MCP built in               | Accepted |
 | [0104](0104-primary-color-blue.md)         | Blue is the primary color; colors are fixed across the suite | Accepted |
+| [0105](0105-filters-and-saved-views.md)    | One filter model on the server; saved views store it as JSON | Accepted |

@@ -3,7 +3,7 @@
  * so the data obeys the same rules as data a person enters. Only what the API cannot do (e.g.
  * state an import or a background job would leave) is written directly through `db`.
  */
-import { STATUS_GROUP_COLORS } from "@leeroy/core";
+import { DEFAULT_DISPLAY, STATUS_GROUP_COLORS } from "@leeroy/core";
 import type { Database } from "../db/client.ts";
 import type { DemoDataset, DemoWorkspace } from "./dataset.ts";
 
@@ -308,6 +308,19 @@ export async function seedStructure({
     }
   }
   log(`${workspace.workItems?.length ?? 0} work items`);
+
+  for (const view of workspace.views ?? []) {
+    const { areas: areaKeys, labels: labelNames, ...filter } = view.filter;
+    await call(client, "POST", `${base}/views`, {
+      name: view.name,
+      filter: {
+        ...filter,
+        ...(areaKeys && { areaIds: areaKeys.map((key) => areaIds.get(key)) }),
+        ...(labelNames && { labelIds: labelNames.map((name) => labelIds.get(name)) }),
+      },
+      display: { ...DEFAULT_DISPLAY, ...view.display },
+    });
+  }
 
   // Archived last: an archived area is read-only.
   for (const project of workspace.projects ?? []) {

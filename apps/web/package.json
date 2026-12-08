@@ -10,6 +10,8 @@
     "typecheck": "tsc -p ."
   },
   "dependencies": {
+    "@dnd-kit/core": "6.3.1",
+    "@dnd-kit/utilities": "3.2.2",
     "@hello-pangea/dnd": "^18.0.1",
     "@leeroy/core": "workspace:*",
     "@mantine/core": "9.8.3",

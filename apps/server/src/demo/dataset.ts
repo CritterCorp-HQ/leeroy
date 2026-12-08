@@ -6,6 +6,7 @@
  * An app adds its domain data per workspace here (and loads it in `seed.ts`) instead of clicking
  * data together for screenshots or reviews.
  */
+import { ME, type StatusGroup, type ViewDisplay, type WorkItemFilter } from "@leeroy/core";
 
 export interface DemoLabel {
   name: string;
@@ -94,6 +95,14 @@ export interface DemoWorkspace {
   areas?: DemoArea[];
   projects?: DemoProject[];
   workItems?: DemoWorkItem[];
+  views?: DemoView[];
+}
+
+/** A saved view; the filter names areas by key and labels by name, `me` is whoever looks. */
+export interface DemoView {
+  name: string;
+  filter: Omit<WorkItemFilter, "areaIds" | "labelIds"> & { areas?: string[]; labels?: string[] };
+  display?: Partial<ViewDisplay>;
 }
 
 export interface DemoPerson {
@@ -112,6 +121,8 @@ export interface DemoDataset {
   main: DemoWorkspace;
   second: DemoWorkspace;
 }
+
+const OPEN: StatusGroup[] = ["backlog", "unstarted", "started"];
 
 export const DEMO_LOGIN = { email: "demo@example.com", password: "demo-demo-demo" } as const;
 
@@ -231,6 +242,29 @@ export function demoDataset({ today }: { today: string }): DemoDataset {
           target: day(-60),
           archived: true,
         },
+      ],
+      views: [
+        {
+          name: "Diese Woche fällig",
+          filter: { dueDate: { preset: "this_week" }, statusGroups: OPEN },
+          display: { groupBy: "area", orderBy: "due_date", showEmptyGroups: false },
+        },
+        {
+          name: "Meine offenen Work Items",
+          filter: { assigneeIds: [ME], statusGroups: OPEN },
+          display: { groupBy: "priority", showEmptyGroups: false },
+        },
+        {
+          name: "Homelab-Board",
+          filter: { areas: ["HL"] },
+          display: { layout: "board", groupBy: "status" },
+        },
+        {
+          name: "Hausautomatisierung offen",
+          filter: { areas: ["HA"], statusGroups: OPEN },
+          display: { layout: "board", groupBy: "status_group" },
+        },
+        { name: "Blockiert", filter: { blocked: true }, display: { subItems: "nested" } },
       ],
       workItems: [
         {
