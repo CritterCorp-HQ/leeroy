@@ -62,6 +62,42 @@ completed and cancelled serve that purpose.
 `PATCH` sends only changed fields; last write wins per field, no version check, no live updates
 (lists refetch on focus). Properties save at once; title and description save on blur or "Save".
 
+## Relations
+
+Parent/child and three relation kinds between work items of the same workspace, in any areas
+(R5, [ADR 0102](../adr/0102-work-item-model.md)).
+
+- **Parent/child:** `work_items.parent_id`; a tree with at most one parent, no cycles, no depth
+  limit, any type may be the parent of any type. Setting a parent replaces the old one.
+- **Blocks / blocked by**, **duplicate of / duplicated by:** directed, cycles are rejected (409);
+  chains are allowed. **Relates to** is symmetric. Marking a duplicate doesn't change its status.
+- Between two work items there is **at most one** relation of these kinds, in either direction
+  (`work_item_relations`, unique unordered pair; `relates_to` is stored once with the smaller id as
+  source). Setting another kind replaces it. A child may also block or relate to its parent.
+- **Blocked** while at least one blocker is open (status group backlog, unstarted, started);
+  **blocking** while open itself and blocking an open work item. Derived and only shown.
+- **Progress** of a parent: direct children, completed/total; cancelled children count towards
+  neither. No automation: completing all children doesn't complete the parent.
+- **Deleting** a parent keeps its children (they lose their parent); other relations go with the
+  deleted work item. Moving or changing the type leaves relations alone.
+- **Archived areas:** relations and parents involving their work items can't be added, changed or
+  removed (409); existing ones stay visible, marked "archived".
+- Roles: owners and editors write, viewers read. Not adopted from Plane: date relations.
+
+API (session only): `PATCH /work-items/:id { parentId }`; `GET /work-items/:id` also returns
+`parent`, `children`, `relations: [{ kind, item }]` (`blocks`, `blocked_by`, `relates_to`,
+`duplicate_of`, `duplicated_by` from the item's point of view), `blocked`, `blocking`; the list
+returns `parentId`, `childCount`, `childCompletedCount`, `blocked`, `blocking`;
+`PUT/DELETE /work-items/:id/relations/:otherId` (`{ kind }` is `blocks`, `relates_to` or
+`duplicate_of`, stored from `:id` to `:otherId`); `GET /work-items?q=` searches identifier or title
+across the workspace (20 hits, no archived areas, `excludeId`). Errors: 422 relation to itself or
+itself as parent, 409 cycle or archived area, 404 unknown id. Claims: `work_items:read` /
+`work_items:write` (ADR 0103).
+
+The detail shows the parent as property and path line, sub-work items with a progress bar, the
+relations grouped by kind and a notice for blocked work items; list rows show "2/5" and a blocked
+icon.
+
 ## Screens
 
 - **Area and sub-area page:** the description (expanded while there are no work items), then the
@@ -91,4 +127,4 @@ labels readable with `work_items:read`, created/changed/deleted with `config:wri
 ## Not yet
 
 Activity and comments, a rich text editor, configurable types and attribute rules, weight sums,
-relations, filters and saved views, attachments.
+filters, nested display of children, saved views, attachments.

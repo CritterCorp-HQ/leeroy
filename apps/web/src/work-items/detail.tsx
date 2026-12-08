@@ -45,8 +45,16 @@ import {
   useWorkItemTypes,
   type WorkItemDetail,
 } from "../structure/shared.tsx";
+import { CreateWorkItemModal } from "./create-modal.tsx";
 import { AssigneeMenu, PriorityMenu } from "./inline.tsx";
 import { useDeleteWorkItem, useUpdateWorkItem } from "./mutations.ts";
+import {
+  BlockedNotice,
+  ChildrenSection,
+  ParentPath,
+  ParentProperty,
+  RelationsSection,
+} from "./relations.tsx";
 
 export function WorkItemDetailView({
   workItemId,
@@ -92,6 +100,7 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
   const update = useUpdateWorkItem();
   const remove = useDeleteWorkItem();
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [creatingChild, setCreatingChild] = useState(false);
 
   const readOnly = !canWrite || item.areaArchived;
   const patch = (fields: Record<string, unknown>) => update.mutate({ id: item.id, patch: fields });
@@ -135,6 +144,8 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
           {t("workItems.areaArchived")}
         </Alert>
       )}
+      <BlockedNotice item={item} />
+      <ParentPath item={item} />
       <Group justify="space-between" wrap="nowrap">
         <Group gap="xs" wrap="nowrap">
           {type && <TypeIcon type={type} size={18} />}
@@ -222,6 +233,12 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
                 </Button>
               </Group>
             )}
+            <ChildrenSection
+              item={item}
+              readOnly={readOnly}
+              onCreate={() => setCreatingChild(true)}
+            />
+            <RelationsSection item={item} readOnly={readOnly} />
           </Stack>
         </Grid.Col>
         <Grid.Col span={{ base: 12, md: 4 }}>
@@ -262,6 +279,9 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
                 disabled={readOnly}
                 onChange={(assigneeId) => patch({ assigneeId })}
               />
+            </Property>
+            <Property label={t("relations.parent")}>
+              <ParentProperty item={item} readOnly={readOnly} />
             </Property>
             <Property label={t("workItems.area")}>
               {readOnly ? (
@@ -361,6 +381,16 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
         </Grid.Col>
       </Grid>
 
+      {area && (
+        <CreateWorkItemModal
+          area={area}
+          subAreaId={item.subAreaId ?? undefined}
+          parent={{ id: item.id, identifier: item.identifier, title: item.title }}
+          opened={creatingChild}
+          onClose={() => setCreatingChild(false)}
+        />
+      )}
+
       <Modal
         opened={confirmDelete}
         onClose={() => setConfirmDelete(false)}
@@ -368,6 +398,9 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
       >
         <Stack gap="md">
           <Text size="sm">{t("workItems.deleteBody")}</Text>
+          {item.children.length > 0 && (
+            <Text size="sm">{t("relations.deleteChildren", { count: item.children.length })}</Text>
+          )}
           <Group justify="flex-end">
             <Button variant="default" onClick={() => setConfirmDelete(false)}>
               {t("common.cancel")}

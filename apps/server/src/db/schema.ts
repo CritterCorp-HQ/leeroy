@@ -5,6 +5,7 @@
  */
 import { sql } from "drizzle-orm";
 import {
+  type AnyPgColumn,
   boolean,
   date,
   index,
@@ -442,12 +443,15 @@ export const workItems = pgTable(
     weightStepId: uuid().references(() => weightSteps.id, { onDelete: "set null" }),
     /** At most one project; deleting the project keeps the work item. */
     projectId: uuid().references(() => projects.id, { onDelete: "set null" }),
+    /** Deleting a parent keeps its children; they lose their parent. */
+    parentId: uuid().references((): AnyPgColumn => workItems.id, { onDelete: "set null" }),
     createdBy: text().references(() => users.id, { onDelete: "set null" }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
     uniqueIndex("work_items_area_number").on(t.areaId, t.number),
+    index().on(t.parentId),
     index().on(t.workspaceId),
     index().on(t.subAreaId),
     index().on(t.assigneeId),
@@ -467,4 +471,38 @@ export const workItemLabels = pgTable(
       .references(() => labels.id, { onDelete: "cascade" }),
   },
   (t) => [primaryKey({ columns: [t.workItemId, t.labelId] }), index().on(t.labelId)],
+);
+
+export const relationKind = pgEnum("work_item_relation_kind", [
+  "blocks",
+  "relates_to",
+  "duplicate_of",
+]);
+
+/**
+ * Between two work items there is at most one relation, in either direction (the unique index on
+ * the unordered pair). `relates_to` is stored once with the smaller id as source.
+ */
+export const workItemRelations = pgTable(
+  "work_item_relations",
+  {
+    workspaceId: workspaceId(),
+    sourceId: uuid()
+      .notNull()
+      .references(() => workItems.id, { onDelete: "cascade" }),
+    targetId: uuid()
+      .notNull()
+      .references(() => workItems.id, { onDelete: "cascade" }),
+    kind: relationKind().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.sourceId, t.targetId] }),
+    uniqueIndex("work_item_relations_pair").on(
+      sql`least(${t.sourceId}, ${t.targetId})`,
+      sql`greatest(${t.sourceId}, ${t.targetId})`,
+    ),
+    index().on(t.targetId),
+    index().on(t.workspaceId),
+  ],
 );

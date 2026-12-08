@@ -36,6 +36,7 @@ Known deviations so far:
   that purpose. Archiving exists for areas and sub-areas.
 - **Status sets per type, English starter names:** the starter types come with fixed English names
   until types are configurable.
+- **No date relations** (starts before, finishes before): there is no timeline.
 - **No cycles, pages, analytics or time tracking** ([vision](../vision.md#non-goals-for-now)).
 - **MCP is built in**, with the same tokens as the API ([ADR 0103](0103-api-tokens-and-mcp.md)).
 

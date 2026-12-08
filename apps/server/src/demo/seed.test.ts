@@ -73,5 +73,22 @@ describe("seedDemo", () => {
     expect(archivedProjects.map((p) => [p.name, p.status])).toEqual([
       ["Photovoltaik-Erweiterung", "completed"],
     ]);
+    // Every relation kind shows up in the demo.
+    const hl = areas.find((a) => a.key === "HL") as unknown as { id: string };
+    const items = (await (
+      await owner.get(`/workspaces/${main.id}/work-items?areaId=${hl.id}`)
+    ).json()) as { title: string; childCount: number; childCompletedCount: number }[];
+    expect(items.find((i) => i.title === "Backup-Konzept umsetzen")).toMatchObject({
+      childCount: 3,
+      childCompletedCount: 1,
+    });
+    const all = (await (
+      await owner.get(`/workspaces/${main.id}/work-items?q=Vorgarten`)
+    ).json()) as { id: string; title: string }[];
+    const issue = all.find((i) => i.title.startsWith("Licht im Vorgarten"));
+    const detail = (await (
+      await owner.get(`/workspaces/${main.id}/work-items/${issue?.id}`)
+    ).json()) as { relations: { kind: string }[] };
+    expect(detail.relations.map((r) => r.kind).sort()).toEqual(["duplicated_by", "relates_to"]);
   });
 });

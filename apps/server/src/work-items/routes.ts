@@ -20,7 +20,7 @@ import {
   weightStepBelongsToType,
   workItemIdentifier,
 } from "@leeroy/core";
-import { and, asc, eq, ilike, inArray, or, sql } from "drizzle-orm";
+import { and, asc, eq, ilike, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { authMiddleware, SessionEnv } from "../auth/middleware.ts";
@@ -42,6 +42,7 @@ import { uniqueViolation } from "../lib/db-errors.ts";
 import { calendarDate } from "../lib/schemas.ts";
 import { isUuid } from "../lib/uuid.ts";
 import { jsonBody, queryParams } from "../lib/validate.ts";
+import { checkParent, derived, detailExtras, loadGraph } from "./relations.ts";
 
 const id = z.string().refine(isUuid, "not an id");
 const title = z
@@ -82,6 +83,7 @@ const createWorkItem = z.object({
   priority: z.enum(PRIORITIES).optional(),
   weightStepId: id.nullish(),
   labelIds: z.array(id).max(100).optional(),
+  parentId: id.nullish(),
 });
 const patchWorkItem = z.object({
   title: title.optional(),
@@ -97,6 +99,7 @@ const patchWorkItem = z.object({
   priority: z.enum(PRIORITIES).optional(),
   weightStepId: id.nullable().optional(),
   labelIds: z.array(id).max(100).optional(),
+  parentId: id.nullable().optional(),
 });
 const MAX_SEARCH_HITS = 20;
 /** One of `areaId`, `projectId` (not both) or a search `q` is required. */
@@ -105,7 +108,9 @@ const listQuery = z
     areaId: id.optional(),
     projectId: id.optional(),
     subAreaId: id.optional(),
+    /** Search by identifier (`HL-42`) or title across the workspace. */
     q: z.string().trim().min(1).max(200).optional(),
+    excludeId: id.optional(),
   })
   .refine((query) => !(query.areaId && query.projectId), "areaId and projectId exclude each other")
   .refine(
@@ -119,6 +124,22 @@ const patchLabel = z.object({
 });
 
 const notFound = { error: "not_found" as const };
+
+/** Identifier (`HL-42`) or title; `%` and `_` in the query match literally. */
+function searchCondition(q: string) {
+  const escaped = q.replace(/[\\%_]/g, (char) => `\\${char}`);
+  const identifier = /^([A-Za-z0-9]+)-(\d+)$/.exec(q);
+  const byTitle = ilike(workItems.title, `%${escaped}%`);
+  return identifier
+    ? or(
+        and(
+          eq(areas.key, (identifier[1] as string).toUpperCase()),
+          eq(workItems.number, Number(identifier[2])),
+        ),
+        byTitle,
+      )
+    : byTitle;
+}
 const areaArchived = {
   error: "area_archived" as const,
   message: "The area is archived; its work items are read-only.",
@@ -204,6 +225,7 @@ export function workItemRoutes({
     dueDate: workItems.dueDate,
     priority: workItems.priority,
     weightStepId: workItems.weightStepId,
+    parentId: workItems.parentId,
     createdBy: workItems.createdBy,
     createdAt: workItems.createdAt,
     updatedAt: workItems.updatedAt,
@@ -351,14 +373,8 @@ export function workItemRoutes({
         queryParams(listQuery),
         async (c) => {
           const workspaceId = c.get("workspace").id;
-          const { areaId, projectId, subAreaId, q } = c.req.valid("query");
-          // Searching ("Add existing") finds by title or identifier, never in archived areas.
-          const search = q
-            ? or(
-                ilike(workItems.title, `%${escapeLike(q)}%`),
-                ilike(sql`${areas.key} || '-' || ${workItems.number}`, `%${escapeLike(q)}%`),
-              )
-            : undefined;
+          const { areaId, projectId, subAreaId, q, excludeId } = c.req.valid("query");
+          const search = q ? searchCondition(q) : undefined;
           const rows = await selectItems()
             .where(
               and(
@@ -366,12 +382,16 @@ export function workItemRoutes({
                 ...(areaId ? [eq(workItems.areaId, areaId)] : []),
                 ...(projectId ? [eq(workItems.projectId, projectId)] : []),
                 ...(subAreaId ? [eq(workItems.subAreaId, subAreaId)] : []),
-                ...(search ? [search, sql`${areas.archivedAt} is null`] : []),
+                ...(search ? [search, isNull(areas.archivedAt)] : []),
+                ...(excludeId ? [ne(workItems.id, excludeId)] : []),
               ),
             )
             .orderBy(asc(areas.key), asc(workItems.number))
             .limit(q ? MAX_SEARCH_HITS : 100_000);
-          return c.json(await present(rows));
+          const graph = await loadGraph(db, workspaceId);
+          return c.json(
+            (await present(rows)).map((row) => ({ ...row, ...derived(graph, row.id) })),
+          );
         },
       )
       .post(
@@ -412,6 +432,12 @@ export function workItemRoutes({
               400,
             );
 
+          if (input.parentId) {
+            const parent = (await loadGraph(db, workspaceId)).nodes.get(input.parentId);
+            if (!parent) return c.json(notFound, 404);
+            if (parent.areaArchived) return c.json(areaArchived, 409);
+          }
+
           const created = await db.transaction(async (tx) => {
             const number = await nextNumber(tx, area.id);
             const [row] = await tx
@@ -431,6 +457,7 @@ export function workItemRoutes({
                 dueDate: input.dueDate ?? null,
                 priority: input.priority ?? "none",
                 weightStepId: weight.stepId,
+                parentId: input.parentId ?? null,
                 createdBy: c.get("user").id,
               })
               .returning({ id: workItems.id });
@@ -446,7 +473,8 @@ export function workItemRoutes({
       .get("/:workspaceId/work-items/:workItemId", requireWorkspaceRole("viewer"), async (c) => {
         const item = await findItem(c.get("workspace").id, c.req.param("workItemId"));
         if (!item) return c.json(notFound, 404);
-        return c.json(await presentOne(item));
+        const graph = await loadGraph(db, c.get("workspace").id);
+        return c.json({ ...(await presentOne(item)), ...detailExtras(graph, item.id) });
       })
       .patch(
         "/:workspaceId/work-items/:workItemId",
@@ -547,11 +575,17 @@ export function workItemRoutes({
               400,
             );
 
+          if (input.parentId !== undefined) {
+            const check = checkParent(await loadGraph(db, workspaceId), item.id, input.parentId);
+            if (!check.ok) return c.json(check.body, check.status);
+          }
+
           await db.transaction(async (tx) => {
             await tx
               .update(workItems)
               .set({
                 areaId,
+                ...(input.parentId !== undefined && { parentId: input.parentId }),
                 subAreaId,
                 projectId,
                 ...(moving && { number: await nextNumber(tx, areaId) }),

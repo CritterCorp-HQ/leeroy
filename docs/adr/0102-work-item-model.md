@@ -56,7 +56,12 @@ workspace), weight.
 
 - **parent/child**: a tree, one parent per work item, no cycles;
 - **blocks/blocked by**: directed; a cycle is rejected;
-- **relates to**: symmetric.
+- **relates to**: symmetric;
+- **duplicate of/duplicated by**: directed; a cycle is rejected (amended by #10).
+
+Between two work items there is at most one relation of the kinds blocks, relates to and
+duplicate of; setting another kind replaces it. Details:
+[domain/work-items.md](../domain/work-items.md#relations).
 
 **Starter data:** a new workspace gets the types task, issue and epic with Plane-like status sets
 and a small/medium/large scale, so it works before anyone configures it (vision principle 6).

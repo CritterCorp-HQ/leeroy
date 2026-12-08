@@ -54,6 +54,10 @@ export interface DemoWorkItem {
   description?: string;
   start?: string;
   due?: string;
+  /** Title of its parent work item. */
+  parent?: string;
+  /** Relations to other work items (by title), set after all work items exist. */
+  relations?: { kind: "blocks" | "relates_to" | "duplicate_of"; to: string }[];
 }
 
 export interface DemoWorkspace {
@@ -221,11 +225,10 @@ export function demoDataset({ today }: { today: string }): DemoDataset {
           labels: ["Sicherheit"],
         },
         {
-          area: "HA",
+          area: "HAUS",
           title: "Zweites Solarmodul anschließen",
           project: "Photovoltaik-Erweiterung",
           status: "Todo",
-          subArea: "Sensoren",
           assignee: "partner",
           priority: "high",
           weight: "Medium",
@@ -404,6 +407,56 @@ export function demoDataset({ today }: { today: string }): DemoDataset {
           status: "Backlog",
           subArea: "Backup",
           priority: "medium",
+        },
+        {
+          area: "HL",
+          title: "Backup-Konzept umsetzen",
+          type: "Epic",
+          status: "In Progress",
+          subArea: "Backup",
+          assignee: "owner",
+          priority: "high",
+        },
+        {
+          area: "HL",
+          title: "Restic auf dem NAS einrichten",
+          status: "Done",
+          subArea: "Backup",
+          parent: "Backup-Konzept umsetzen",
+        },
+        {
+          area: "DI",
+          title: "Mailserver ins Backup aufnehmen",
+          subArea: "Mail",
+          parent: "Backup-Konzept umsetzen",
+        },
+        {
+          area: "HL",
+          title: "Backup-Überwachung einrichten",
+          subArea: "Monitoring",
+          parent: "Backup-Konzept umsetzen",
+        },
+        {
+          area: "HAUS",
+          title: "Wechselrichter-Firmware aktualisieren",
+          status: "In Progress",
+          assignee: "owner",
+          relations: [{ kind: "blocks", to: "Zweites Solarmodul anschließen" }],
+        },
+        {
+          area: "HA",
+          title: "Bewegungsmelder im Vorgarten tauschen",
+          status: "Todo",
+          subArea: "Sensoren",
+          relations: [{ kind: "relates_to", to: "Licht im Vorgarten ist nicht angegangen" }],
+        },
+        {
+          area: "HA",
+          title: "Lampe im Vorgarten bleibt aus",
+          type: "Issue",
+          status: "Not a problem",
+          subArea: "Licht",
+          relations: [{ kind: "duplicate_of", to: "Licht im Vorgarten ist nicht angegangen" }],
         },
         { area: "UMZ", title: "Kartons beschriften", status: "Done" },
         { area: "UMZ", title: "Nachsendeauftrag stellen", status: "Cancelled" },

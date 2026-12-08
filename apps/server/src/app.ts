@@ -18,6 +18,7 @@ import { jsonBody } from "./lib/validate.ts";
 import { projectRoutes } from "./projects/routes.ts";
 import { structureRoutes } from "./structure/routes.ts";
 import { type UpdaterClient, UpdaterError } from "./system/updater-client.ts";
+import { relationRoutes } from "./work-items/relations.ts";
 import { workItemRoutes } from "./work-items/routes.ts";
 import { workspaceRoutes } from "./workspaces/routes.ts";
 
@@ -191,6 +192,7 @@ export function createApi({
       .route("/workspaces", structureRoutes({ db, mw }))
       .route("/workspaces", projectRoutes({ db, mw }))
       .route("/workspaces", workItemRoutes({ db, mw }))
+      .route("/workspaces", relationRoutes({ db, mw }))
   );
 }
 

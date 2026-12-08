@@ -1,6 +1,6 @@
 /** One work item as a row of a list (area page, project page). */
 import { ActionIcon, Box, Group, Menu, Text } from "@mantine/core";
-import { IconDots, IconX } from "@tabler/icons-react";
+import { IconBan, IconDots, IconX } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { useFormat } from "../i18n/format.ts";
 import { ProjectIcon, todayDate, useProjects } from "../projects/shared.tsx";
@@ -95,6 +95,29 @@ export function WorkItemRow({
       <Text size="sm" style={{ flex: 1, minWidth: 0 }} truncate>
         {item.title}
       </Text>
+      {item.childCount > 0 && (
+        <Text
+          size="xs"
+          c="dimmed"
+          style={{ flexShrink: 0 }}
+          title={t("relations.progress", {
+            done: item.childCompletedCount,
+            total: item.childCount,
+          })}
+        >
+          {item.childCompletedCount}/{item.childCount}
+        </Text>
+      )}
+      {item.blocked && (
+        <IconBan
+          size={14}
+          color="var(--mantine-color-orange-6)"
+          aria-label={t("relations.blockedIcon")}
+          style={{ flexShrink: 0 }}
+        >
+          <title>{t("relations.blockedIcon")}</title>
+        </IconBan>
+      )}
       <Group gap={6} wrap="nowrap" visibleFrom="md">
         {item.labelIds.map((id) => {
           const label = labelById.get(id);
