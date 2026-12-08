@@ -23,6 +23,18 @@ export interface DemoArea {
   subAreas: string[];
 }
 
+export interface DemoProject {
+  name: string;
+  status: "backlog" | "planned" | "in_progress" | "paused" | "completed" | "cancelled";
+  emoji?: string;
+  color?: string;
+  description?: string;
+  start?: string;
+  target?: string;
+  /** Archived after its work items were put in. */
+  archived?: boolean;
+}
+
 export interface DemoWorkItem {
   /** Key of its area. */
   area: string;
@@ -32,6 +44,8 @@ export interface DemoWorkItem {
   /** Name of a status of that type; default its first. */
   status?: string;
   subArea?: string;
+  /** Name of a project of the workspace. */
+  project?: string;
   assignee?: "owner" | "partner";
   priority?: "urgent" | "high" | "medium" | "low" | "none";
   /** Step label of the type's scale (Small, Medium, Large). */
@@ -46,6 +60,7 @@ export interface DemoWorkspace {
   name: string;
   labels?: DemoLabel[];
   areas?: DemoArea[];
+  projects?: DemoProject[];
   workItems?: DemoWorkItem[];
 }
 
@@ -129,6 +144,27 @@ export function demoDataset({ today }: { today: string }): DemoDataset {
         },
         { name: "Umzug", key: "UMZ", emoji: "📦", archived: true, subAreas: [] },
       ],
+      projects: [
+        {
+          name: "Digitaler Familienplaner",
+          status: "in_progress",
+          emoji: "📅",
+          color: "violet",
+          description:
+            "Ein gemeinsamer **Familienkalender** auf einem Tablet in der Küche.\n\n- Termine aus dem eigenen Kalenderserver\n- Anzeige, wer gerade zu Hause ist",
+          start: day(-20),
+          target: day(25),
+        },
+        {
+          name: "Photovoltaik-Erweiterung",
+          status: "completed",
+          emoji: "☀️",
+          color: "yellow",
+          start: day(-120),
+          target: day(-60),
+          archived: true,
+        },
+      ],
       workItems: [
         {
           area: "HL",
@@ -187,6 +223,7 @@ export function demoDataset({ today }: { today: string }): DemoDataset {
         {
           area: "HA",
           title: "Zweites Solarmodul anschließen",
+          project: "Photovoltaik-Erweiterung",
           status: "Todo",
           subArea: "Sensoren",
           assignee: "partner",
@@ -298,6 +335,75 @@ export function demoDataset({ today }: { today: string }): DemoDataset {
           assignee: "owner",
           weight: "Large",
           labels: ["Software"],
+        },
+        {
+          area: "HAUS",
+          title: "Tablet-Halterung in der Küche montieren",
+          project: "Digitaler Familienplaner",
+          status: "Todo",
+          subArea: "Küche",
+          assignee: "owner",
+          priority: "medium",
+          weight: "Small",
+          due: day(10),
+        },
+        {
+          area: "HAUS",
+          title: "Tablet für den Familienplaner kaufen",
+          project: "Digitaler Familienplaner",
+          status: "Done",
+          assignee: "partner",
+          labels: ["Einkauf"],
+        },
+        {
+          area: "HA",
+          title: "Anwesenheitserkennung einrichten",
+          project: "Digitaler Familienplaner",
+          status: "In Progress",
+          subArea: "Sensoren",
+          assignee: "owner",
+          priority: "high",
+          weight: "Medium",
+        },
+        {
+          area: "HA",
+          title: "Kalenderanzeige auf dem Tablet",
+          project: "Digitaler Familienplaner",
+          status: "Todo",
+          weight: "Medium",
+          due: day(18),
+        },
+        {
+          area: "HA",
+          title: "Terminerinnerungen als Benachrichtigung",
+          project: "Digitaler Familienplaner",
+          status: "Backlog",
+          priority: "low",
+        },
+        {
+          area: "HL",
+          title: "Kalenderserver (CalDAV) aufsetzen",
+          project: "Digitaler Familienplaner",
+          status: "Done",
+          assignee: "owner",
+          weight: "Medium",
+          labels: ["Software"],
+        },
+        {
+          area: "HL",
+          title: "CalDAV-Konten für die Familie anlegen",
+          project: "Digitaler Familienplaner",
+          status: "In Progress",
+          assignee: "partner",
+          weight: "Small",
+        },
+        {
+          area: "HL",
+          title: "Kalenderserver ins Backup aufnehmen",
+          project: "Digitaler Familienplaner",
+          status: "Backlog",
+          subArea: "Backup",
+          priority: "medium",
         },
         { area: "UMZ", title: "Kartons beschriften", status: "Done" },
         { area: "UMZ", title: "Nachsendeauftrag stellen", status: "Cancelled" },

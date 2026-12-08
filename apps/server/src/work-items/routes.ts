@@ -20,7 +20,7 @@ import {
   weightStepBelongsToType,
   workItemIdentifier,
 } from "@leeroy/core";
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, ilike, inArray, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { authMiddleware, SessionEnv } from "../auth/middleware.ts";
@@ -28,6 +28,7 @@ import type { Database } from "../db/client.ts";
 import {
   areas,
   labels,
+  projects,
   statuses,
   subAreas,
   weightScales,
@@ -74,6 +75,7 @@ const createWorkItem = z.object({
   typeId: id.optional(),
   statusId: id.optional(),
   subAreaId: id.nullish(),
+  projectId: id.nullish(),
   assigneeId: z.string().min(1).nullish(),
   startDate: calendarDate.nullish(),
   dueDate: calendarDate.nullish(),
@@ -88,6 +90,7 @@ const patchWorkItem = z.object({
   typeId: id.optional(),
   statusId: id.optional(),
   subAreaId: id.nullable().optional(),
+  projectId: id.nullable().optional(),
   assigneeId: z.string().min(1).nullable().optional(),
   startDate: calendarDate.nullable().optional(),
   dueDate: calendarDate.nullable().optional(),
@@ -95,7 +98,20 @@ const patchWorkItem = z.object({
   weightStepId: id.nullable().optional(),
   labelIds: z.array(id).max(100).optional(),
 });
-const listQuery = z.object({ areaId: id, subAreaId: id.optional() });
+const MAX_SEARCH_HITS = 20;
+/** One of `areaId`, `projectId` (not both) or a search `q` is required. */
+const listQuery = z
+  .object({
+    areaId: id.optional(),
+    projectId: id.optional(),
+    subAreaId: id.optional(),
+    q: z.string().trim().min(1).max(200).optional(),
+  })
+  .refine((query) => !(query.areaId && query.projectId), "areaId and projectId exclude each other")
+  .refine(
+    (query) => query.areaId || query.projectId || query.q,
+    "areaId, projectId or q is required",
+  );
 const createLabel = z.object({ name: labelName, color: z.enum(COLOR_NAMES).nullish() });
 const patchLabel = z.object({
   name: labelName.optional(),
@@ -177,6 +193,7 @@ export function workItemRoutes({
     areaKey: areas.key,
     areaArchivedAt: areas.archivedAt,
     subAreaId: workItems.subAreaId,
+    projectId: workItems.projectId,
     number: workItems.number,
     typeId: workItems.typeId,
     statusId: workItems.statusId,
@@ -271,6 +288,15 @@ export function workItemRoutes({
     return row !== undefined && row.archivedAt === null;
   };
 
+  /** A project can be assigned when it is one of the workspace and isn't archived. */
+  const assignableProject = async (workspaceId: string, projectId: string) => {
+    const [row] = await db
+      .select({ archivedAt: projects.archivedAt })
+      .from(projects)
+      .where(and(eq(projects.workspaceId, workspaceId), eq(projects.id, projectId)));
+    return row !== undefined && row.archivedAt === null;
+  };
+
   const nextNumber = async (tx: Pick<Database, "update">, areaId: string) => {
     const [row] = await tx
       .update(areas)
@@ -325,16 +351,26 @@ export function workItemRoutes({
         queryParams(listQuery),
         async (c) => {
           const workspaceId = c.get("workspace").id;
-          const { areaId, subAreaId } = c.req.valid("query");
+          const { areaId, projectId, subAreaId, q } = c.req.valid("query");
+          // Searching ("Add existing") finds by title or identifier, never in archived areas.
+          const search = q
+            ? or(
+                ilike(workItems.title, `%${escapeLike(q)}%`),
+                ilike(sql`${areas.key} || '-' || ${workItems.number}`, `%${escapeLike(q)}%`),
+              )
+            : undefined;
           const rows = await selectItems()
             .where(
               and(
                 eq(workItems.workspaceId, workspaceId),
-                eq(workItems.areaId, areaId),
+                ...(areaId ? [eq(workItems.areaId, areaId)] : []),
+                ...(projectId ? [eq(workItems.projectId, projectId)] : []),
                 ...(subAreaId ? [eq(workItems.subAreaId, subAreaId)] : []),
+                ...(search ? [search, sql`${areas.archivedAt} is null`] : []),
               ),
             )
-            .orderBy(asc(workItems.number));
+            .orderBy(asc(areas.key), asc(workItems.number))
+            .limit(q ? MAX_SEARCH_HITS : 100_000);
           return c.json(await present(rows));
         },
       )
@@ -359,6 +395,8 @@ export function workItemRoutes({
 
           if (input.subAreaId && !(await assignableSubArea(area.id, input.subAreaId)))
             return c.json(invalid("subAreaId"), 400);
+          if (input.projectId && !(await assignableProject(workspaceId, input.projectId)))
+            return c.json(invalid("projectId"), 400);
           const weight = weightFor(type, input.weightStepId);
           if (!weight.ok) return c.json(weight.error, 400);
           if (input.assigneeId && !(await canBeAssigned(workspaceId, input.assigneeId)))
@@ -382,6 +420,7 @@ export function workItemRoutes({
                 workspaceId,
                 areaId: area.id,
                 subAreaId: input.subAreaId ?? null,
+                projectId: input.projectId ?? null,
                 number,
                 typeId: type.id,
                 statusId: status.id,
@@ -479,6 +518,15 @@ export function workItemRoutes({
             subAreaId = input.subAreaId;
           }
 
+          // The project stays when the area changes; only a different project must be assignable.
+          const projectId = input.projectId !== undefined ? input.projectId : item.projectId;
+          if (
+            projectId !== null &&
+            projectId !== item.projectId &&
+            !(await assignableProject(workspaceId, projectId))
+          )
+            return c.json(invalid("projectId"), 400);
+
           if (
             input.assigneeId &&
             input.assigneeId !== item.assigneeId &&
@@ -505,6 +553,7 @@ export function workItemRoutes({
               .set({
                 areaId,
                 subAreaId,
+                projectId,
                 ...(moving && { number: await nextNumber(tx, areaId) }),
                 typeId: type.id,
                 statusId,
@@ -617,6 +666,9 @@ export function workItemRoutes({
       })
   );
 }
+
+/** Escapes `%`, `_` and `\\` so a search term is matched literally by `ilike`. */
+const escapeLike = (term: string) => term.replace(/[\\%_]/g, (char) => `\\${char}`);
 
 const labelNameTaken = {
   error: "name_taken" as const,

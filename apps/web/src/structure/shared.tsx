@@ -76,6 +76,27 @@ export const queryKeys = {
     areaId,
     subAreaId ?? null,
   ],
+  projects: (workspaceId: string, archived = false) => [
+    "workspaces",
+    workspaceId,
+    "projects",
+    "list",
+    archived,
+  ],
+  project: (workspaceId: string, projectId: string) => [
+    "workspaces",
+    workspaceId,
+    "projects",
+    "one",
+    projectId,
+  ],
+  projectItems: (workspaceId: string, projectId: string) => [
+    "workspaces",
+    workspaceId,
+    "work-items",
+    "project",
+    projectId,
+  ],
   item: (workspaceId: string, itemId: string) => ["workspaces", workspaceId, "work-items", itemId],
 };
 
@@ -86,6 +107,7 @@ export const invalidateStructure = (queryClient: QueryClient, workspaceId: strin
     queryClient.invalidateQueries({ queryKey: ["workspaces", workspaceId, "area"] }),
     queryClient.invalidateQueries({ queryKey: ["workspaces", workspaceId, "work-items"] }),
     queryClient.invalidateQueries({ queryKey: ["workspaces", workspaceId, "labels"] }),
+    queryClient.invalidateQueries({ queryKey: ["workspaces", workspaceId, "projects"] }),
   ]);
 
 export function areasQuery(workspaceId: string, archived: boolean, t: TFunction) {

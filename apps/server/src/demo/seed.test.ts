@@ -57,5 +57,21 @@ describe("seedDemo", () => {
       await owner.get(`/workspaces/${main.id}/areas?archived=true`)
     ).json()) as { key: string }[];
     expect(archived.map((a) => a.key)).toEqual(["UMZ"]);
+
+    const projects = (await (await owner.get(`/workspaces/${main.id}/projects`)).json()) as {
+      name: string;
+      status: string;
+      counts: { completed: number };
+    }[];
+    expect(projects.map((p) => [p.name, p.status])).toEqual([
+      ["Digitaler Familienplaner", "in_progress"],
+    ]);
+    expect(projects[0]?.counts.completed).toBeGreaterThan(0);
+    const archivedProjects = (await (
+      await owner.get(`/workspaces/${main.id}/projects?archived=true`)
+    ).json()) as { name: string; status: string }[];
+    expect(archivedProjects.map((p) => [p.name, p.status])).toEqual([
+      ["Photovoltaik-Erweiterung", "completed"],
+    ]);
   });
 });

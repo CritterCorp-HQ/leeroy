@@ -29,6 +29,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
 import { useFormat } from "../i18n/format.ts";
+import { useProjects } from "../projects/shared.tsx";
 import { useWorkspaceId } from "../routes/workspaces.tsx";
 import { MarkdownEditor } from "../structure/markdown.tsx";
 import { LabelPicker } from "../structure/pickers.tsx";
@@ -86,6 +87,8 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
   const members = useMembers();
   const areas = useAreas();
   const archivedAreas = useAreas(true);
+  const projects = useProjects();
+  const archivedProjects = useProjects(true);
   const update = useUpdateWorkItem();
   const remove = useDeleteWorkItem();
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -274,6 +277,20 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
                   onChange={(areaId) => areaId && areaId !== item.areaId && patch({ areaId })}
                 />
               )}
+            </Property>
+            <Property label={t("workItems.project")}>
+              <Select
+                clearable
+                disabled={readOnly}
+                data={[...(projects.data ?? []), ...(archivedProjects.data ?? [])]
+                  .filter((p) => !p.archivedAt || p.id === item.projectId)
+                  .map((p) => ({
+                    value: p.id,
+                    label: p.archivedAt ? t("projects.archivedMark", { name: p.name }) : p.name,
+                  }))}
+                value={item.projectId}
+                onChange={(projectId) => projectId !== item.projectId && patch({ projectId })}
+              />
             </Property>
             <Property label={t("workItems.subArea")}>
               <Select

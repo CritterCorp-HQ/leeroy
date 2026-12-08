@@ -159,6 +159,17 @@ export async function seedStructure({
     labelIds.set(label.name, made.id);
   }
 
+  const projectIds = new Map<string, string>();
+  for (const project of workspace.projects ?? []) {
+    const { start, target, archived: _archived, ...fields } = project;
+    const made = await call<{ id: string }>(client, "POST", `${base}/projects`, {
+      ...fields,
+      ...(start && { startDate: start }),
+      ...(target && { targetDate: target }),
+    });
+    projectIds.set(project.name, made.id);
+  }
+
   const areaIds = new Map<string, string>();
   const subAreaIds = new Map<string, string>();
   for (const area of workspace.areas ?? []) {
@@ -188,6 +199,7 @@ export async function seedStructure({
       typeId: type.id,
       ...(status && { statusId: status.id }),
       ...(item.subArea && { subAreaId: subAreaIds.get(`${item.area}/${item.subArea}`) }),
+      ...(item.project && { projectId: projectIds.get(item.project) }),
       ...(item.assignee && { assigneeId: users[item.assignee] }),
       ...(item.priority && { priority: item.priority }),
       ...(weight && { weightStepId: weight.id }),
@@ -200,6 +212,13 @@ export async function seedStructure({
   log(`${workspace.workItems?.length ?? 0} work items`);
 
   // Archived last: an archived area is read-only.
+  for (const project of workspace.projects ?? []) {
+    if (project.archived) {
+      await call(client, "PATCH", `${base}/projects/${projectIds.get(project.name)}`, {
+        archived: true,
+      });
+    }
+  }
   for (const area of workspace.areas ?? []) {
     if (area.archived) {
       await call(client, "PATCH", `${base}/areas/${areaIds.get(area.key)}`, { archived: true });
