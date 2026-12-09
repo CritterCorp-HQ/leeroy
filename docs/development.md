@@ -123,7 +123,7 @@ the owner, often, but not always, with the `grilling` skill from Matt Pocock's s
 and `grill-with-docs` are variants of it). The outcome goes into the issue
 (description, acceptance criteria, decisions) and hard-to-reverse decisions into an ADR.
 
-- The label `status: refined` means *has* been refined, not *needs* refinement. Missing
+- The label `status: refined` means _has_ been refined, not _needs_ refinement. Missing
   information must default to "not refined": an issue created without a thought about refinement
   then fails gracefully instead of being recorded wrongly. Never add the label on a guess.
 - A feature that is already written down in that depth when it is created (it contains the
@@ -170,7 +170,7 @@ registered, so look at the list afterwards.
 
 **Decisions.** Where a domain question has a well-known reference product, the owner is usually
 fine with that product's behaviour as the default when nothing else was said. For Leeroy that is
-Plane ([ADR 0101](adr/0101-behave-like-plane.md)). Record such choices (ADR, pull request
+Plane ([ADR 0101](adr/0101-plane-as-reference-product.md)). Record such choices (ADR, pull request
 description) and list them for review instead of blocking on a question.
 
 **Parallel work.** When asked to parallelize (milestones, several issues at once):
