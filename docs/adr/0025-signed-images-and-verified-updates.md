@@ -55,6 +55,9 @@ There are no signing keys to store or rotate.
    on the host starts what was pulled), the update is not started, and the System page shows a
    red message with the reason (`status.verification.rejected`). Verification failure always
    blocks, also when the cause is an outage (registry, Sigstore); the check is repeated hourly.
+   CI pushes the image before it signs it, so the answer "no signatures found" is retried for
+   about a minute (6 attempts, 10 s apart) before it counts as a refusal; every other answer
+   (wrong identity, outage) is final at once.
 
 **cosign lives in the updater image** as `COPY --from=cosign /ko-app/cosign`, from the official
 `ghcr.io/sigstore/cosign/cosign` image pinned **by version and digest** (the index digest, which

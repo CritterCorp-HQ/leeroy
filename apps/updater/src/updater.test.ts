@@ -609,6 +609,44 @@ describe("Updater signature verification", () => {
     expect(status.available?.version).toBe("main@new");
   });
 
+  it("waits for a signature that CI pushes shortly after the image", async () => {
+    const delays: number[] = [];
+    let asked = 0;
+    verifier.verify = async () =>
+      ++asked < 3 ? { ok: false, reason: "no signatures found" } : { ok: true };
+    const status = await new Updater(docker, {
+      ...options,
+      sleep: async (ms) => {
+        delays.push(ms);
+      },
+    }).check();
+    expect(status.state).toBe("idle");
+    expect(status.available?.version).toBe("main@new");
+    expect(asked).toBe(3);
+    expect(delays).toEqual([10_000, 10_000]);
+  });
+
+  it("gives up on a signature that never appears", async () => {
+    let asked = 0;
+    verifier.verify = async () => {
+      asked++;
+      return { ok: false, reason: "no signatures found" };
+    };
+    const status = await new Updater(docker, options).check();
+    expect(status.state).toBe("failed");
+    expect(asked).toBe(6);
+  });
+
+  it("does not retry other refusals", async () => {
+    let asked = 0;
+    verifier.verify = async () => {
+      asked++;
+      return { ok: false, reason: "none of the expected identities matched" };
+    };
+    await new Updater(docker, options).check();
+    expect(asked).toBe(1);
+  });
+
   it("clears the refusal once a verified image comes along", async () => {
     verifier.fallback = { ok: false, reason: "no signatures found" };
     const updater = new Updater(docker, options);
