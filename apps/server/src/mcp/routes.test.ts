@@ -389,7 +389,6 @@ describe("the tools", () => {
     expect(created).toMatchObject({
       identifier: "HL-2",
       title: "Replace fan",
-      description: "Noisy",
       status: { name: "Todo", group: "unstarted" },
       subArea: { name: "Rack" },
       project: { name: "Umzug" },
@@ -398,6 +397,10 @@ describe("the tools", () => {
       dueDate: "2026-12-24",
       labels: [{ name: "bug" }],
     });
+
+    for (const key of ["description", "parent", "children", "relations"])
+      expect(created).not.toHaveProperty(key);
+    expect(created.note).toMatch(/get_work_item/);
 
     const shown = await mustCall(secret, "get_work_item", { item: "hl-2" });
     expect(shown.id).toBe(created.id);
@@ -421,6 +424,9 @@ describe("the tools", () => {
       assignee: null,
       labels: [{ name: "nas" }],
     });
+    for (const key of ["description", "parent", "children", "relations"])
+      expect(updated).not.toHaveProperty(key);
+    expect((await mustCall(secret, "get_work_item", { item: "HL-2" })).description).toBe("Noisy");
 
     const bad = await callTool(secret, "update_work_item", { item: "HL-2", status: "Nope" });
     expect(bad).toEqual({

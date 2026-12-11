@@ -129,8 +129,16 @@ async function namer({ lookup }: ToolContext) {
     children: (item.children ?? []).map(brief),
     relations: (item.relations ?? []).map((r) => ({ kind: r.kind, item: brief(r.item) })),
   });
-  return { compact, full, brief };
+  /** What the write tools answer: the compact item, and a pointer to where the rest is. */
+  const written = (item: Item) => ({
+    ...compact(item),
+    note: WRITTEN_NOTE,
+  });
+  return { compact, full, brief, written };
 }
+
+const WRITTEN_NOTE =
+  "Compact form: no description, parent, children or relations. Use get_work_item to read them.";
 
 // --- Resolving -----------------------------------------------------------------------------------
 
@@ -374,7 +382,8 @@ const createWorkItem: Tool = {
   name: "create_work_item",
   description:
     "Create a work item in an area. Without `type` the area's default type is used, and the type's first status. " +
-    "Names are resolved for you; an unknown or ambiguous one is an error that lists the allowed values.",
+    "Names are resolved for you; an unknown or ambiguous one is an error that lists the allowed values. " +
+    "Returns the compact item (no description, parent, children or relations); `get_work_item` shows it in full.",
   input: createInput,
   readOnly: false,
   routes: ["POST /workspaces/:workspaceId/work-items"],
@@ -411,7 +420,7 @@ const createWorkItem: Tool = {
     if (args.labels !== undefined) body.labelIds = await labelIds(context, args.labels);
     if (args.parent !== undefined) body.parentId = await workItemId(context, args.parent);
     const created = await context.call<Item>("POST", "/work-items", { body });
-    return (await namer(context)).full(created);
+    return (await namer(context)).written(created);
   },
 };
 
@@ -445,7 +454,8 @@ const updateWorkItem: Tool = {
   name: "update_work_item",
   description:
     "Change fields of a work item; only the fields you give change. `null` removes an optional value. " +
-    "Status is resolved within the work item's (new or current) type, sub-area within its (new or current) area.",
+    "Status is resolved within the work item's (new or current) type, sub-area within its (new or current) area. " +
+    "Returns the compact item (no description, parent, children or relations); `get_work_item` shows it in full.",
   input: updateInput,
   readOnly: false,
   routes: ["PATCH /workspaces/:workspaceId/work-items/:workItemId"],
@@ -493,7 +503,7 @@ const updateWorkItem: Tool = {
     }
     if (Object.keys(body).length === 0) throw new ToolError("Nothing to change: give a field.");
     const updated = await call<Item>("PATCH", `/work-items/${id}`, { body });
-    return (await namer(context)).full(updated);
+    return (await namer(context)).written(updated);
   },
 };
 

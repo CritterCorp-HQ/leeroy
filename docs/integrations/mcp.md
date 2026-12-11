@@ -81,8 +81,8 @@ than the app's own is refused (403): browsers can't use the endpoint from a fore
 | `list_types`       | Types with their statuses, status groups and weight scales                                                                                                                                                             | `config:read`        |
 | `find_work_items`  | Filter by text, area, sub-area, project, type, status, status group, assignee, priority, label, blocked, blocking, parent, due dates, saved view; `limit` (50, max 200) and `offset`, result has `total` and `hasMore` | `work_items:read`    |
 | `get_work_item`    | One work item in full: description, parent, children, relations, `blocked`, `blocking`                                                                                                                                 | `work_items:read`    |
-| `create_work_item` | Create one in an area (default type and first status unless given)                                                                                                                                                     | `work_items:write`   |
-| `update_work_item` | Change fields; `null` removes an optional value; `addLabels` / `removeLabels`; `parent`; `area` moves                                                                                                                  | `work_items:write`   |
+| `create_work_item` | Create one in an area (default type and first status unless given); answers with the compact item                                                                                                                      | `work_items:write`   |
+| `update_work_item` | Change fields; `null` removes an optional value; `addLabels` / `removeLabels`; `parent`; `area` moves; answers with the compact item                                                                                   | `work_items:write`   |
 | `set_relation`     | `blocks`, `blocked_by`, `relates_to`, `duplicate_of` or `duplicated_by` between two work items (replaces)                                                                                                              | `work_items:write`   |
 | `remove_relation`  | Remove the relation between two work items                                                                                                                                                                             | `work_items:write`   |
 | `list_labels`      | The workspace's labels (name, id, colour, number of work items)                                                                                                                                                        | `work_items:read`    |
@@ -90,6 +90,12 @@ than the app's own is refused (403): browsers can't use the endpoint from a fore
 
 Deleting, renaming or recolouring labels, and changing areas, sub-areas, projects, types or views, are not offered. There are no
 resources or prompts, only tools.
+
+**What answers contain.** `find_work_items`, `create_work_item` and `update_work_item` return the
+compact item (identifier, title, type, status, area, sub-area, project, priority, assignee, dates,
+labels, `blocked`, `blocking`), never the description; the write tools add a `note` saying so.
+`get_work_item` is the way to read an item in full (description, parent, children, relations).
+`set_relation` returns the item's relations; `remove_relation` returns `{ removed: true }`.
 
 **Names and ids.** Work items are named by identifier (`HL-42`) or id, areas by key or id; type,
 status, project, sub-area, label and assignee by name (case-insensitive) or id. An unknown or
