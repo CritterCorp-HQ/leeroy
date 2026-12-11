@@ -22,6 +22,7 @@ export const SUMMARIES: Record<string, string> = {
   "PATCH /workspaces/:workspaceId/areas/:areaId/sub-areas/:subAreaId":
     "Change, archive or restore a sub-area",
   "DELETE /workspaces/:workspaceId/areas/:areaId/sub-areas/:subAreaId": "Delete a sub-area",
+  "GET /workspaces/:workspaceId/assignees": "List the members who can be assigned (name only)",
   "GET /workspaces/:workspaceId/projects": "List the projects",
   "POST /workspaces/:workspaceId/projects": "Create a project",
   "GET /workspaces/:workspaceId/projects/:projectId": "Read a project with its progress",

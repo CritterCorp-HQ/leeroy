@@ -14,6 +14,7 @@
 | [domain/work-items.md](domain/work-items.md)         | Work items, starter types, labels, screens, API                              |
 | [domain/views.md](domain/views.md)                   | Lists and boards across areas, filters, saved views                          |
 | [integrations/api.md](integrations/api.md)           | The API for other software: tokens, claims, scope, endpoints                 |
+| [integrations/mcp.md](integrations/mcp.md)           | The MCP server for AI: setup for common clients, tools, limits               |
 | [adr/](adr/)                                         | Architecture decision records                                                |
 
 The app's own domain gets its documents under `domain/` (model, rules, screens) and

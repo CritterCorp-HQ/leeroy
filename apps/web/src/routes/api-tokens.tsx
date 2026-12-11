@@ -28,6 +28,36 @@ import { useCurrentWorkspace, useWorkspaceId } from "./workspaces.tsx";
 
 const LIFETIMES = ["30", "90", "365", "never"] as const;
 
+/** Where AI clients reach this instance (docs/integrations/mcp.md). */
+const mcpUrl = () => `${window.location.origin}/api/v1/mcp`;
+
+function CopyField({ label, value }: { label: string; value: string }) {
+  const { t } = useTranslation();
+  return (
+    <Group wrap="nowrap" gap="xs">
+      <TextInput
+        readOnly
+        aria-label={label}
+        value={value}
+        onFocus={(e) => e.currentTarget.select()}
+        style={{ flex: 1 }}
+        styles={{ input: { fontFamily: "var(--mantine-font-family-monospace)" } }}
+      />
+      <CopyButton value={value}>
+        {({ copied, copy }) => (
+          <Button
+            variant="light"
+            onClick={copy}
+            leftSection={copied ? <IconCheck size={16} /> : <IconCopy size={16} />}
+          >
+            {copied ? t("apiTokens.copied") : t("apiTokens.copy")}
+          </Button>
+        )}
+      </CopyButton>
+    </Group>
+  );
+}
+
 export function ApiTokensPage() {
   const { t } = useTranslation();
   const { dateTime } = useFormat();
@@ -110,6 +140,16 @@ export function ApiTokensPage() {
       )}
 
       <Card withBorder padding="lg">
+        <Stack gap="xs">
+          <Title order={4}>{t("apiTokens.mcpTitle")}</Title>
+          <Text size="sm" c="dimmed" maw={640}>
+            {t("apiTokens.mcpIntro")}
+          </Text>
+          <CopyField label={t("apiTokens.mcpTitle")} value={mcpUrl()} />
+        </Stack>
+      </Card>
+
+      <Card withBorder padding="lg">
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -182,26 +222,17 @@ export function ApiTokensPage() {
         </form>
         {create.data && (
           <Alert color="teal" mt="md" title={t("apiTokens.ready", { name: create.data.name })}>
-            <Group wrap="nowrap" gap="xs">
-              <TextInput
-                readOnly
-                aria-label={t("apiTokens.ready", { name: create.data.name })}
+            <Stack gap="xs">
+              <CopyField
+                label={t("apiTokens.ready", { name: create.data.name })}
                 value={create.data.token}
-                onFocus={(e) => e.currentTarget.select()}
-                style={{ flex: 1 }}
               />
-              <CopyButton value={create.data.token}>
-                {({ copied, copy }) => (
-                  <Button
-                    variant="light"
-                    onClick={copy}
-                    leftSection={copied ? <IconCheck size={16} /> : <IconCopy size={16} />}
-                  >
-                    {copied ? t("apiTokens.copied") : t("apiTokens.copy")}
-                  </Button>
-                )}
-              </CopyButton>
-            </Group>
+              <Text size="sm">{t("apiTokens.mcpCommand")}</Text>
+              <CopyField
+                label={t("apiTokens.mcpCommand")}
+                value={`claude mcp add --transport http leeroy ${mcpUrl()} --header "Authorization: Bearer ${create.data.token}"`}
+              />
+            </Stack>
           </Alert>
         )}
       </Card>

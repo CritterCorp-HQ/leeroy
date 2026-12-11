@@ -351,6 +351,10 @@ export const de = {
     failed: "Das hat nicht geklappt.",
     copy: "Kopieren",
     copied: "Kopiert",
+    mcpTitle: "MCP-Server für KI",
+    mcpIntro:
+      "KI-Assistenten mit MCP (Claude Code, Codex, Cursor, VS Code, …) können diesen Arbeitsbereich unter dieser Adresse nutzen, mit einem unten erstellten Token. Sie bekommen nur, was das Token erlaubt.",
+    mcpCommand: "Für Claude Code einmal ausführen (das Token wird nur jetzt angezeigt):",
   },
   members: {
     title: "Mitglieder",

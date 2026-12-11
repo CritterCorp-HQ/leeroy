@@ -317,7 +317,7 @@ describe("claims", () => {
     expect((await deleter.delete(`${home}/work-items/${hlItem.id}`)).status).toBe(204);
   });
 
-  it("gives config to a token for the whole workspace only", async () => {
+  it("lets a token for the whole workspace manage config, and an area-limited one only read it", async () => {
     const { world, home, hl, tokenFor } = await setup();
     const whole = await tokenFor(world.owner, ["config:read", "config:write"]);
     expect((await whole.get(`${home}/work-item-types`)).status).toBe(200);
@@ -328,10 +328,81 @@ describe("claims", () => {
     ).not.toBe(403);
 
     const limited = await tokenFor(world.owner, ["config:read", "config:write"], [hl.id]);
-    const res = await limited.get(`${home}/work-item-types`);
-    expect(res.status).toBe(403);
-    expect(await json(res)).toEqual({ error: "scope_too_narrow" });
-    expect((await limited.get(`${home}/weight-scales`)).status).toBe(403);
+    expect((await limited.get(`${home}/work-item-types`)).status).toBe(200);
+    expect((await limited.get(`${home}/weight-scales`)).status).toBe(200);
+    const types = await json<{ id: string }[]>(await world.owner.get(`${home}/work-item-types`));
+    const typeId = types[0]?.id as string;
+    expect((await limited.get(`${home}/work-item-types/${typeId}`)).status).toBe(200);
+    for (const res of [
+      await limited.get(`${home}/work-item-types/${typeId}/usage`),
+      await limited.post(`${home}/weight-scales`, { name: "T-shirt", steps: [{ name: "S" }] }),
+      await limited.post(`${home}/work-item-types`, {
+        name: "Epic",
+        icon: "IconStack2",
+        color: "blue",
+      }),
+      await limited.patch(`${home}/work-item-types/${typeId}`, { name: "Renamed" }),
+    ]) {
+      expect(res.status).toBe(403);
+      expect(await json(res)).toEqual({ error: "scope_too_narrow" });
+    }
+  });
+
+  it("shows an area-limited token only the types of its areas, counted in its areas", async () => {
+    const { world, home, hl, di, item, tokenFor } = await setup();
+    // A type that only Dienste allows, with a scale that only it uses.
+    const scaleRes = await world.owner.post(`${home}/weight-scales`, {
+      name: "Secret scale",
+      steps: [
+        { label: "S", value: 1 },
+        { label: "L", value: 3 },
+      ],
+    });
+    expect(scaleRes.status, await scaleRes.clone().text()).toBe(201);
+    const scale = await json<{ id: string }>(scaleRes);
+    const specialRes = await world.owner.post(`${home}/work-item-types`, {
+      name: "Special",
+      icon: "IconStack2",
+      color: "blue",
+      weightScaleId: scale.id,
+    });
+    expect(specialRes.status, await specialRes.clone().text()).toBe(201);
+    const special = await json<{ id: string }>(specialRes);
+    const allowed = await json<{ id: string; allowedTypes: { typeId: string }[] }[]>(
+      await world.owner.get(`${home}/areas`),
+    );
+    const patched = await world.owner.patch(`${home}/areas/${di.id}`, {
+      allowedTypeIds: [
+        ...(allowed.find((a) => a.id === di.id)?.allowedTypes ?? []).map((t) => t.typeId),
+        special.id,
+      ],
+    });
+    expect(patched.status, await patched.clone().text()).toBe(200);
+    await item(hl.id, "Second in Homelab");
+
+    const read = (id: string) => tokenFor(world.owner, ["config:read"], [id]);
+    const names = async (client: Awaited<ReturnType<typeof read>>) =>
+      (await json<{ name: string }[]>(await client.get(`${home}/work-item-types`))).map(
+        (t) => t.name,
+      );
+    expect(await names(await read(di.id))).toContain("Special");
+    const limited = await read(hl.id);
+    expect(await names(limited)).not.toContain("Special");
+    expect((await limited.get(`${home}/work-item-types/${special.id}`)).status).toBe(404);
+    expect(JSON.stringify(await json(await limited.get(`${home}/weight-scales`)))).not.toContain(
+      "Secret scale",
+    );
+    expect((await limited.get(`${home}/weight-scales/${scale.id}`)).status).toBe(404);
+
+    // Counts cover only the token's areas (Homelab has two work items, Dienste one).
+    const counts = async (client: Awaited<ReturnType<typeof read>>) =>
+      (await json<{ workItemCount: number }[]>(await client.get(`${home}/work-item-types`))).reduce(
+        (sum, t) => sum + t.workItemCount,
+        0,
+      );
+    expect(await counts(limited)).toBe(2);
+    expect(await counts(await read(di.id))).toBe(1);
+    expect(await counts(await tokenFor(world.owner, ["config:read"]))).toBe(3);
   });
 });
 
@@ -555,6 +626,28 @@ describe("relations and parents with an area-limited token", () => {
   });
 });
 
+describe("assignees", () => {
+  it("lists who can be assigned by name, without email or role, to tokens with work_items:read", async () => {
+    const { world, home, tokenFor } = await setup();
+    const client = await tokenFor(world.owner, ["work_items:read"]);
+    const res = await client.get(`${home}/assignees`);
+    expect(res.status).toBe(200);
+    const list = await json<Record<string, unknown>[]>(res);
+    expect(list.map((a) => a.name).sort()).toEqual(["Olga", "editor"]);
+    for (const entry of list) expect(Object.keys(entry).sort()).toEqual(["name", "userId"]);
+    expect(JSON.stringify(list)).not.toContain("@");
+
+    expect(
+      (await (await tokenFor(world.owner, ["structure:read"])).get(`${home}/assignees`)).status,
+    ).toBe(403);
+    // A viewer's token reads it too; the viewer themself is not assignable.
+    const viewer = await tokenFor(world.viewer, ["work_items:read"]);
+    expect((await json<unknown[]>(await viewer.get(`${home}/assignees`))).length).toBe(2);
+    // Members of other workspaces never appear.
+    expect(JSON.stringify(list)).not.toContain("outsider");
+  });
+});
+
 describe("the API description", () => {
   it("is served without a token and lists what the routes declare", async () => {
     const { world, home, hl } = await setup();
@@ -603,7 +696,10 @@ describe("the API description", () => {
     let checked = 0;
     for (const route of routes) {
       const key = `${route.method} ${route.path.slice(3)}`;
-      if (declared.has(key) || seen.has(key) || route.path === "/v1/openapi.json") continue;
+      // Exempt: the description (public) and the MCP endpoint (which authenticates the token
+      // itself and calls the routes above with it, ADR 0106; mcp/routes.test.ts covers it).
+      if (declared.has(key) || seen.has(key)) continue;
+      if (route.path === "/v1/openapi.json" || route.path === "/v1/mcp") continue;
       seen.add(key);
       const path = route.path
         .slice(3)

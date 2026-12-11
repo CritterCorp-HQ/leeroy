@@ -1,0 +1,116 @@
+# MCP server for AI
+
+AI assistants read and change a workspace through the Model Context Protocol (MCP), without an
+adapter to run: Leeroy serves the endpoint itself (requirement R10,
+[ADR 0106](../adr/0106-mcp-server.md)). It uses the [API tokens](api.md) and nothing else:
+what an assistant may see and do is exactly what its token allows (claims, areas, the member's
+role). Create a token under **Workspace → API tokens**; the page shows the address and, right
+after creating a token, a ready command for Claude Code. Give an assistant only the claims and
+areas it needs.
+
+## Setup
+
+The address is `https://<your Leeroy>/api/v1/mcp`, the transport is Streamable HTTP, and the token
+goes into an `Authorization: Bearer lrt_…` header. Keep the token out of files that are committed:
+use an environment variable or your client's secret prompt where it offers one.
+
+**Claude Code**
+
+```sh
+claude mcp add --transport http leeroy https://leeroy.example.com/api/v1/mcp \
+  --header "Authorization: Bearer $LEEROY_TOKEN"
+```
+
+**Codex CLI** (`~/.codex/config.toml`; the token is read from the environment variable)
+
+```toml
+[mcp_servers.leeroy]
+url = "https://leeroy.example.com/api/v1/mcp"
+bearer_token_env_var = "LEEROY_TOKEN"
+```
+
+**VS Code (GitHub Copilot)** (`.vscode/mcp.json`; VS Code asks for the token once)
+
+```json
+{
+  "inputs": [
+    {
+      "type": "promptString",
+      "id": "leeroy-token",
+      "description": "Leeroy API token",
+      "password": true
+    }
+  ],
+  "servers": {
+    "leeroy": {
+      "type": "http",
+      "url": "https://leeroy.example.com/api/v1/mcp",
+      "headers": { "Authorization": "Bearer ${input:leeroy-token}" }
+    }
+  }
+}
+```
+
+**Cursor** (`.cursor/mcp.json`)
+
+```json
+{
+  "mcpServers": {
+    "leeroy": {
+      "url": "https://leeroy.example.com/api/v1/mcp",
+      "headers": { "Authorization": "Bearer ${env:LEEROY_TOKEN}" }
+    }
+  }
+}
+```
+
+**Claude Desktop and claude.ai** can't send a pasted token (they connect through OAuth); that
+comes with [#41](https://github.com/Frdnspnzr/leeroy/issues/41).
+
+**Any other client:** Streamable HTTP, URL as above, header `Authorization: Bearer <token>`.
+Requests are `POST`ed JSON-RPC and answered as JSON. The server is **stateless**: no session id,
+no event stream; `GET` (and anything but `POST`) answers 405. A missing, invalid, revoked or
+expired token answers 401 with `WWW-Authenticate: Bearer`. A request with an `Origin` header other
+than the app's own is refused (403): browsers can't use the endpoint from a foreign page.
+
+## Tools
+
+| Tool               | Does                                                                                                                                                                                                                   | Claim (of its route) |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
+| `list_structure`   | Areas (key, sub-areas, allowed types) and projects; archived ones with `includeArchived`                                                                                                                               | `structure:read`     |
+| `list_types`       | Types with their statuses, status groups and weight scales                                                                                                                                                             | `config:read`        |
+| `find_work_items`  | Filter by text, area, sub-area, project, type, status, status group, assignee, priority, label, blocked, blocking, parent, due dates, saved view; `limit` (50, max 200) and `offset`, result has `total` and `hasMore` | `work_items:read`    |
+| `get_work_item`    | One work item in full: description, parent, children, relations, `blocked`, `blocking`                                                                                                                                 | `work_items:read`    |
+| `create_work_item` | Create one in an area (default type and first status unless given)                                                                                                                                                     | `work_items:write`   |
+| `update_work_item` | Change fields; `null` removes an optional value; `addLabels` / `removeLabels`; `parent`; `area` moves                                                                                                                  | `work_items:write`   |
+| `set_relation`     | `blocks`, `blocked_by`, `relates_to`, `duplicate_of` or `duplicated_by` between two work items (replaces)                                                                                                              | `work_items:write`   |
+| `remove_relation`  | Remove the relation between two work items                                                                                                                                                                             | `work_items:write`   |
+
+Deleting, and changing areas, sub-areas, projects, types or views, are not offered. There are no
+resources or prompts, only tools.
+
+**Names and ids.** Work items are named by identifier (`HL-42`) or id, areas by key or id; type,
+status, project, sub-area, label and assignee by name (case-insensitive) or id. An unknown or
+ambiguous value is an error that lists the allowed values. In filters a name matches every object
+of that name (`status: "Done"` is the Done status of every type); in changes it is resolved in
+context (the status within the work item's type, the sub-area within its area). A label that
+doesn't exist is an error, never created. Names are read with the token itself, so they never
+reveal anything outside its scope. A token without the claim for a lookup gets that claim's error;
+use ids then. Resolving type, status and weight names needs `config:read`, which a token limited
+to areas may have too: it then sees only the types its areas allow.
+
+**Which tools a token sees.** `tools/list` shows only the tools whose routes the token's claims
+open, to keep the model from trying what is refused. That is a convenience: every call is
+authorized by the REST route behind it, whether the tool is listed or not.
+
+**Errors** come back as a tool result with `isError` and a message: `missing_claim` names the claim,
+`scope_too_narrow` says a token for the whole workspace is needed, `not_found` reads "not found or
+outside the token's scope" (never which of the two), validation errors list the fields, and
+`rate_limited` says how long to wait. Internal failures are JSON-RPC errors without details.
+
+## Limits
+
+Every tool call is a few requests to the REST API inside the server (looking names up, then the
+change), and each one counts against the token's **600 requests per minute**, like any API
+request. A search by names costs more than one by ids; if an assistant is told to wait, it should.
+Tool descriptions and messages are in English, for the model; the app's own texts are not affected.

@@ -36,17 +36,19 @@ curl -X POST -H "Authorization: Bearer $LEEROY_TOKEN" -H "Content-Type: applicat
 The routes and bodies are those of the app's own API (see [structure](../domain/structure.md) and
 [work items](../domain/work-items.md)) under `/api/v1/workspaces/{workspaceId}/…`.
 
+AI assistants use the same tokens through the [MCP server](mcp.md) at `/api/v1/mcp`.
+
 ## Claims
 
-| Claim               | Opens                                                                                        |
-| ------------------- | -------------------------------------------------------------------------------------------- |
-| `work_items:read`   | List, search and read work items (with parent, children, relations); read labels             |
-| `work_items:write`  | Create and change work items, set parent, project and relations; create and change labels    |
-| `work_items:delete` | Delete work items and labels                                                                 |
-| `structure:read`    | Read areas, sub-areas and projects                                                           |
-| `structure:write`   | Manage sub-areas of the token's areas. Areas and projects: only with a whole-workspace token |
-| `config:read`       | Read types, statuses and weight scales (whole-workspace token only)                          |
-| `config:write`      | Change types, statuses and weight scales (whole-workspace token only)                        |
+| Claim               | Opens                                                                                                                                         |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `work_items:read`   | List, search and read work items (with parent, children, relations); read labels and who can be assigned (`GET /assignees`: name and id only) |
+| `work_items:write`  | Create and change work items, set parent, project and relations; create and change labels                                                     |
+| `work_items:delete` | Delete work items and labels                                                                                                                  |
+| `structure:read`    | Read areas, sub-areas and projects                                                                                                            |
+| `structure:write`   | Manage sub-areas of the token's areas. Areas and projects: only with a whole-workspace token                                                  |
+| `config:read`       | Read types, statuses and weight scales (a token limited to areas: only those of its areas)                                                    |
+| `config:write`      | Change types, statuses and weight scales (whole-workspace token only)                                                                         |
 
 Putting a work item into a project, setting a parent and adding or removing a relation need
 `work_items:write` (reading them `work_items:read`). Filtering work items and reading saved views
@@ -69,8 +71,10 @@ A token limited to some areas sees those areas and nothing else:
   work items in scope. `blocked` and `blocking` are still derived from all relations, without
   revealing the other work item. Setting a parent or a relation needs both work items in scope,
   otherwise 404.
-- **Types, statuses and scales** apply to every area (and their usage counts span them), so
-  `config:*` is available only to whole-workspace tokens.
+- **Types, statuses and scales** apply to every area, so changing them (`config:write`) and their
+  usage counts are for whole-workspace tokens only. A token limited to areas may read them
+  (`config:read`), but sees only the types its areas allow and the scales they use, with counts of
+  its areas ([ADR 0106](../adr/0106-mcp-server.md)); other types and scales don't exist for it (404).
 - Label counts include only work items in scope.
 - If all of a token's areas are deleted, it sees nothing (it does not become a whole-workspace
   token).
@@ -98,4 +102,5 @@ queries with `c.get("areaScope")` (`null` means the whole workspace; helpers `in
 `packages/core` and `areaCondition` in `lib/scope.ts`). `api-tokens/routes.test.ts` covers the
 claims and scopes, and checks that every route outside the OpenAPI description refuses a token with
 every claim. When a route is added, give it its claim, its scope handling and a summary in
-`openapi.ts`; a test fails otherwise. The MCP server (R10) goes through the same layer.
+`openapi.ts`; a test fails otherwise. The MCP server (R10, [mcp.md](mcp.md)) goes through the same layer: its tools call these routes
+in-process with the caller's token.

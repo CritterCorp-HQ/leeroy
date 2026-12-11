@@ -6,6 +6,8 @@
  * use needs a replacement in `stepMapping`; without it the answer is 409 with the numbers.
  */
 import {
+  type AreaScope,
+  inScope,
   MAX_UNIT_LENGTH,
   normalizeScaleName,
   normalizeUnit,
@@ -75,10 +77,11 @@ const stepsInvalid = (error: string) => ({
 });
 
 /**
- * Types, statuses and scales apply to every area (and their counts span them), so a token needs
- * the whole workspace for them (ADR 0103).
+ * Changing types, statuses and scales needs the whole workspace (ADR 0103). Reading scales is open
+ * to a token limited to areas (ADR 0106): it sees the scales its areas' types use, and where they
+ * are used only as far as its areas reach.
  */
-const CONFIG_READ = { claim: "config:read", wholeWorkspace: true } as const;
+const CONFIG_READ_SCOPED = "config:read" as const;
 const CONFIG_WRITE = { claim: "config:write", wholeWorkspace: true } as const;
 
 export function weightRoutes({
@@ -98,21 +101,38 @@ export function weightRoutes({
       .map((a) => ({ areaId: a.areaId, typeId: a.typeId })),
   });
 
-  async function present(workspaceId: string) {
+  async function present(workspaceId: string, scope: AreaScope = null) {
     const config = await loadConfig(db, workspaceId);
-    return config.scales.map((scale) => ({ ...scale, usage: usageOf(config, scale.id) }));
+    if (scope === null)
+      return config.scales.map((scale) => ({ ...scale, usage: usageOf(config, scale.id) }));
+    const typeIds = new Set(
+      config.areaTypes.filter((a) => inScope(scope, a.areaId)).map((a) => a.typeId),
+    );
+    const visible = {
+      ...config,
+      areaTypes: config.areaTypes.filter((a) => inScope(scope, a.areaId)),
+    };
+    const scoped = (scaleId: string) => {
+      const usage = usageOf(visible, scaleId);
+      return { ...usage, types: usage.types.filter((t) => typeIds.has(t.id)) };
+    };
+    return config.scales
+      .map((scale) => ({ ...scale, usage: scoped(scale.id) }))
+      .filter(({ usage }) => usage.types.length > 0 || usage.overrides.length > 0);
   }
 
   return new Hono<ApiEnv>()
     .use("*", requireUser)
-    .get("/:workspaceId/weight-scales", requireWorkspaceRole("viewer", CONFIG_READ), async (c) =>
-      c.json(await present(c.get("workspace").id)),
+    .get(
+      "/:workspaceId/weight-scales",
+      requireWorkspaceRole("viewer", CONFIG_READ_SCOPED),
+      async (c) => c.json(await present(c.get("workspace").id, c.get("areaScope"))),
     )
     .get(
       "/:workspaceId/weight-scales/:weightScaleId",
-      requireWorkspaceRole("viewer", CONFIG_READ),
+      requireWorkspaceRole("viewer", CONFIG_READ_SCOPED),
       async (c) => {
-        const scale = (await present(c.get("workspace").id)).find(
+        const scale = (await present(c.get("workspace").id, c.get("areaScope"))).find(
           (s) => s.id === c.req.param("weightScaleId"),
         );
         return scale ? c.json(scale) : c.json(notFound, 404);

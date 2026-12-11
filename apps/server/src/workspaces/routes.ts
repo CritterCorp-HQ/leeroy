@@ -6,7 +6,7 @@
  */
 
 import { MAX_WORKSPACE_NAME_LENGTH, normalizeWorkspaceName } from "@leeroy/core";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { INVITATION_TTL_DAYS, newInvitationToken } from "../auth/invitations.ts";
@@ -127,6 +127,26 @@ export function workspaceRoutes({
           .orderBy(asc(workspaceMembers.createdAt));
         return c.json(rows);
       })
+      // Who can be assigned (owners and editors), for tokens too: names only, no email, no role
+      // (the MCP server resolves assignee names through it, issue #13).
+      .get(
+        "/:workspaceId/assignees",
+        requireWorkspaceRole("viewer", "work_items:read"),
+        async (c) => {
+          const rows = await db
+            .select({ userId: users.id, name: users.name })
+            .from(workspaceMembers)
+            .innerJoin(users, eq(users.id, workspaceMembers.userId))
+            .where(
+              and(
+                eq(workspaceMembers.workspaceId, c.get("workspace").id),
+                inArray(workspaceMembers.role, ["owner", "editor"]),
+              ),
+            )
+            .orderBy(asc(users.name), asc(users.id));
+          return c.json(rows);
+        },
+      )
       .patch(
         "/:workspaceId/members/:userId",
         requireWorkspaceRole("owner"),
