@@ -53,16 +53,6 @@ behaves behind a reverse proxy and next to browsers.
   them (usage limited to its areas). Types and scales that are only used elsewhere don't exist
   for it (404). The usage route, and everything that changes configuration, stay
   whole-workspace.
-- **Reading configuration with an area-limited token:** names of types, statuses and weights have
-  to be resolvable for the tokens an assistant is most likely to get (one area), so
-  `config:read` no longer needs the whole workspace for the list and the single read of types
-  (`GET /work-item-types[/:id]`) and weight scales (`GET /weight-scales[/:id]`). This changes the
-  rule of [ADR 0103](0103-api-tokens-and-mcp.md) that `config:*` is whole-workspace only, for
-  reading: such a token sees the types an area of its scope allows (or that its work items still
-  have), their statuses and scales, counts only of its areas, and scales only where its types use
-  them (usage limited to its areas). Types and scales that are only used elsewhere don't exist
-  for it (404). The usage route, and everything that changes configuration, stay
-  whole-workspace.
 - **Errors:** an internal 4xx becomes a tool result with `isError` and a readable message
   (`missing_claim` names the claim, `scope_too_narrow` says a whole-workspace token is needed,
   `not_found` says "not found or outside the token's scope" and never which). A 5xx becomes a
