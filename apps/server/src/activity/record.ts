@@ -14,7 +14,7 @@ import {
 } from "@leeroy/core";
 import { and, desc, eq, inArray, isNull, or, type SQL, sql } from "drizzle-orm";
 import type { Database } from "../db/client.ts";
-import { activityEntries, workItemRelations, workItems } from "../db/schema.ts";
+import { activityEntries, comments, workItemRelations, workItems } from "../db/schema.ts";
 import type { Actor } from "./actor.ts";
 import { takeSnapshots } from "./snapshot.ts";
 
@@ -226,4 +226,59 @@ export async function relatedIds(tx: Pick<Database, "select">, ids: readonly str
   ]);
   for (const id of list) found.delete(id);
   return [...found];
+}
+
+/**
+ * "Anna deleted a comment": the content is gone for good; the entry says only whether it was the
+ * deleter's own, someone else's (the author is deliberately not named) or a system comment.
+ */
+export async function recordCommentDeleted(
+  tx: Pick<Database, "insert">,
+  workspaceId: string,
+  workItemId: string,
+  actor: Actor,
+  whose: "own" | "other" | "system",
+  now = new Date(),
+) {
+  await tx.insert(activityEntries).values({
+    workspaceId,
+    workItemId,
+    kind: "comment_deleted",
+    toValue: { whose },
+    actorKind: actor.kind,
+    userId: actor.userId,
+    apiTokenId: actor.apiTokenId,
+    intakeId: actor.intakeId,
+    actorName: actor.name,
+    apiTokenName: actor.apiTokenName,
+    createdAt: now,
+    touchedAt: now,
+  });
+}
+
+/**
+ * A system comment (intake, AI, system; LR-4): a message key with parameters, rendered in the
+ * viewer's language. Parameters that are work items are `{ item: { id, identifier, title } }` and
+ * become links; other values are shown as written. Only the server writes these.
+ */
+export async function recordSystemComment(
+  tx: Pick<Database, "insert">,
+  workspaceId: string,
+  workItemId: string,
+  actor: Actor,
+  messageKey: string,
+  params: Record<string, unknown> = {},
+) {
+  await tx.insert(comments).values({
+    workspaceId,
+    workItemId,
+    actorKind: actor.kind,
+    userId: actor.userId,
+    apiTokenId: actor.apiTokenId,
+    intakeId: actor.intakeId,
+    actorName: actor.name,
+    apiTokenName: actor.apiTokenName,
+    messageKey,
+    params,
+  });
 }

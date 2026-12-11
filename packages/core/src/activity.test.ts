@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   type Change,
+  deletesWithoutTrace,
   diffSnapshots,
   type ItemSnapshot,
+  isEditedMarkerShown,
   mergeChange,
+  normalizeComment,
   withinMergeWindow,
 } from "./activity.ts";
 
@@ -121,5 +124,25 @@ describe("withinMergeWindow", () => {
     expect(withinMergeWindow("status", at, later(61_000))).toBe(false);
     expect(withinMergeWindow("description", at, later(9 * 60_000))).toBe(true);
     expect(withinMergeWindow("description", at, later(11 * 60_000))).toBe(false);
+  });
+});
+
+describe("comment rules", () => {
+  const at = new Date("2026-12-11T10:00:00Z");
+  const later = (ms: number) => new Date(at.getTime() + ms);
+  it("shows 'edited' only for edits after five minutes", () => {
+    expect(isEditedMarkerShown(at, null)).toBe(false);
+    expect(isEditedMarkerShown(at, later(4 * 60_000))).toBe(false);
+    expect(isEditedMarkerShown(at, later(6 * 60_000))).toBe(true);
+  });
+  it("deletes without a trace within the first hour", () => {
+    expect(deletesWithoutTrace(at, later(59 * 60_000))).toBe(true);
+    expect(deletesWithoutTrace(at, later(61 * 60_000))).toBe(false);
+  });
+  it("trims and limits the text", () => {
+    expect(normalizeComment("  hi ")).toBe("hi");
+    expect(normalizeComment("   ")).toBeNull();
+    expect(normalizeComment("x".repeat(10_001))).toBeNull();
+    expect(normalizeComment("x".repeat(10_000))).not.toBeNull();
   });
 });

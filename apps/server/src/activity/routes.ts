@@ -4,16 +4,25 @@
  * Everyone who can read the work item reads it. References to work items outside an area-limited
  * token's scope come back without identifier and title (`item: null`), as `blocked`/`blocking`.
  */
-import { type AreaScope, inScope, workItemIdentifier } from "@leeroy/core";
-import { and, desc, eq, inArray, lt, or } from "drizzle-orm";
+import {
+  type AreaScope,
+  deletesWithoutTrace,
+  inScope,
+  isEditedMarkerShown,
+  normalizeComment,
+  workItemIdentifier,
+} from "@leeroy/core";
+import { type AnyColumn, and, desc, eq, inArray, lt, or } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { ApiEnv, authMiddleware } from "../auth/middleware.ts";
 import type { Database } from "../db/client.ts";
-import { activityEntries, areas, workItems } from "../db/schema.ts";
+import { activityEntries, areas, comments, workItems } from "../db/schema.ts";
 import { areaCondition } from "../lib/scope.ts";
 import { isUuid } from "../lib/uuid.ts";
-import { queryParams } from "../lib/validate.ts";
+import { jsonBody, queryParams } from "../lib/validate.ts";
+import { memberActor } from "./actor.ts";
+import { recordCommentDeleted } from "./record.ts";
 
 const MAX_LIMIT = 200;
 const DEFAULT_LIMIT = 100;
@@ -24,7 +33,29 @@ const timelineQuery = z.object({
   limit: z.coerce.number().int().min(1).max(MAX_LIMIT).default(DEFAULT_LIMIT),
 });
 
+const commentBody = z.object({
+  body: z
+    .string()
+    .max(100_000)
+    .transform((value, ctx) => {
+      const text = normalizeComment(value);
+      if (text === null) {
+        ctx.addIssue({ code: "custom", message: "comment must be 1–10,000 characters" });
+        return z.NEVER;
+      }
+      return text;
+    }),
+});
+
 const notFound = { error: "not_found" as const };
+const areaArchived = {
+  error: "area_archived" as const,
+  message: "The area is archived; its comments are read-only.",
+};
+const notYours = {
+  error: "forbidden" as const,
+  message: "Only the author edits a comment; only owners delete the comments of others.",
+};
 
 /** A cursor is the position of an entry: its time and id. */
 export const encodeCursor = (createdAt: Date, id: string) => `${createdAt.toISOString()}_${id}`;
@@ -149,11 +180,52 @@ export async function presentEntries(
     actor: presentActor(entry),
     cascaded: entry.cascaded,
     ...(entry.cause && { cause: entry.cause }),
+    ...(entry.kind === "comment_deleted" && { to: entry.toValue }),
     ...(entry.field && {
       field: entry.field,
       from: value(entry, entry.fromValue),
       to: value(entry, entry.toValue),
     }),
+  }));
+}
+
+type CommentRow = typeof comments.$inferSelect;
+
+/** The API shape of comments; items in system comments' parameters are resolved like entries'. */
+export async function presentComments(
+  db: Pick<Database, "select">,
+  workspaceId: string,
+  scope: AreaScope,
+  userId: string,
+  rows: CommentRow[],
+) {
+  const snapshotsOfParams = (row: CommentRow) =>
+    Object.values(row.params ?? {}).flatMap((value) => {
+      const item = (value as { item?: unknown } | null)?.item;
+      return isSnapshot(item) ? [item] : [];
+    });
+  const resolve = await itemResolver(db, workspaceId, scope, rows.flatMap(snapshotsOfParams));
+  return rows.map((row) => ({
+    id: row.id,
+    kind: "comment" as const,
+    at: row.createdAt.toISOString(),
+    actor: presentActor(row),
+    mine: row.userId === userId,
+    edited: isEditedMarkerShown(row.createdAt, row.editedAt),
+    ...(row.editedAt && { editedAt: row.editedAt.toISOString() }),
+    ...(row.messageKey === null
+      ? { body: row.body ?? "" }
+      : {
+          system: {
+            key: row.messageKey,
+            params: Object.fromEntries(
+              Object.entries(row.params ?? {}).map(([name, value]) => {
+                const item = (value as { item?: unknown } | null)?.item;
+                return [name, isSnapshot(item) ? { item: resolve(item) } : value];
+              }),
+            ),
+          },
+        }),
   }));
 }
 
@@ -164,6 +236,41 @@ export function activityRoutes({
   db: Database;
   mw: ReturnType<typeof authMiddleware>;
 }) {
+  /** A work item the request can reach, with whether its area is archived. */
+  const findItem = async (workspaceId: string, itemId: string, scope: AreaScope) => {
+    if (!isUuid(itemId)) return null;
+    const [row] = await db
+      .select({ id: workItems.id, areaArchivedAt: areas.archivedAt })
+      .from(workItems)
+      .innerJoin(areas, eq(areas.id, workItems.areaId))
+      .where(
+        and(
+          eq(workItems.workspaceId, workspaceId),
+          eq(workItems.id, itemId),
+          areaCondition(workItems.areaId, scope),
+        ),
+      );
+    return row ?? null;
+  };
+
+  /** A comment of a work item the request can reach. */
+  const findComment = async (workspaceId: string, commentId: string, scope: AreaScope) => {
+    if (!isUuid(commentId)) return null;
+    const [row] = await db
+      .select({ comment: comments, areaArchivedAt: areas.archivedAt })
+      .from(comments)
+      .innerJoin(workItems, eq(workItems.id, comments.workItemId))
+      .innerJoin(areas, eq(areas.id, workItems.areaId))
+      .where(
+        and(
+          eq(comments.workspaceId, workspaceId),
+          eq(comments.id, commentId),
+          areaCondition(workItems.areaId, scope),
+        ),
+      );
+    return row ?? null;
+  };
+
   return new Hono<ApiEnv>()
     .use("*", requireUser)
     .get(
@@ -173,49 +280,158 @@ export function activityRoutes({
       async (c) => {
         const workspaceId = c.get("workspace").id;
         const scope = c.get("areaScope");
-        const itemId = c.req.param("workItemId");
-        if (!isUuid(itemId)) return c.json(notFound, 404);
-        const [item] = await db
-          .select({ id: workItems.id })
-          .from(workItems)
-          .where(
-            and(
-              eq(workItems.workspaceId, workspaceId),
-              eq(workItems.id, itemId),
-              areaCondition(workItems.areaId, scope),
-            ),
-          );
+        const item = await findItem(workspaceId, c.req.param("workItemId"), scope);
         if (!item) return c.json(notFound, 404);
         const { before, limit } = c.req.valid("query");
         const cursor = before ? decodeCursor(before) : null;
         if (before && !cursor)
           return c.json({ error: "invalid_request" as const, message: "Unknown cursor." }, 400);
+        const after = (createdAt: AnyColumn, id: AnyColumn) =>
+          cursor
+            ? or(
+                lt(createdAt, cursor.createdAt),
+                and(eq(createdAt, cursor.createdAt), lt(id, cursor.id)),
+              )
+            : undefined;
 
-        const rows = await db
-          .select()
-          .from(activityEntries)
-          .where(
-            and(
-              eq(activityEntries.workItemId, itemId),
-              cursor
-                ? or(
-                    lt(activityEntries.createdAt, cursor.createdAt),
-                    and(
-                      eq(activityEntries.createdAt, cursor.createdAt),
-                      lt(activityEntries.id, cursor.id),
-                    ),
-                  )
-                : undefined,
-            ),
-          )
-          .orderBy(desc(activityEntries.createdAt), desc(activityEntries.id))
-          .limit(limit + 1);
-        const page = rows.slice(0, limit);
+        const [entryRows, commentRows] = await Promise.all([
+          db
+            .select()
+            .from(activityEntries)
+            .where(
+              and(
+                eq(activityEntries.workItemId, item.id),
+                after(activityEntries.createdAt, activityEntries.id),
+              ),
+            )
+            .orderBy(desc(activityEntries.createdAt), desc(activityEntries.id))
+            .limit(limit + 1),
+          db
+            .select()
+            .from(comments)
+            .where(and(eq(comments.workItemId, item.id), after(comments.createdAt, comments.id)))
+            .orderBy(desc(comments.createdAt), desc(comments.id))
+            .limit(limit + 1),
+        ]);
+        // Entries and comments in one stream; the next page starts after the last one shown.
+        const merged = [
+          ...entryRows.map((row) => ({ at: row.createdAt, id: row.id, entry: row })),
+          ...commentRows.map((row) => ({ at: row.createdAt, id: row.id, comment: row })),
+        ].sort((a, b) => b.at.getTime() - a.at.getTime() || (a.id < b.id ? 1 : -1));
+        const page = merged.slice(0, limit);
         const last = page.at(-1);
+        const [entries, presentedComments] = await Promise.all([
+          presentEntries(
+            db,
+            workspaceId,
+            scope,
+            page.flatMap((p) => ("entry" in p ? [p.entry] : [])),
+          ),
+          presentComments(
+            db,
+            workspaceId,
+            scope,
+            c.get("user").id,
+            page.flatMap((p) => ("comment" in p ? [p.comment] : [])),
+          ),
+        ]);
+        const byId = new Map<string, unknown>(
+          [...entries, ...presentedComments].map((e) => [e.id, e]),
+        );
         return c.json({
-          entries: await presentEntries(db, workspaceId, scope, page),
-          nextBefore: rows.length > limit && last ? encodeCursor(last.createdAt, last.id) : null,
+          entries: page.map((p) => byId.get(p.id)) as (
+            | (typeof entries)[number]
+            | (typeof presentedComments)[number]
+          )[],
+          nextBefore: merged.length > limit && last ? encodeCursor(last.at, last.id) : null,
         });
+      },
+    )
+    .post(
+      "/:workspaceId/work-items/:workItemId/comments",
+      requireWorkspaceRole("editor", "work_items:write"),
+      jsonBody(commentBody),
+      async (c) => {
+        const workspaceId = c.get("workspace").id;
+        const scope = c.get("areaScope");
+        const item = await findItem(workspaceId, c.req.param("workItemId"), scope);
+        if (!item) return c.json(notFound, 404);
+        if (item.areaArchivedAt) return c.json(areaArchived, 409);
+        const actor = await memberActor(db, c.get("user"), c.get("token"));
+        const [created] = await db
+          .insert(comments)
+          .values({
+            workspaceId,
+            workItemId: item.id,
+            actorKind: actor.kind,
+            userId: actor.userId,
+            apiTokenId: actor.apiTokenId,
+            actorName: actor.name,
+            apiTokenName: actor.apiTokenName,
+            body: c.req.valid("json").body,
+          })
+          .returning();
+        if (!created) throw new Error("comment insert returned no row");
+        const [shaped] = await presentComments(db, workspaceId, scope, c.get("user").id, [created]);
+        return c.json(shaped, 201);
+      },
+    )
+    .patch(
+      "/:workspaceId/comments/:commentId",
+      requireWorkspaceRole("editor", "work_items:write"),
+      jsonBody(commentBody),
+      async (c) => {
+        const workspaceId = c.get("workspace").id;
+        const scope = c.get("areaScope");
+        const found = await findComment(workspaceId, c.req.param("commentId"), scope);
+        if (!found) return c.json(notFound, 404);
+        // Only the author edits, and not system comments.
+        if (found.comment.messageKey !== null || found.comment.userId !== c.get("user").id)
+          return c.json(notYours, 403);
+        if (found.areaArchivedAt) return c.json(areaArchived, 409);
+        const [updated] = await db
+          .update(comments)
+          .set({ body: c.req.valid("json").body, editedAt: new Date() })
+          .where(eq(comments.id, found.comment.id))
+          .returning();
+        if (!updated) throw new Error("comment update returned no row");
+        const [shaped] = await presentComments(db, workspaceId, scope, c.get("user").id, [updated]);
+        return c.json(shaped);
+      },
+    )
+    .delete(
+      "/:workspaceId/comments/:commentId",
+      requireWorkspaceRole("editor", "work_items:write"),
+      async (c) => {
+        const workspaceId = c.get("workspace").id;
+        const found = await findComment(workspaceId, c.req.param("commentId"), c.get("areaScope"));
+        if (!found) return c.json(notFound, 404);
+        const { comment } = found;
+        const own = comment.userId === c.get("user").id && comment.messageKey === null;
+        if (!own) {
+          // Others' and system comments: owners only, through a token only with its own claim.
+          const token = c.get("token");
+          if (c.get("role") !== "owner" || (token && !token.claims.has("work_items:delete")))
+            return c.json(notYours, 403);
+        }
+        // An archived area is read-only; only owners can still delete.
+        if (found.areaArchivedAt && c.get("role") !== "owner") return c.json(areaArchived, 409);
+        const actor = await memberActor(db, c.get("user"), c.get("token"));
+        const now = new Date();
+        await db.transaction(async (tx) => {
+          await tx.delete(comments).where(eq(comments.id, comment.id));
+          // After the first hour only the fact that it happened stays, not whose or what.
+          if (!deletesWithoutTrace(comment.createdAt, now))
+            await recordCommentDeleted(
+              tx,
+              workspaceId,
+              comment.workItemId,
+              actor,
+              comment.messageKey !== null ? "system" : own ? "own" : "other",
+              now,
+            );
+        });
+        return c.body(null, 204);
       },
     );
 }
