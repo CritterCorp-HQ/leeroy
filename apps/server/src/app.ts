@@ -6,7 +6,7 @@ import { count, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { activityRoutes } from "./activity/routes.ts";
-import { createAiClient } from "./ai/client.ts";
+import { type AiClient, createAiClient } from "./ai/client.ts";
 import { aiRoutes } from "./ai/routes.ts";
 import { apiTokenRoutes } from "./api-tokens/routes.ts";
 import { type Auth, withInvitation } from "./auth/auth.ts";
@@ -48,6 +48,8 @@ export interface AppDeps {
   secrets: SecretBox;
   /** For outgoing calls to external services; tests inject a fake. */
   fetch: typeof fetch;
+  /** The AI client the workers share with the routes (one limit of calls per instance). */
+  ai?: AiClient | undefined;
   /** Today's date in the container's time zone; tests pin it. */
   today?: Today | undefined;
   /** Reverse proxies whose `X-Forwarded-For` is believed (`TRUSTED_PROXIES`); default none. */
@@ -72,11 +74,12 @@ export function createApi({
   updater,
   secrets,
   fetch,
+  ai: sharedAi,
   today,
   proxies = trustedProxies([]),
   tokenRateLimit = { limit: 600, windowMs: 60_000 },
 }: AppDeps) {
-  const ai = createAiClient({ db, secrets, fetch });
+  const ai = sharedAi ?? createAiClient({ db, secrets, fetch });
   // Submissions per intake and source (ADR 0110); in memory, the address is never stored.
   const sourceLimiter = new SlidingWindowLimiter({
     windowMs: SOURCE_WINDOW_MS,

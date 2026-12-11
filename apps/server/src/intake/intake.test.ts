@@ -1,7 +1,9 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { createAiClient } from "../ai/client.ts";
 import { activityEntries, intakeSubmissions, intakes, jobs, workItems } from "../db/schema.ts";
 import { JobWorker } from "../jobs/worker.ts";
+import { SecretBox } from "../lib/secret-box.ts";
 import { createTestDatabase, TestClient } from "../test/harness.ts";
 import { createWorld, json } from "../test/world.ts";
 import { INTAKE_JOB, intakeJobHandler } from "./processing.ts";
@@ -48,7 +50,19 @@ async function setup(options: { proxies?: string[] } = {}) {
     new TestClient(world.app, { peer, headers });
   const worker = () => {
     const w = new JobWorker({ db: database.db, log: silent });
-    w.register(INTAKE_JOB, intakeJobHandler({ db: database.db }));
+    w.register(
+      INTAKE_JOB,
+      intakeJobHandler({
+        db: database.db,
+        ai: createAiClient({
+          db: database.db,
+          secrets: new SecretBox("test-secret-test-secret-test-secret-00"),
+          fetch: async () => {
+            throw new Error("no AI expected");
+          },
+        }),
+      }),
+    );
     return w;
   };
   const process = async () => {
