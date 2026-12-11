@@ -25,3 +25,4 @@ and English names, which may change without touching code. Decisions:
 | API token      | API-Token / API token             | Access for a program or AI: acts as its member, limited by scope and claims.                                         |
 | scope          | Umfang / Scope                    | What a token can reach: the whole workspace or some areas.                                                           |
 | claim          | Berechtigung / Claim              | What a token may do, per resource and action (`work_items:write`).                                                   |
+| activity       | Aktivität / Activity              | The stream of changes (and comments) on a work item: who changed what, when, through which path.                     |

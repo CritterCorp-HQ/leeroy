@@ -9,6 +9,8 @@ import { MAX_WORKSPACE_NAME_LENGTH, normalizeWorkspaceName } from "@leeroy/core"
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
+import { memberActor } from "../activity/actor.ts";
+import { itemIdsWhere, trackChanges } from "../activity/record.ts";
 import { INVITATION_TTL_DAYS, newInvitationToken } from "../auth/invitations.ts";
 import type { ApiEnv, authMiddleware } from "../auth/middleware.ts";
 import type { Database } from "../db/client.ts";
@@ -222,10 +224,23 @@ export function workspaceRoutes({
               ),
             );
           // Nobody who left stays assigned to work in this workspace.
-          await tx
-            .update(workItems)
-            .set({ assigneeId: null })
-            .where(and(eq(workItems.workspaceId, workspaceId), eq(workItems.assigneeId, userId)));
+          await trackChanges(
+            tx,
+            workspaceId,
+            await memberActor(tx, c.get("user"), c.get("token")),
+            await itemIdsWhere(
+              tx,
+              and(eq(workItems.workspaceId, workspaceId), eq(workItems.assigneeId, userId)),
+            ),
+            () =>
+              tx
+                .update(workItems)
+                .set({ assigneeId: null })
+                .where(
+                  and(eq(workItems.workspaceId, workspaceId), eq(workItems.assigneeId, userId)),
+                ),
+            { cascaded: true, cause: { kind: "member_left", name: null } },
+          );
           return "ok" as const;
         });
         if (result === "not_found") return c.json({ error: "not_found" as const }, 404);

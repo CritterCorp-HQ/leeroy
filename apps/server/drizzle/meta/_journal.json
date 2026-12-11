@@ -57,6 +57,13 @@
       "when": 1797000316056,
       "tag": "0007_jobs",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797026501212,
+      "tag": "0008_activity",
+      "breakpoints": true
     }
   ]
 }

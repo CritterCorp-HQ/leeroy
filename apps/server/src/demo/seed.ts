@@ -4,7 +4,9 @@
  * state an import or a background job would leave) is written directly through `db`.
  */
 import { DEFAULT_DISPLAY, STATUS_GROUP_COLORS } from "@leeroy/core";
+import { and, eq, sql } from "drizzle-orm";
 import type { Database } from "../db/client.ts";
+import { activityEntries, labels, statuses, workItems } from "../db/schema.ts";
 import type { DemoDataset, DemoWorkspace } from "./dataset.ts";
 
 /** What the seed needs from a client: requests to `/api/…` with a session. */
@@ -65,7 +67,7 @@ async function call<T = Record<string, unknown>>(
       `demo seed: ${method} ${path} → ${res.status} ${await res.text()}\n${JSON.stringify(body)}`,
     );
   }
-  return (await res.json()) as T;
+  return (res.status === 204 ? undefined : await res.json()) as T;
 }
 
 export interface SeedSummary {
@@ -110,6 +112,7 @@ export async function seedDemo({
     log,
   });
   await call(owner, "POST", `/workspaces/${main.id}/invitations`, dataset.invitation);
+  await seedActivity({ db, owner, partner, workspaceId: main.id, dataset });
 
   return { workspaces: 2 };
 }
@@ -335,4 +338,100 @@ export async function seedStructure({
       await call(client, "PATCH", `${base}/areas/${areaIds.get(area.key)}`, { archived: true });
     }
   }
+}
+
+/**
+ * A believable stream on two work items: both members, a change through an API token and a
+ * cascaded change. The changes go through the API; time is moved between the steps, so they
+ * neither merge nor all happen "now".
+ */
+async function seedActivity({
+  db,
+  owner,
+  partner,
+  workspaceId,
+  dataset,
+}: {
+  db: Database;
+  owner: ApiClient;
+  partner: ApiClient;
+  workspaceId: string;
+  dataset: DemoDataset;
+}) {
+  const base = `/workspaces/${workspaceId}`;
+  const idOf = async (title: string) => {
+    const [row] = await db
+      .select({ id: workItems.id, typeId: workItems.typeId })
+      .from(workItems)
+      .where(and(eq(workItems.workspaceId, workspaceId), eq(workItems.title, title)));
+    if (!row) throw new Error(`demo seed: no work item ${title}`);
+    return row;
+  };
+  const statusId = async (typeId: string, name: string) => {
+    const [row] = await db
+      .select({ id: statuses.id })
+      .from(statuses)
+      .where(and(eq(statuses.typeId, typeId), eq(statuses.name, name)));
+    if (!row) throw new Error(`demo seed: no status ${name}`);
+    return row.id;
+  };
+  const labelId = async (name: string) => {
+    const [row] = await db
+      .select({ id: labels.id })
+      .from(labels)
+      .where(and(eq(labels.workspaceId, workspaceId), eq(labels.name, name)));
+    if (!row) throw new Error(`demo seed: no label ${name}`);
+    return row.id;
+  };
+  /** Moves all activity of the workspace back in time. */
+  const shift = (hours: number) =>
+    db
+      .update(activityEntries)
+      .set({
+        createdAt: sql`${activityEntries.createdAt} - ${`${hours} hours`}::interval`,
+        touchedAt: sql`${activityEntries.touchedAt} - ${`${hours} hours`}::interval`,
+      })
+      .where(eq(activityEntries.workspaceId, workspaceId));
+
+  const first = await idOf("Backup-Server einrichten");
+  const second = await idOf("WashData konfigurieren");
+  const patch = (who: ApiClient, id: string, body: Record<string, unknown>) =>
+    call(who, "PATCH", `${base}/work-items/${id}`, body);
+
+  await shift(72);
+  await patch(partner, first.id, { priority: "urgent" });
+  await shift(20);
+  await patch(owner, second.id, { statusId: await statusId(second.typeId, "In Progress") });
+  await shift(5);
+  await patch(partner, second.id, {
+    labelIds: [await labelId("Software"), await labelId("Hardware")],
+  });
+  await shift(3);
+  await patch(owner, first.id, { priority: "high" });
+  await shift(2);
+  // A change through an API token, which the seed can't make with a session.
+  await db.insert(activityEntries).values({
+    workspaceId,
+    workItemId: second.id,
+    kind: "change",
+    field: "priority",
+    fromValue: "medium",
+    toValue: "high",
+    actorKind: "member",
+    actorName: dataset.owner.name,
+    apiTokenName: "Home Assistant",
+  });
+  await shift(1);
+  // A cascaded change: a label that was on both work items is deleted.
+  const retired = await call<{ id: string }>(owner, "POST", `${base}/labels`, {
+    name: "Veraltet",
+  });
+  await patch(partner, first.id, {
+    labelIds: [await labelId("Hardware"), await labelId("Software"), retired.id],
+  });
+  await patch(partner, second.id, {
+    labelIds: [await labelId("Hardware"), await labelId("Software"), retired.id],
+  });
+  await shift(1);
+  await call(owner, "DELETE", `${base}/labels/${retired.id}`);
 }

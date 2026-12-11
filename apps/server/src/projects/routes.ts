@@ -21,6 +21,8 @@ import {
 import { and, asc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
+import { memberActor } from "../activity/actor.ts";
+import { itemIdsWhere, trackChanges } from "../activity/record.ts";
 import type { ApiEnv, authMiddleware } from "../auth/middleware.ts";
 import type { Database } from "../db/client.ts";
 import { areas, projects, statuses, workItems } from "../db/schema.ts";
@@ -311,10 +313,26 @@ export function projectRoutes({
         async (c) => {
           const projectId = c.req.param("projectId");
           if (!isUuid(projectId)) return c.json(notFound, 404);
-          const deleted = await db
-            .delete(projects)
-            .where(and(eq(projects.workspaceId, c.get("workspace").id), eq(projects.id, projectId)))
-            .returning({ id: projects.id });
+          const workspaceId = c.get("workspace").id;
+          const actor = await memberActor(db, c.get("user"), c.get("token"));
+          const deleted = await db.transaction(async (tx) => {
+            const [project] = await tx
+              .select({ name: projects.name })
+              .from(projects)
+              .where(and(eq(projects.workspaceId, workspaceId), eq(projects.id, projectId)));
+            return trackChanges(
+              tx,
+              workspaceId,
+              actor,
+              await itemIdsWhere(tx, eq(workItems.projectId, projectId)),
+              () =>
+                tx
+                  .delete(projects)
+                  .where(and(eq(projects.workspaceId, workspaceId), eq(projects.id, projectId)))
+                  .returning({ id: projects.id }),
+              { cascaded: true, cause: { kind: "project_deleted", name: project?.name ?? null } },
+            );
+          });
           if (deleted.length === 0) return c.json(notFound, 404);
           return c.body(null, 204);
         },

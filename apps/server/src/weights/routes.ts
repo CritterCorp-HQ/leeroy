@@ -17,6 +17,8 @@ import {
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
+import { memberActor } from "../activity/actor.ts";
+import { beginTracking, itemIdsWhere } from "../activity/record.ts";
 import type { ApiEnv, authMiddleware } from "../auth/middleware.ts";
 import type { Database } from "../db/client.ts";
 import { areas, weightScales, weightSteps, workItems } from "../db/schema.ts";
@@ -245,6 +247,13 @@ export function weightRoutes({
 
         try {
           await db.transaction(async (tx) => {
+            const tracking = await beginTracking(
+              tx,
+              workspaceId,
+              await memberActor(tx, c.get("user"), c.get("token")),
+              await itemIdsWhere(tx, inArray(workItems.weightStepId, removed)),
+              { cascaded: true, cause: { kind: "weight_steps_changed", name: scale.name } },
+            );
             if (input.name !== undefined || input.unit !== undefined)
               await tx
                 .update(weightScales)
@@ -283,6 +292,7 @@ export function weightRoutes({
                   position,
                 });
             }
+            await tracking.finish();
           });
         } catch (error) {
           if (uniqueViolation(error) === null) throw error;

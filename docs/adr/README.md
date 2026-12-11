@@ -46,3 +46,4 @@ Status is one of _Proposed_, _Accepted_, _Superseded by NNNN_.
 | [0105](0105-filters-and-saved-views.md)       | One filter model on the server; saved views store it as JSON  | Accepted |
 | [0106](0106-mcp-server.md)                    | MCP server: official SDK, in-process calls to the REST routes | Accepted |
 | [0107](0107-background-jobs-in-postgresql.md) | Background jobs: a PostgreSQL table and an in-process worker  | Accepted |
+| [0108](0108-activity-and-actor-model.md)      | Activity entries by snapshot diff, actors, merging, cascades  | Accepted |

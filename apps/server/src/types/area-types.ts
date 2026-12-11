@@ -5,6 +5,8 @@
 import { firstAllowedType, isCompleteMapping } from "@leeroy/core";
 import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
+import type { Actor } from "../activity/actor.ts";
+import { beginTracking, itemIdsWhere } from "../activity/record.ts";
 import type { Database } from "../db/client.ts";
 import { areas, areaTypes, workItems } from "../db/schema.ts";
 import { isUuid } from "../lib/uuid.ts";
@@ -52,6 +54,7 @@ export async function applyAreaTypes(
   areaId: string,
   input: AreaTypeInput,
   role: "owner" | "editor" | "viewer",
+  actor: Actor,
 ): Promise<Failure | null> {
   const config = await loadConfig(db, workspaceId);
   const current = config.areaTypes.filter((a) => a.areaId === areaId);
@@ -169,6 +172,16 @@ export async function applyAreaTypes(
   }
 
   await db.transaction(async (tx) => {
+    const tracking = await beginTracking(
+      tx,
+      workspaceId,
+      actor,
+      await itemIdsWhere(
+        tx,
+        and(eq(workItems.workspaceId, workspaceId), eq(workItems.areaId, areaId)),
+      ),
+      { cascaded: true, cause: { kind: "area_types_changed", name: null } },
+    );
     for (const from of removed) {
       const target = migrations[from];
       if (target) await convertItems(tx, workspaceId, config, after, from, target, areaId);
@@ -192,6 +205,7 @@ export async function applyAreaTypes(
         });
       }
     }
+    await tracking.finish();
   });
   return null;
 }
