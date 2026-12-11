@@ -13,12 +13,18 @@ export async function createWorld(
   {
     today,
     tokenRateLimit,
+    fetch,
   }: {
+    fetch?: typeof globalThis.fetch | undefined;
     today?: (() => string) | undefined;
     tokenRateLimit?: { limit: number; windowMs: number } | undefined;
   } = {},
 ) {
-  const { app, client, token } = createTestApp(database.db, { today, tokenRateLimit });
+  const { app, client, token } = createTestApp(database.db, {
+    today,
+    tokenRateLimit,
+    ...(fetch && { fetch }),
+  });
   const owner = client();
   await owner.signUp("owner@example.com", "Olga");
   const home = await json<{ id: string }>(await owner.post("/workspaces", { name: "Home" }));

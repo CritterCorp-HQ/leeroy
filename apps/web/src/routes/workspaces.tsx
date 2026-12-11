@@ -22,6 +22,7 @@ import { api } from "../api.ts";
 import { meQuery } from "../session.ts";
 import { AreaDialog } from "../structure/area-dialogs.tsx";
 import { AreaIcon, AreaLink, KeyBadge, useAreas } from "../structure/shared.tsx";
+import { AiSettingsCard } from "./ai-settings.tsx";
 import { WorkspaceNav } from "./workspace-nav.tsx";
 
 export function useWorkspaceId() {
@@ -235,6 +236,8 @@ export function WorkspaceSettingsPage() {
   return (
     <Stack gap="lg">
       <Text>{t("workspace.yourRole", { role: t(`roles.${workspace.role}`) })}</Text>
+
+      {workspace.role === "owner" && <AiSettingsCard />}
 
       {workspace.role === "owner" && (
         <Card withBorder padding="lg">

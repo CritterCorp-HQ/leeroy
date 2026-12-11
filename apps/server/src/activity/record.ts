@@ -167,9 +167,21 @@ export async function beginTracking(
       const alive = new Set(
         await itemIdsWhere(tx, refs.length > 0 ? inArray(workItems.id, refs) : sql`false`),
       );
+      // One millisecond apart, so the entries of one change keep their order in the stream.
+      let tick = (options.now ?? new Date()).getTime();
       for (const { id, change } of changes) {
         const refItemId = change.refItemId && alive.has(change.refItemId) ? change.refItemId : null;
-        await writeChange(tx, workspaceId, id, actor, { ...change, refItemId }, options);
+        await writeChange(
+          tx,
+          workspaceId,
+          id,
+          actor,
+          { ...change, refItemId },
+          {
+            ...options,
+            now: new Date(tick++),
+          },
+        );
       }
     },
   };

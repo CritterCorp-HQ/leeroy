@@ -715,3 +715,25 @@ export const comments = pgTable(
   },
   (t) => [index().on(t.workItemId, t.createdAt, t.id), index().on(t.workspaceId)],
 );
+
+// --- AI connection (ADR 0109, docs/domain/ai.md) -----------------------------------------------
+
+/** The workspace's connection to an OpenAI-compatible API; at most one per workspace. */
+export const aiConnections = pgTable("ai_connections", {
+  workspaceId: uuid()
+    .primaryKey()
+    .references(() => workspaces.id, { onDelete: "cascade" }),
+  baseUrl: text().notNull(),
+  /** The API key sealed with `APP_SECRET` (`SecretBox`); never returned. Null: no key. */
+  apiKeyCipher: text(),
+  model: text().notNull(),
+  enabled: boolean().notNull().default(true),
+  /** Appended to the fixed prompts of every AI feature. */
+  hints: text().notNull().default(""),
+  /** The language AI-written texts are written in (`de` or `en`). */
+  language: text().notNull().default("de"),
+  lastError: text(),
+  lastErrorAt: timestamp({ withTimezone: true }),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
