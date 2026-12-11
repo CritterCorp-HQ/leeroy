@@ -75,16 +75,16 @@ than the app's own is refused (403): browsers can't use the endpoint from a fore
 
 ## Tools
 
-| Tool               | Does                                                                                                                                                                                                                   | Claim (of its route)            |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
-| `list_structure`   | Areas (key, sub-areas, allowed types) and projects; archived ones with `includeArchived`                                                                                                                               | `structure:read`                |
-| `list_types`       | Types with their statuses, status groups and weight scales                                                                                                                                                             | `config:read` (whole workspace) |
-| `find_work_items`  | Filter by text, area, sub-area, project, type, status, status group, assignee, priority, label, blocked, blocking, parent, due dates, saved view; `limit` (50, max 200) and `offset`, result has `total` and `hasMore` | `work_items:read`               |
-| `get_work_item`    | One work item in full: description, parent, children, relations, `blocked`, `blocking`                                                                                                                                 | `work_items:read`               |
-| `create_work_item` | Create one in an area (default type and first status unless given)                                                                                                                                                     | `work_items:write`              |
-| `update_work_item` | Change fields; `null` removes an optional value; `addLabels` / `removeLabels`; `parent`; `area` moves                                                                                                                  | `work_items:write`              |
-| `set_relation`     | `blocks`, `blocked_by`, `relates_to`, `duplicate_of` or `duplicated_by` between two work items (replaces)                                                                                                              | `work_items:write`              |
-| `remove_relation`  | Remove the relation between two work items                                                                                                                                                                             | `work_items:write`              |
+| Tool               | Does                                                                                                                                                                                                                   | Claim (of its route) |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
+| `list_structure`   | Areas (key, sub-areas, allowed types) and projects; archived ones with `includeArchived`                                                                                                                               | `structure:read`     |
+| `list_types`       | Types with their statuses, status groups and weight scales                                                                                                                                                             | `config:read`        |
+| `find_work_items`  | Filter by text, area, sub-area, project, type, status, status group, assignee, priority, label, blocked, blocking, parent, due dates, saved view; `limit` (50, max 200) and `offset`, result has `total` and `hasMore` | `work_items:read`    |
+| `get_work_item`    | One work item in full: description, parent, children, relations, `blocked`, `blocking`                                                                                                                                 | `work_items:read`    |
+| `create_work_item` | Create one in an area (default type and first status unless given)                                                                                                                                                     | `work_items:write`   |
+| `update_work_item` | Change fields; `null` removes an optional value; `addLabels` / `removeLabels`; `parent`; `area` moves                                                                                                                  | `work_items:write`   |
+| `set_relation`     | `blocks`, `blocked_by`, `relates_to`, `duplicate_of` or `duplicated_by` between two work items (replaces)                                                                                                              | `work_items:write`   |
+| `remove_relation`  | Remove the relation between two work items                                                                                                                                                                             | `work_items:write`   |
 
 Deleting, and changing areas, sub-areas, projects, types or views, are not offered. There are no
 resources or prompts, only tools.
@@ -96,8 +96,8 @@ of that name (`status: "Done"` is the Done status of every type); in changes it 
 context (the status within the work item's type, the sub-area within its area). A label that
 doesn't exist is an error, never created. Names are read with the token itself, so they never
 reveal anything outside its scope. A token without the claim for a lookup gets that claim's error;
-use ids then (a token limited to areas has no `config:read`, so type, status and weight names
-can't be resolved for it and it sees ids; creating with the area's default type works).
+use ids then. Resolving type, status and weight names needs `config:read`, which a token limited
+to areas may have too: it then sees only the types its areas allow.
 
 **Which tools a token sees.** `tools/list` shows only the tools whose routes the token's claims
 open, to keep the model from trying what is refused. That is a convenience: every call is

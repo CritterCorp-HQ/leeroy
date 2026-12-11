@@ -317,7 +317,7 @@ describe("claims", () => {
     expect((await deleter.delete(`${home}/work-items/${hlItem.id}`)).status).toBe(204);
   });
 
-  it("gives config to a token for the whole workspace only", async () => {
+  it("lets a token for the whole workspace manage config, and an area-limited one only read it", async () => {
     const { world, home, hl, tokenFor } = await setup();
     const whole = await tokenFor(world.owner, ["config:read", "config:write"]);
     expect((await whole.get(`${home}/work-item-types`)).status).toBe(200);
@@ -328,10 +328,81 @@ describe("claims", () => {
     ).not.toBe(403);
 
     const limited = await tokenFor(world.owner, ["config:read", "config:write"], [hl.id]);
-    const res = await limited.get(`${home}/work-item-types`);
-    expect(res.status).toBe(403);
-    expect(await json(res)).toEqual({ error: "scope_too_narrow" });
-    expect((await limited.get(`${home}/weight-scales`)).status).toBe(403);
+    expect((await limited.get(`${home}/work-item-types`)).status).toBe(200);
+    expect((await limited.get(`${home}/weight-scales`)).status).toBe(200);
+    const types = await json<{ id: string }[]>(await world.owner.get(`${home}/work-item-types`));
+    const typeId = types[0]?.id as string;
+    expect((await limited.get(`${home}/work-item-types/${typeId}`)).status).toBe(200);
+    for (const res of [
+      await limited.get(`${home}/work-item-types/${typeId}/usage`),
+      await limited.post(`${home}/weight-scales`, { name: "T-shirt", steps: [{ name: "S" }] }),
+      await limited.post(`${home}/work-item-types`, {
+        name: "Epic",
+        icon: "IconStack2",
+        color: "blue",
+      }),
+      await limited.patch(`${home}/work-item-types/${typeId}`, { name: "Renamed" }),
+    ]) {
+      expect(res.status).toBe(403);
+      expect(await json(res)).toEqual({ error: "scope_too_narrow" });
+    }
+  });
+
+  it("shows an area-limited token only the types of its areas, counted in its areas", async () => {
+    const { world, home, hl, di, item, tokenFor } = await setup();
+    // A type that only Dienste allows, with a scale that only it uses.
+    const scaleRes = await world.owner.post(`${home}/weight-scales`, {
+      name: "Secret scale",
+      steps: [
+        { label: "S", value: 1 },
+        { label: "L", value: 3 },
+      ],
+    });
+    expect(scaleRes.status, await scaleRes.clone().text()).toBe(201);
+    const scale = await json<{ id: string }>(scaleRes);
+    const specialRes = await world.owner.post(`${home}/work-item-types`, {
+      name: "Special",
+      icon: "IconStack2",
+      color: "blue",
+      weightScaleId: scale.id,
+    });
+    expect(specialRes.status, await specialRes.clone().text()).toBe(201);
+    const special = await json<{ id: string }>(specialRes);
+    const allowed = await json<{ id: string; allowedTypes: { typeId: string }[] }[]>(
+      await world.owner.get(`${home}/areas`),
+    );
+    const patched = await world.owner.patch(`${home}/areas/${di.id}`, {
+      allowedTypeIds: [
+        ...(allowed.find((a) => a.id === di.id)?.allowedTypes ?? []).map((t) => t.typeId),
+        special.id,
+      ],
+    });
+    expect(patched.status, await patched.clone().text()).toBe(200);
+    await item(hl.id, "Second in Homelab");
+
+    const read = (id: string) => tokenFor(world.owner, ["config:read"], [id]);
+    const names = async (client: Awaited<ReturnType<typeof read>>) =>
+      (await json<{ name: string }[]>(await client.get(`${home}/work-item-types`))).map(
+        (t) => t.name,
+      );
+    expect(await names(await read(di.id))).toContain("Special");
+    const limited = await read(hl.id);
+    expect(await names(limited)).not.toContain("Special");
+    expect((await limited.get(`${home}/work-item-types/${special.id}`)).status).toBe(404);
+    expect(JSON.stringify(await json(await limited.get(`${home}/weight-scales`)))).not.toContain(
+      "Secret scale",
+    );
+    expect((await limited.get(`${home}/weight-scales/${scale.id}`)).status).toBe(404);
+
+    // Counts cover only the token's areas (Homelab has two work items, Dienste one).
+    const counts = async (client: Awaited<ReturnType<typeof read>>) =>
+      (await json<{ workItemCount: number }[]>(await client.get(`${home}/work-item-types`))).reduce(
+        (sum, t) => sum + t.workItemCount,
+        0,
+      );
+    expect(await counts(limited)).toBe(2);
+    expect(await counts(await read(di.id))).toBe(1);
+    expect(await counts(await tokenFor(world.owner, ["config:read"]))).toBe(3);
   });
 });
 

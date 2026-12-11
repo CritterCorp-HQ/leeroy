@@ -6,12 +6,14 @@
  * transaction (archived areas included) or answer 409 with the numbers the dialog shows.
  */
 import {
+  type AreaScope,
   ATTRIBUTE_RULES,
   ATTRIBUTES,
   type Attribute,
   COLOR_NAMES,
   clearAttributes,
   hasValue,
+  inScope,
   isCompleteMapping,
   isCompleteOrder,
   MAX_STATUSES_PER_TYPE,
@@ -36,6 +38,7 @@ import type { ApiEnv, authMiddleware } from "../auth/middleware.ts";
 import type { Database } from "../db/client.ts";
 import { areas, areaTypes, statuses, workItems, workItemTypes } from "../db/schema.ts";
 import { uniqueViolation } from "../lib/db-errors.ts";
+import { areaCondition } from "../lib/scope.ts";
 import { isUuid } from "../lib/uuid.ts";
 import { jsonBody } from "../lib/validate.ts";
 import {
@@ -108,10 +111,13 @@ const nameTaken = {
 };
 
 /**
- * Types, statuses and scales apply to every area (and their counts span them), so a token needs
- * the whole workspace for them (ADR 0103).
+ * Types, statuses and scales apply to every area, so changing them needs the whole workspace
+ * (ADR 0103). Reading the list and one type is open to a token limited to areas (ADR 0106): it
+ * sees the types its areas allow, with counts of its areas only. Usage spans every area and stays
+ * whole-workspace.
  */
 const CONFIG_READ = { claim: "config:read", wholeWorkspace: true } as const;
+const CONFIG_READ_SCOPED = "config:read" as const;
 const CONFIG_WRITE = { claim: "config:write", wholeWorkspace: true } as const;
 
 export function typeRoutes({
@@ -122,19 +128,26 @@ export function typeRoutes({
   mw: ReturnType<typeof authMiddleware>;
 }) {
   /** The API shape of a type: its configuration plus how much it is used. */
-  async function presentTypes(workspaceId: string) {
+  async function presentTypes(workspaceId: string, scope: AreaScope = null) {
     const config = await loadConfig(db, workspaceId);
     const counts = await db
       .select({ typeId: workItems.typeId, n: sql<number>`count(*)::int` })
       .from(workItems)
-      .where(eq(workItems.workspaceId, workspaceId))
+      .where(and(eq(workItems.workspaceId, workspaceId), areaCondition(workItems.areaId, scope)))
       .groupBy(workItems.typeId);
     const byType = new Map(counts.map((row) => [row.typeId, row.n]));
-    return config.types.map((type) => ({ ...type, workItemCount: byType.get(type.id) ?? 0 }));
+    // With a scope: the types an area of the scope allows, or that its work items still have.
+    const visible = (typeId: string) =>
+      scope === null ||
+      byType.has(typeId) ||
+      config.areaTypes.some((a) => a.typeId === typeId && inScope(scope, a.areaId));
+    return config.types
+      .filter((type) => visible(type.id))
+      .map((type) => ({ ...type, workItemCount: byType.get(type.id) ?? 0 }));
   }
 
-  async function presentType(workspaceId: string, typeId: string) {
-    return (await presentTypes(workspaceId)).find((t) => t.id === typeId);
+  async function presentType(workspaceId: string, typeId: string, scope: AreaScope = null) {
+    return (await presentTypes(workspaceId, scope)).find((t) => t.id === typeId);
   }
 
   /** Per attribute: how many work items of the type have a value, and how many lack one. */
@@ -172,8 +185,8 @@ export function typeRoutes({
       // --- Types -----------------------------------------------------------------
       .get(
         "/:workspaceId/work-item-types",
-        requireWorkspaceRole("viewer", CONFIG_READ),
-        async (c) => c.json(await presentTypes(c.get("workspace").id)),
+        requireWorkspaceRole("viewer", CONFIG_READ_SCOPED),
+        async (c) => c.json(await presentTypes(c.get("workspace").id, c.get("areaScope"))),
       )
       .post(
         "/:workspaceId/work-item-types",
@@ -245,10 +258,12 @@ export function typeRoutes({
       )
       .get(
         "/:workspaceId/work-item-types/:typeId",
-        requireWorkspaceRole("viewer", CONFIG_READ),
+        requireWorkspaceRole("viewer", CONFIG_READ_SCOPED),
         async (c) => {
           const typeId = c.req.param("typeId");
-          const type = isUuid(typeId) && (await presentType(c.get("workspace").id, typeId));
+          const type =
+            isUuid(typeId) &&
+            (await presentType(c.get("workspace").id, typeId, c.get("areaScope")));
           return type ? c.json(type) : c.json(notFound, 404);
         },
       )

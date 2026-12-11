@@ -246,17 +246,43 @@ describe("claims", () => {
     ).toBe(200);
   });
 
-  it("names the missing claim and says when a whole-workspace token is needed", async () => {
-    const { world, mint, hl, callTool } = await setup();
+  it("names the missing claim", async () => {
+    const { world, mint, callTool } = await setup();
     const readOnly = await mint(world.owner, ["work_items:read"]);
     const denied = await callTool(readOnly, "create_work_item", { area: "HL", title: "x" });
     expect(denied).toEqual({
       ok: false,
       text: expect.stringContaining('claim "structure:read"'),
     });
-    const limited = await mint(world.owner, ["config:read"], [hl.id]);
-    const narrow = await callTool(limited, "list_types");
-    expect(narrow).toEqual({ ok: false, text: expect.stringContaining("whole workspace") });
+  });
+
+  it("lets a token limited to areas use names of types, statuses and weights", async () => {
+    const { world, mint, hl, callTool, mustCall } = await setup();
+    const secret = await mint(
+      world.owner,
+      ["work_items:read", "work_items:write", "structure:read", "config:read"],
+      [hl.id],
+    );
+    const types = await mustCall(secret, "list_types");
+    expect(types.types.map((t: { name: string }) => t.name)).toContain("Task");
+    const created = await mustCall(secret, "create_work_item", {
+      area: "HL",
+      title: "By names",
+      type: "task",
+      status: "todo",
+      weight: "medium",
+    });
+    expect(created.status).toMatchObject({ name: "Todo", group: "unstarted" });
+    expect(created.type.name).toBe("Task");
+    const found = await mustCall(secret, "find_work_items", { status: "todo" });
+    expect(found.items.map((i: { identifier: string }) => i.identifier)).toEqual([
+      created.identifier,
+    ]);
+    const unknown = await callTool(secret, "update_work_item", {
+      item: created.identifier,
+      status: "Nope",
+    });
+    expect(unknown.ok).toBe(false);
   });
 
   it("can't create with work_items:write alone when names need other claims, but ids work", async () => {
