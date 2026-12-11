@@ -96,7 +96,7 @@ export function WorkItemDetailView({
 
 function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => void }) {
   const { t } = useTranslation();
-  const { date, calendarDate } = useFormat();
+  const { date, calendarDate, dateTime } = useFormat();
   const workspaceId = useWorkspaceId();
   const { canWrite } = useAccess();
   const types = useWorkItemTypes();
@@ -283,6 +283,20 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
                   {t("common.save")}
                 </Button>
               </Group>
+            )}
+            {item.origin && (
+              <Text size="sm" c="dimmed">
+                {item.origin.intakeId
+                  ? t("workItems.origin", { name: item.origin.intakeName })
+                  : t("workItems.originDeleted")}
+                {(item.origin.submitterName || item.origin.submitterEmail) &&
+                  ` ${t("workItems.originBy", {
+                    who: [item.origin.submitterName, item.origin.submitterEmail]
+                      .filter(Boolean)
+                      .join(" "),
+                  })}`}
+                {item.origin.submittedAt && ` · ${dateTime(item.origin.submittedAt)}`}
+              </Text>
             )}
             <ChildrenSection
               item={item}

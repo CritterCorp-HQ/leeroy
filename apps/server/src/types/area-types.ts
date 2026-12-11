@@ -8,7 +8,7 @@ import { z } from "zod";
 import type { Actor } from "../activity/actor.ts";
 import { beginTracking, itemIdsWhere } from "../activity/record.ts";
 import type { Database } from "../db/client.ts";
-import { areas, areaTypes, workItems } from "../db/schema.ts";
+import { areas, areaTypes, intakes, workItems } from "../db/schema.ts";
 import { isUuid } from "../lib/uuid.ts";
 import {
   type Config,
@@ -115,6 +115,12 @@ export async function applyAreaTypes(
     );
     const counts = new Map<string, number>();
     for (const item of items) counts.set(item.typeId, (counts.get(item.typeId) ?? 0) + 1);
+    // Intakes of the area with a removed type need a type to move to as well.
+    const intakeRows = await db
+      .select({ typeId: intakes.typeId })
+      .from(intakes)
+      .where(and(eq(intakes.areaId, areaId), inArray(intakes.typeId, removed)));
+    for (const row of intakeRows) counts.set(row.typeId, (counts.get(row.typeId) ?? 0) + 1);
     const missing = [...counts].filter(([typeId]) => {
       const target = migrations[typeId];
       return !target || !nextIds.includes(target);
@@ -185,6 +191,17 @@ export async function applyAreaTypes(
     for (const from of removed) {
       const target = migrations[from];
       if (target) await convertItems(tx, workspaceId, config, after, from, target, areaId);
+    }
+    for (const from of removed) {
+      const target = migrations[from];
+      const status = target
+        ? findType(after, target)?.statuses.find((s) => s.isDefault)
+        : undefined;
+      if (target && status)
+        await tx
+          .update(intakes)
+          .set({ typeId: target, statusId: status.id })
+          .where(and(eq(intakes.areaId, areaId), eq(intakes.typeId, from)));
     }
     await tx.delete(areaTypes).where(eq(areaTypes.areaId, areaId));
     await tx.insert(areaTypes).values(nextRows.map((row) => ({ workspaceId, ...row })));

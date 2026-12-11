@@ -6,6 +6,7 @@ import { createAuth } from "./auth/auth.ts";
 import { loadConfig } from "./config.ts";
 import { createDatabase } from "./db/client.ts";
 import { runMigrations } from "./db/migrate.ts";
+import { INTAKE_JOB, intakeJobHandler } from "./intake/processing.ts";
 import { JobWorker } from "./jobs/worker.ts";
 import { trustedProxies } from "./lib/client-ip.ts";
 import { appOrigin } from "./lib/csrf.ts";
@@ -51,6 +52,7 @@ const app = createApp({
 });
 // Handlers are registered per kind by the features that enqueue jobs (ADR 0107).
 const jobs = new JobWorker({ db, log });
+jobs.register(INTAKE_JOB, intakeJobHandler({ db }));
 jobs.start();
 const server = serve({ fetch: app.fetch, port: config.PORT }, ({ port }) => {
   log.info({ port, url: config.APP_URL, version: config.APP_VERSION }, "Leeroy is listening");

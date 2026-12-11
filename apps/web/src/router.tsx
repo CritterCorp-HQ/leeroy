@@ -46,6 +46,8 @@ import { queryClient } from "./query-client.ts";
 import { AccountPage } from "./routes/account.tsx";
 import { ApiTokensPage } from "./routes/api-tokens.tsx";
 import { LoginPage, SetupPage } from "./routes/auth.tsx";
+import { IntakePage } from "./routes/intake-page.tsx";
+import { IntakesPage } from "./routes/intakes.tsx";
 import { InvitePage } from "./routes/invite.tsx";
 import { MembersPage } from "./routes/members.tsx";
 import { SystemPage } from "./routes/system.tsx";
@@ -167,6 +169,13 @@ const inviteRoute = createRoute({
   getParentRoute: () => publicRoute,
   path: "/invite/$token",
   component: InvitePage,
+});
+
+// The public intake form: no layout, no sign-in (ADR 0110).
+const intakeRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/intake/$token",
+  component: IntakePage,
 });
 
 // --- Authenticated app --------------------------------------------------------
@@ -384,6 +393,11 @@ const workspaceSettingsRoute = createRoute({
   path: "/settings",
   component: WorkspaceSettingsPage,
 });
+const intakesRoute = createRoute({
+  getParentRoute: () => workspaceRoute,
+  path: "/intakes",
+  component: IntakesPage,
+});
 const membersRoute = createRoute({
   getParentRoute: () => workspaceRoute,
   path: "/members",
@@ -570,6 +584,7 @@ const usersRoute = createRoute({
 export const router = createRouter({
   routeTree: rootRoute.addChildren([
     publicRoute.addChildren([setupRoute, loginRoute, inviteRoute]),
+    intakeRoute,
     appRoute.addChildren([
       indexRoute,
       workspacesRoute,
@@ -588,6 +603,7 @@ export const router = createRouter({
         typeRoute,
         scalesRoute,
         membersRoute,
+        intakesRoute,
         apiTokensRoute,
         workspaceSettingsRoute,
       ]),

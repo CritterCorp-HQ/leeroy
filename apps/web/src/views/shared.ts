@@ -149,6 +149,13 @@ export function effectiveState(search: ViewSearch, view: SavedView | undefined) 
 
 /** Everything the filter, the groups and the rows look up: types, areas, members, … */
 export function useReferenceData() {
+  const { t } = useTranslation();
+  const workspaceId = useWorkspaceId();
+  const intakes = useQuery({
+    queryKey: ["workspaces", workspaceId, "intakes"],
+    queryFn: async () =>
+      ok(await api.workspaces[":workspaceId"].intakes.$get({ param: { workspaceId } }), t),
+  });
   const types = useWorkItemTypes();
   const areas = useAreas();
   const archivedAreas = useAreas(true);
@@ -171,6 +178,7 @@ export function useReferenceData() {
       archivedProjects: archivedProjects.data ?? [],
       labels: labels.data ?? [],
       members: members.data ?? [],
+      intakes: intakes.data ?? [],
       scales: scales.data ?? [],
       statusById: new Map(
         typeList.flatMap((type) => type.statuses.map((status) => [status.id, { status, type }])),
@@ -187,6 +195,7 @@ export function useReferenceData() {
     labels.data,
     members.data,
     members.isSuccess,
+    intakes.data,
     scales.data,
   ]);
 }

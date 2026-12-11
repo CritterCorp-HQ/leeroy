@@ -3,6 +3,7 @@ import { Box, Divider, NavLink, Stack, Text, Title } from "@mantine/core";
 import {
   IconCategory,
   IconHome,
+  IconInbox,
   IconKey,
   IconLayoutGrid,
   IconRuler2,
@@ -23,6 +24,7 @@ type Section =
   | "types"
   | "weight-scales"
   | "members"
+  | "intakes"
   | "api-tokens"
   | "settings";
 
@@ -92,6 +94,12 @@ export function WorkspaceNav({ workspaceId, name }: { workspaceId: string; name:
           icon(IconRuler2),
           "/workspaces/$workspaceId/weight-scales",
           isActive("weight-scales"),
+        )}
+        {link(
+          t("workspace.intakes"),
+          icon(IconInbox),
+          "/workspaces/$workspaceId/intakes",
+          isActive("intakes"),
         )}
         {link(
           t("workspace.members"),

@@ -484,11 +484,19 @@ export const workItems = pgTable(
     /** Deleting a parent keeps its children; they lose their parent. */
     parentId: uuid().references((): AnyPgColumn => workItems.id, { onDelete: "set null" }),
     createdBy: text().references(() => users.id, { onDelete: "set null" }),
+    /** Set for work items an intake created (ADR 0110); not editable, goes with the work item. */
+    originIntakeId: uuid().references((): AnyPgColumn => intakes.id, { onDelete: "set null" }),
+    /** The intake's name at the time; also what is left when the intake was deleted. */
+    originIntakeName: text(),
+    originSubmitterName: text(),
+    originSubmitterEmail: text(),
+    originSubmittedAt: timestamp({ withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
     uniqueIndex("work_items_area_number").on(t.areaId, t.number),
+    index().on(t.originIntakeId),
     index().on(t.parentId),
     index().on(t.workspaceId),
     index().on(t.subAreaId),
@@ -669,8 +677,7 @@ export const activityEntries = pgTable(
     actorKind: actorKind().notNull(),
     userId: text().references(() => users.id, { onDelete: "set null" }),
     apiTokenId: uuid().references(() => apiTokens.id, { onDelete: "set null" }),
-    /** Intake of an `intake` actor; the foreign key follows with the intake table (LR-4). */
-    intakeId: uuid(),
+    intakeId: uuid().references((): AnyPgColumn => intakes.id, { onDelete: "set null" }),
     /** The actor's name when the entry was made. */
     actorName: text().notNull(),
     apiTokenName: text(),
@@ -701,8 +708,7 @@ export const comments = pgTable(
     actorKind: actorKind().notNull(),
     userId: text().references(() => users.id, { onDelete: "set null" }),
     apiTokenId: uuid().references(() => apiTokens.id, { onDelete: "set null" }),
-    /** Intake of an `intake` author; the foreign key follows with the intake table (LR-4). */
-    intakeId: uuid(),
+    intakeId: uuid().references((): AnyPgColumn => intakes.id, { onDelete: "set null" }),
     actorName: text().notNull(),
     apiTokenName: text(),
     /** Markdown, ≤ 10,000 characters; null for system comments. */
@@ -737,3 +743,80 @@ export const aiConnections = pgTable("ai_connections", {
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
+
+// --- Intake (ADR 0110, docs/domain/intake.md) ----------------------------------------------------
+
+/** `pending` waits for the job, `processed` became a work item (or comment), `failed` needs an owner. */
+export const submissionStatus = pgEnum("submission_status", ["pending", "processed", "failed"]);
+
+/**
+ * Receives submissions from people without an account and turns each into a work item. Belongs to
+ * one area or one sub-area (fixed: another target is a new intake). Only the `form` kind exists.
+ */
+export const intakes = pgTable(
+  "intakes",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    /** Internal; never shown publicly. */
+    name: text().notNull(),
+    kind: text().notNull().default("form"),
+    areaId: uuid()
+      .notNull()
+      .references(() => areas.id, { onDelete: "cascade" }),
+    /** Set for a sub-area intake. */
+    subAreaId: uuid().references(() => subAreas.id, { onDelete: "cascade" }),
+    typeId: uuid()
+      .notNull()
+      .references(() => workItemTypes.id),
+    statusId: uuid()
+      .notNull()
+      .references(() => statuses.id),
+    enabled: boolean().notNull().default(true),
+    dailyLimit: integer().notNull().default(100),
+    /** SHA-256 of the link token (lookup); the token itself is only kept sealed in `tokenCipher`. */
+    tokenHash: text().notNull().unique(),
+    /** The token sealed with `APP_SECRET` so owners can retrieve the link; null if it can't be read. */
+    tokenCipher: text(),
+    formTitle: text().notNull(),
+    formEmoji: text(),
+    formExplanation: text().notNull().default(""),
+    nameMode: text().notNull().default("optional"),
+    emailMode: text().notNull().default("optional"),
+    /** A submission came from a private address although no proxy is trusted (a proxy in front?). */
+    sawPrivateSourceAt: timestamp({ withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex("intakes_workspace_name").on(t.workspaceId, sql`lower(${t.name})`)],
+);
+
+/**
+ * A submission, stored unchanged before it is processed in the background. Processed ones stay in
+ * the log for 30 days; failed ones until an owner processes them again or discards them.
+ */
+export const intakeSubmissions = pgTable(
+  "intake_submissions",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    intakeId: uuid()
+      .notNull()
+      .references(() => intakes.id, { onDelete: "cascade" }),
+    title: text().notNull(),
+    text: text().notNull().default(""),
+    name: text(),
+    email: text(),
+    status: submissionStatus().notNull().default("pending"),
+    /** The work item it became (or the one it was recorded on as a repeat report). */
+    workItemId: uuid().references(() => workItems.id, { onDelete: "set null" }),
+    /** `created` or `repeat`. */
+    outcome: text(),
+    /** Identifier of that work item at the time. */
+    workItemIdentifier: text(),
+    error: text(),
+    createdAt: createdAt(),
+    processedAt: timestamp({ withTimezone: true }),
+  },
+  (t) => [index().on(t.intakeId, t.createdAt), index().on(t.workspaceId, t.status)],
+);

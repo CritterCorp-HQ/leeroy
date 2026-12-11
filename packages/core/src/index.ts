@@ -1,6 +1,7 @@
 export * from "./activity.ts";
 export * from "./ai.ts";
 export * from "./api-tokens.ts";
+export * from "./intake.ts";
 export * from "./jobs.ts";
 export * from "./password.ts";
 export * from "./projects.ts";

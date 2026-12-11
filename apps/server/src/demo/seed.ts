@@ -113,6 +113,7 @@ export async function seedDemo({
   });
   await call(owner, "POST", `/workspaces/${main.id}/invitations`, dataset.invitation);
   await seedActivity({ db, owner, partner, workspaceId: main.id, dataset });
+  await seedIntake({ owner, workspaceId: main.id });
 
   return { workspaces: 2 };
 }
@@ -447,4 +448,33 @@ async function seedActivity({
   });
   await shift(1);
   await call(owner, "DELETE", `${base}/labels/${retired.id}`);
+}
+
+/**
+ * A form intake on the homelab area, with a submission that waits for the job worker (it runs
+ * with the demo server), so the first start shows what comes in through an intake.
+ */
+async function seedIntake({ owner, workspaceId }: { owner: ApiClient; workspaceId: string }) {
+  const base = `/workspaces/${workspaceId}`;
+  const areas = await call<{ id: string; key: string }[]>(owner, "GET", `${base}/areas`);
+  const types = await call<TypeInfo[]>(owner, "GET", `${base}/work-item-types`);
+  const issue = types.find((t) => t.name === "Issue") ?? types[0];
+  const home = areas.find((a) => a.key === "HL");
+  if (!issue || !home) return;
+  const made = await call<{ token: string }>(owner, "POST", `${base}/intakes`, {
+    name: "Probleme im Homelab",
+    areaId: home.id,
+    typeId: issue.id,
+    statusId: issue.statuses[0]?.id,
+    formTitle: "Problem melden",
+    formEmoji: "🛠️",
+    formExplanation: "Etwas im **Homelab** funktioniert nicht? Beschreibe kurz, was du siehst.",
+    nameMode: "optional",
+    emailMode: "optional",
+  });
+  await call(owner, "POST", `/intake/${made.token}`, {
+    title: "WLAN im Arbeitszimmer bricht ab",
+    text: "Seit gestern Abend, vor allem wenn der Staubsauger läuft.",
+    name: "Oma Ilse",
+  });
 }
