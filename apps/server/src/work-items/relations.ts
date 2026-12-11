@@ -121,7 +121,7 @@ const summary = ({ parentId: _parentId, ...rest }: Node): ItemSummary => rest;
 /**
  * The derived values of the list: parent, children progress, blocked and blocking. Parent and
  * children count only work items in `scope`; blocked and blocking come from all relations, without
- * saying which work item blocks (issue #10).
+ * saying which work item blocks (LR-18).
  */
 export function derived(graph: Graph, itemId: string, scope: AreaScope = null) {
   const node = graph.nodes.get(itemId);

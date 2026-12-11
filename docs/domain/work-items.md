@@ -49,7 +49,7 @@ request needs a new `weightStepId` (422 `missing_required`). The target type mus
 the target area (422 `type_not_allowed`): moving into an area that doesn't allow the type works
 only together with a new `typeId`. An explicit `statusId` or `weightStepId` in the request wins.
 
-## Configurable types (#8)
+## Configurable types (LR-16)
 
 Owners manage types, statuses and attribute rules ("Manage → Types"); editors and viewers read.
 
@@ -78,7 +78,7 @@ Owners manage types, statuses and attribute rules ("Manage → Types"); editors 
 - Statuses of the migrations apply to work items in archived areas too; each runs in one
   transaction.
 
-## Weight scales (#9)
+## Weight scales (LR-17)
 
 Owners manage scales ("Manage → Weight scales"); everyone reads. A scale has a name (≤ 50, unique),
 an optional unit (≤ 10) and 2–20 steps: label (≤ 20, unique in the scale) and either a number on

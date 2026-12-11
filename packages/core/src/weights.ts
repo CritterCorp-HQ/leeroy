@@ -1,4 +1,4 @@
-/** Rules for weight scales: validation, the effective scale, mappings and sums (#9). Pure. */
+/** Rules for weight scales: validation, the effective scale, mappings and sums (LR-17). Pure. */
 import { normalizeName } from "./structure.ts";
 
 export const MAX_SCALE_NAME_LENGTH = 50;

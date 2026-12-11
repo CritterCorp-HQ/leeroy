@@ -419,7 +419,7 @@ export const statuses = pgTable(
   ],
 );
 
-/** A type allowed in an area, with the area's optional weight scale override (#8, #9). */
+/** A type allowed in an area, with the area's optional weight scale override (LR-16, LR-17). */
 export const areaTypes = pgTable(
   "area_types",
   {

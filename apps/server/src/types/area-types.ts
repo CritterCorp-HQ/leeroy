@@ -1,5 +1,5 @@
 /**
- * Which types an area allows, its default type and its weight scale overrides (#8, #9).
+ * Which types an area allows, its default type and its weight scale overrides (LR-16, LR-17).
  * Called by the area PATCH; the whole change runs in one transaction.
  */
 import { firstAllowedType, isCompleteMapping } from "@leeroy/core";

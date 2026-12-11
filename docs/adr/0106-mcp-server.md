@@ -5,7 +5,7 @@
 
 ## Context
 
-AI should read and change Leeroy's data without an adapter to run (R10, #13).
+AI should read and change Leeroy's data without an adapter to run (R10, LR-21).
 [ADR 0103](0103-api-tokens-and-mcp.md) decided that MCP is built in, uses the API tokens and goes
 through the same authorization layer as the REST API. What remains is how: which protocol
 implementation, how a tool reaches the data without a second set of rules, and how the endpoint
@@ -75,5 +75,5 @@ behaves behind a reverse proxy and next to browsers.
 - Configuration is readable by area-limited tokens in a filtered form (see above); what that
   reveals beyond its areas is at most the name of a type or scale that one of its areas allows.
 - Hosted clients that only speak OAuth (Claude Desktop, claude.ai) can't use a pasted token; an
-  OAuth flow that issues the same tokens follows in #41.
+  OAuth flow that issues the same tokens follows in LR-35.
 - The endpoint is security work and is reviewed like the rest of the authorization layer.

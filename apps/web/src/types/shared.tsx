@@ -153,7 +153,7 @@ export interface StepUse {
 
 /**
  * "Where do these weights go?": every step in use of the old scale needs a step of the new one
- * (prefilled by label, then number) or none. Used wherever a scale changes (#9).
+ * (prefilled by label, then number) or none. Used wherever a scale changes (LR-17).
  */
 export function MappingDialog({
   opened,
