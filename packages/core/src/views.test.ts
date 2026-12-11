@@ -298,3 +298,50 @@ describe("sorting and nesting", () => {
     expect(arrangeItems(items, "flat", compare)).toHaveLength(4);
   });
 });
+
+describe("origin filters", () => {
+  const base = {
+    identifier: "HL-1",
+    title: "t",
+    areaId: "a",
+    subAreaId: null,
+    projectId: null,
+    typeId: "t",
+    statusId: "s",
+    statusGroup: "backlog",
+    assigneeId: null,
+    priority: "none",
+    labelIds: [],
+    weightStepId: null,
+    startDate: null,
+    dueDate: null,
+    parentId: null,
+    childCount: 0,
+    blocked: false,
+    blocking: false,
+  } as const;
+  const ctx = { today: "2026-12-11", userId: null };
+  const intake = "11111111-1111-4111-8111-111111111111";
+
+  it("filters by any intake, a specific one and none", () => {
+    const fromIntake = { ...base, originIntakeId: intake, fromIntake: true };
+    const deleted = { ...base, originIntakeId: null, fromIntake: true };
+    expect(matchesFilter(fromIntake, { fromIntake: true }, ctx)).toBe(true);
+    expect(matchesFilter(deleted, { fromIntake: true }, ctx)).toBe(true);
+    expect(matchesFilter(base, { fromIntake: true }, ctx)).toBe(false);
+    expect(matchesFilter(base, { fromIntake: false }, ctx)).toBe(true);
+    expect(matchesFilter(fromIntake, { intakeIds: [intake] }, ctx)).toBe(true);
+    expect(matchesFilter(deleted, { intakeIds: [intake] }, ctx)).toBe(false);
+    expect(matchesFilter(base, { intakeIds: [null] }, ctx)).toBe(true);
+    expect(matchesFilter(fromIntake, { intakeIds: [null] }, ctx)).toBe(false);
+  });
+
+  it("parses them", () => {
+    expect(parseFilter({ fromIntake: true, intakeIds: [intake, null] })).toEqual({
+      ok: true,
+      value: { fromIntake: true, intakeIds: [intake, null] },
+    });
+    expect(parseFilter({ fromIntake: "yes" }).ok).toBe(false);
+    expect(parseFilter({ intakeIds: [] }).ok).toBe(false);
+  });
+});

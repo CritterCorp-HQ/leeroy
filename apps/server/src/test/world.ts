@@ -14,7 +14,9 @@ export async function createWorld(
     today,
     tokenRateLimit,
     fetch,
+    proxies,
   }: {
+    proxies?: readonly string[] | undefined;
     fetch?: typeof globalThis.fetch | undefined;
     today?: (() => string) | undefined;
     tokenRateLimit?: { limit: number; windowMs: number } | undefined;
@@ -24,6 +26,7 @@ export async function createWorld(
     today,
     tokenRateLimit,
     ...(fetch && { fetch }),
+    ...(proxies && { proxies }),
   });
   const owner = client();
   await owner.signUp("owner@example.com", "Olga");

@@ -14,6 +14,7 @@
 | [domain/work-items.md](domain/work-items.md)         | Work items, starter types, labels, screens, API                              |
 | [domain/activity.md](domain/activity.md)             | Activity of work items: what is recorded, merging, actors, timeline API      |
 | [domain/ai.md](domain/ai.md)                         | The workspace AI connection: settings, calls, test                           |
+| [domain/intake.md](domain/intake.md)                 | Intakes: form, link, limits, processing, origin, submission log              |
 | [domain/views.md](domain/views.md)                   | Lists and boards across areas, filters, saved views                          |
 | [integrations/api.md](integrations/api.md)           | The API for other software: tokens, claims, scope, endpoints                 |
 | [integrations/mcp.md](integrations/mcp.md)           | The MCP server for AI: setup for common clients, tools, limits               |

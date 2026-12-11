@@ -138,6 +138,10 @@ export interface WorkItemFilter {
   /** The parent is one of these work items. */
   parentIds?: string[];
   hasChildren?: boolean;
+  /** Came in through an intake (any), or didn't. */
+  fromIntake?: boolean;
+  /** Came in through one of these intakes; `null`: not through an intake. */
+  intakeIds?: (string | null)[];
 }
 
 export const FILTER_KEYS = [
@@ -159,6 +163,8 @@ export const FILTER_KEYS = [
   "hasParent",
   "parentIds",
   "hasChildren",
+  "fromIntake",
+  "intakeIds",
 ] as const satisfies readonly (keyof WorkItemFilter)[];
 export type FilterKey = (typeof FILTER_KEYS)[number];
 
@@ -182,6 +188,10 @@ export interface FilterableItem {
   childCount: number;
   blocked: boolean;
   blocking: boolean;
+  /** The intake the work item came in through; `null` if none (or the intake was deleted). */
+  originIntakeId?: string | null;
+  /** Came in through an intake, also one that was deleted since. */
+  fromIntake?: boolean;
 }
 
 export interface FilterContext {
@@ -239,6 +249,14 @@ export function matchesFilter(
   if (filter.parentIds !== undefined && !filter.parentIds.includes(item.parentId ?? ""))
     return false;
   if (filter.hasChildren !== undefined && item.childCount > 0 !== filter.hasChildren) return false;
+  if (filter.fromIntake !== undefined && (item.fromIntake ?? false) !== filter.fromIntake)
+    return false;
+  if (filter.intakeIds !== undefined) {
+    const origin = item.originIntakeId ?? null;
+    const fromIntake = item.fromIntake ?? origin !== null;
+    const matches = filter.intakeIds.some((id) => (id === null ? !fromIntake : origin === id));
+    if (!matches) return false;
+  }
   return true;
 }
 
@@ -341,6 +359,7 @@ export function parseFilter(value: unknown): ParseResult<WorkItemFilter> {
       case "assigneeIds":
       case "labelIds":
       case "weightStepIds":
+      case "intakeIds":
         result = parseList(raw, key, nullableId);
         break;
       case "statusGroups":
@@ -357,6 +376,7 @@ export function parseFilter(value: unknown): ParseResult<WorkItemFilter> {
       case "blocking":
       case "hasParent":
       case "hasChildren":
+      case "fromIntake":
         result =
           typeof raw === "boolean"
             ? { ok: true, value: raw }

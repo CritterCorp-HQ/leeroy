@@ -110,6 +110,10 @@ function useOptions(data: ReferenceData) {
     none(t("views.noLabel")),
     ...data.labels.map((l) => ({ value: l.id, label: l.name })),
   ];
+  const intakes: Option[] = [
+    none(t("views.noIntake")),
+    ...data.intakes.map((intake) => ({ value: intake.id, label: intake.name })),
+  ];
   const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
   const weights: (Option | OptionGroup)[] = [
     none(t("views.noWeight")),
@@ -135,6 +139,7 @@ function useOptions(data: ReferenceData) {
     priorities,
     labels,
     weights,
+    intakes,
   };
 }
 
@@ -171,7 +176,8 @@ export function FilterDrawer({
       | "assigneeIds"
       | "priorities"
       | "labelIds"
-      | "weightStepIds",
+      | "weightStepIds"
+      | "intakeIds",
     label: string,
     data: (Option | OptionGroup)[],
   ) => (
@@ -187,7 +193,10 @@ export function FilterDrawer({
     />
   );
 
-  const yesNo = (key: "blocked" | "blocking" | "hasParent" | "hasChildren", label: string) => (
+  const yesNo = (
+    key: "blocked" | "blocking" | "hasParent" | "hasChildren" | "fromIntake",
+    label: string,
+  ) => (
     <Stack gap={4}>
       <Text size="sm" fw={500}>
         {label}
@@ -225,6 +234,8 @@ export function FilterDrawer({
         {multi("priorities", t("workItems.priority"), options.priorities)}
         {multi("labelIds", t("workItems.labels"), options.labels)}
         {multi("weightStepIds", t("workItems.weight"), options.weights)}
+        {yesNo("fromIntake", t("views.fromIntake"))}
+        {multi("intakeIds", t("views.intake"), options.intakes)}
         <DateField
           label={t("workItems.startDate")}
           value={filter.startDate}
@@ -437,6 +448,10 @@ function describe(
     );
   if (filter.hasChildren !== undefined)
     add("hasChildren", t("views.hasChildren"), yes(filter.hasChildren));
+  if (filter.fromIntake !== undefined)
+    add("fromIntake", t("views.fromIntake"), yes(filter.fromIntake));
+  if (filter.intakeIds)
+    add("intakeIds", t("views.intake"), names(filter.intakeIds, options.intakes));
   return out;
 }
 

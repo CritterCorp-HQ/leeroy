@@ -117,5 +117,12 @@ describe("seedDemo", () => {
     ).entries.map((e) => e.kind);
     expect(kinds).toContain("comment");
     expect(kinds).toContain("comment_deleted");
+
+    // An intake with a submission waiting for the worker.
+    const intakeList = (await (await owner.get(`/workspaces/${main.id}/intakes`)).json()) as {
+      name: string;
+      pendingCount: number;
+    }[];
+    expect(intakeList).toMatchObject([{ name: "Probleme im Homelab", pendingCount: 1 }]);
   }, 30_000);
 });

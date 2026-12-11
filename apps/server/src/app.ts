@@ -1,4 +1,5 @@
 import { serveStatic } from "@hono/node-server/serve-static";
+import { SOURCE_LIMIT, SOURCE_WINDOW_MS } from "@leeroy/core";
 import { CHANNELS, type UpdaterStatus } from "@leeroy/updater";
 import { APIError } from "better-auth/api";
 import { count, eq, sql } from "drizzle-orm";
@@ -15,10 +16,13 @@ import { sessionRoutes, userAdminRoutes } from "./auth/routes.ts";
 import { tokenRateLimiter } from "./auth/tokens.ts";
 import type { Database } from "./db/client.ts";
 import { users, workspaceMembers, workspaces } from "./db/schema.ts";
+import { publicIntakeRoutes } from "./intake/public.ts";
+import { intakeRoutes } from "./intake/routes.ts";
 import { clientIpMiddleware, type TrustedProxies, trustedProxies } from "./lib/client-ip.ts";
 import type { Today } from "./lib/clock.ts";
 import { type CsrfLog, csrfMiddleware } from "./lib/csrf.ts";
 import type { SecretBox } from "./lib/secret-box.ts";
+import { SlidingWindowLimiter } from "./lib/sliding-window.ts";
 import { jsonBody } from "./lib/validate.ts";
 import { mcpRoutes } from "./mcp/routes.ts";
 import { apiOperations, openApiDocument } from "./openapi.ts";
@@ -73,6 +77,11 @@ export function createApi({
   tokenRateLimit = { limit: 600, windowMs: 60_000 },
 }: AppDeps) {
   const ai = createAiClient({ db, secrets, fetch });
+  // Submissions per intake and source (ADR 0110); in memory, the address is never stored.
+  const sourceLimiter = new SlidingWindowLimiter({
+    windowMs: SOURCE_WINDOW_MS,
+    limit: SOURCE_LIMIT,
+  });
   const mw = authMiddleware({ auth, db, tokenLimiter: tokenRateLimiter(tokenRateLimit) });
   const { requireSession, requireInstanceOwner } = mw;
 
@@ -117,6 +126,7 @@ export function createApi({
     .route("/workspaces", relationRoutes({ db, mw }))
     .route("/workspaces", activityRoutes({ db, mw }))
     .route("/workspaces", aiRoutes({ db, secrets, ai, mw }))
+    .route("/workspaces", intakeRoutes({ db, secrets, sourceLimiter, mw }))
     .route("/workspaces", viewRoutes({ db, mw }))
     .route("/workspaces", apiTokenRoutes({ db, mw }));
 
@@ -216,6 +226,8 @@ export function createApi({
     })
     // The user's own sessions (ADR 0024).
     .route("/account/sessions", sessionRoutes({ db, requireSession }))
+    // Public (ADR 0110): the intake form, reachable by anyone who has the link.
+    .route("/intake", publicIntakeRoutes({ db, sourceLimiter }))
     .route("/admin", admin)
     .route("/", workspaceApi)
     // The versioned API for programs (ADR 0103): the same routes, API tokens accepted.
@@ -249,6 +261,16 @@ export function createApp(deps: AppDeps) {
     }),
   );
   app.all("/api/*", (c) => c.json({ error: "not_found" }, 404));
+
+  // The public intake page (ADR 0110): not indexed, not embeddable, no referrer.
+  app.use("/intake/*", async (c, next) => {
+    await next();
+    c.header("x-robots-tag", "noindex, nofollow");
+    c.header("content-security-policy", "frame-ancestors 'none'");
+    c.header("x-frame-options", "DENY");
+    c.header("referrer-policy", "no-referrer");
+    c.header("cache-control", "no-store");
+  });
 
   if (deps.webDist) {
     const root = deps.webDist;

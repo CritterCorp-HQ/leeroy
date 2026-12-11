@@ -38,7 +38,7 @@ import { memberActor } from "../activity/actor.ts";
 import { beginTracking, itemIdsWhere } from "../activity/record.ts";
 import type { ApiEnv, authMiddleware } from "../auth/middleware.ts";
 import type { Database } from "../db/client.ts";
-import { areas, areaTypes, statuses, workItems, workItemTypes } from "../db/schema.ts";
+import { areas, areaTypes, intakes, statuses, workItems, workItemTypes } from "../db/schema.ts";
 import { uniqueViolation } from "../lib/db-errors.ts";
 import { areaCondition } from "../lib/scope.ts";
 import { isUuid } from "../lib/uuid.ts";
@@ -447,10 +447,15 @@ export function typeRoutes({
               },
               409,
             );
-          const [count] = await db
+          const [workItemCount] = await db
             .select({ n: sql<number>`count(*)::int` })
             .from(workItems)
             .where(eq(workItems.typeId, type.id));
+          const [intakeCount] = await db
+            .select({ n: sql<number>`count(*)::int` })
+            .from(intakes)
+            .where(eq(intakes.typeId, type.id));
+          const count = { n: (workItemCount?.n ?? 0) + (intakeCount?.n ?? 0) };
           const target = parsed.data.targetTypeId
             ? findType(config, parsed.data.targetTypeId)
             : (config.types.find((t) => t.id !== type.id) ?? null);
@@ -478,14 +483,20 @@ export function typeRoutes({
             );
             const afterAreaTypes = [...config.areaTypes];
             const typeAreas = config.areaTypes.filter((a) => a.typeId === type.id);
-            const itemAreas = new Set(
-              (
+            const itemAreas = new Set([
+              ...(
                 await tx
                   .selectDistinct({ areaId: workItems.areaId })
                   .from(workItems)
                   .where(eq(workItems.typeId, type.id))
               ).map((r) => r.areaId),
-            );
+              ...(
+                await tx
+                  .selectDistinct({ areaId: intakes.areaId })
+                  .from(intakes)
+                  .where(eq(intakes.typeId, type.id))
+              ).map((r) => r.areaId),
+            ]);
             const hasTarget = parsed.data.targetTypeId !== undefined;
             // The target becomes allowed where it is needed, and the default where this was.
             for (const area of typeAreas) {
@@ -511,6 +522,13 @@ export function typeRoutes({
             };
             if ((count?.n ?? 0) > 0)
               await convertItems(tx, workspaceId, config, after, type.id, target.id);
+            // Intakes follow: the target type and its default status (as for a new work item).
+            const targetStatus = findType(config, target.id)?.statuses.find((s) => s.isDefault);
+            if (targetStatus)
+              await tx
+                .update(intakes)
+                .set({ typeId: target.id, statusId: targetStatus.id })
+                .where(eq(intakes.typeId, type.id));
             // Areas whose default was this type: the target if given, else the first remaining.
             for (const area of typeAreas) {
               if (config.defaultTypes.get(area.areaId) !== type.id) continue;
@@ -675,7 +693,12 @@ export function typeRoutes({
             .select({ n: sql<number>`count(*)::int` })
             .from(workItems)
             .where(eq(workItems.statusId, status.id));
-          const affected = count?.n ?? 0;
+          // Intakes create work items in a status: they move with the work items.
+          const [intakeCount] = await db
+            .select({ n: sql<number>`count(*)::int` })
+            .from(intakes)
+            .where(eq(intakes.statusId, status.id));
+          const affected = (count?.n ?? 0) + (intakeCount?.n ?? 0);
           const target = type.statuses.find((s) => s.id === parsed.data.targetStatusId);
           if (affected > 0) {
             if (!parsed.data.targetStatusId)
@@ -698,11 +721,16 @@ export function typeRoutes({
               await itemIdsWhere(tx, eq(workItems.statusId, status.id)),
               { cascaded: true, cause: { kind: "status_deleted", name: status.name } },
             );
-            if (target)
+            if (target) {
               await tx
                 .update(workItems)
                 .set({ statusId: target.id })
                 .where(eq(workItems.statusId, status.id));
+              await tx
+                .update(intakes)
+                .set({ statusId: target.id })
+                .where(eq(intakes.statusId, status.id));
+            }
             await tx.delete(statuses).where(eq(statuses.id, status.id));
             await tracking.finish();
           });

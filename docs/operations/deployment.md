@@ -347,3 +347,8 @@ docker compose up -d
 [`.github/e2e/update.sh`](../../.github/e2e/update.sh) does exactly that in CI: deploys
 `compose.yaml` with one image, updates to a second one through the admin API, then switches to
 the Dev channel and updates to a third one, which it pins in `.env`.
+
+The [intake](../domain/intake.md) counts submissions per source address (an IPv6 address by its /64
+prefix) to limit abuse. Without `TRUSTED_PROXIES` behind a reverse proxy every visitor looks like the
+proxy and all of them share one counter of three submissions per fifteen minutes; the intake list
+warns when submissions arrive from a private address.

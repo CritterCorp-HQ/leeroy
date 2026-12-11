@@ -222,6 +222,11 @@ export function workItemRoutes({
     weightStepId: workItems.weightStepId,
     parentId: workItems.parentId,
     createdBy: workItems.createdBy,
+    originIntakeId: workItems.originIntakeId,
+    originIntakeName: workItems.originIntakeName,
+    originSubmitterName: workItems.originSubmitterName,
+    originSubmitterEmail: workItems.originSubmitterEmail,
+    originSubmittedAt: workItems.originSubmittedAt,
     createdAt: workItems.createdAt,
     updatedAt: workItems.updatedAt,
   };
@@ -245,19 +250,42 @@ export function workItemRoutes({
                 rows.map((r) => r.id),
               ),
             );
-    return rows.map(({ areaKey, areaArchivedAt, description: _description, ...row }) => ({
-      ...row,
-      identifier: workItemIdentifier(areaKey, row.number),
-      areaArchived: areaArchivedAt !== null,
-      labelIds: labelRows.filter((l) => l.workItemId === row.id).map((l) => l.labelId),
-    }));
+    return rows.map(
+      ({
+        areaKey,
+        areaArchivedAt,
+        description: _description,
+        originIntakeName,
+        originSubmitterName: _submitterName,
+        originSubmitterEmail: _submitterEmail,
+        originSubmittedAt: _submittedAt,
+        ...row
+      }) => ({
+        ...row,
+        fromIntake: originIntakeName !== null,
+        identifier: workItemIdentifier(areaKey, row.number),
+        areaArchived: areaArchivedAt !== null,
+        labelIds: labelRows.filter((l) => l.workItemId === row.id).map((l) => l.labelId),
+      }),
+    );
   }
 
   /** One work item with its description. */
   async function presentOne(row: ItemRow) {
     const [shaped] = await present([row]);
     if (!shaped) throw new Error("work item not shaped");
-    return { ...shaped, description: row.description };
+    // Who submitted it is only part of the one work item, not of lists.
+    const origin =
+      row.originIntakeName === null
+        ? null
+        : {
+            intakeId: row.originIntakeId,
+            intakeName: row.originIntakeName,
+            submitterName: row.originSubmitterName,
+            submitterEmail: row.originSubmitterEmail,
+            submittedAt: row.originSubmittedAt?.toISOString() ?? null,
+          };
+    return { ...shaped, description: row.description, origin };
   }
 
   /** A work item of the workspace; with a `scope`, one in another area doesn't exist. */
