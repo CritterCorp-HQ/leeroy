@@ -79,6 +79,16 @@ docs/                you are here
   explicit `.ts` import extensions; `tsconfig.base.json` enforces both.
 - **Migrations** run automatically on startup (`drizzle-orm` migrator, SQL files in
   `apps/server/drizzle`). Generate new ones with `pnpm --filter @leeroy/server db:generate`.
+- **Background jobs** (ADR 0107): work after a request has been answered goes into the `jobs`
+  table (`enqueueJob`, workspace-bound, optionally in the same transaction as its cause). A
+  `JobWorker` in the server process claims due jobs with `FOR UPDATE SKIP LOCKED`, runs the
+  handler registered for the job's `kind` (`worker.register(kind, { retry, concurrency, run })`)
+  and renews a lease while it runs; a job whose lease expired (process died) is taken up again.
+  Errors retry with exponential backoff per kind, then the job is `failed` and stays for the
+  feature to handle; `done` jobs are deleted after the kind's retention. On shutdown the worker
+  waits for running jobs and releases the rest. Backoff, lease and retention rules are pure
+  (`packages/core/src/jobs.ts`); tests and the demo drive the worker with `tick()`/`drain()` and an
+  injected clock. The queue knows nothing about its jobs.
 - **Web app**: built by Vite into `apps/web/dist` and served by the server when `WEB_DIST` is set
   (always in the Docker image). Unknown `/api/*` paths return 404 JSON; all other paths fall back
   to `index.html` for client-side routing.

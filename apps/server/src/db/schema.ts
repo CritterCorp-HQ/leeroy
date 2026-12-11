@@ -607,3 +607,31 @@ export const views = pgTable(
   },
   (t) => [uniqueIndex("views_workspace_name").on(t.workspaceId, sql`lower(${t.name})`)],
 );
+
+// --- Background jobs ------------------------------------------------------------
+
+export const jobStatus = pgEnum("job_status", ["pending", "running", "done", "failed"]);
+
+/**
+ * The durable job queue (ADR 0107). Generic: `kind` selects the handler, `payload` is its input.
+ * A running job holds a lease (`leaseUntil`) the worker renews; when it expires the job is taken up
+ * again. `attempts` counts started runs.
+ */
+export const jobs = pgTable(
+  "jobs",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    kind: text().notNull(),
+    payload: jsonb().$type<unknown>().notNull().default({}),
+    status: jobStatus().notNull().default("pending"),
+    attempts: integer().notNull().default(0),
+    runAfter: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    leaseUntil: timestamp({ withTimezone: true }),
+    lastError: text(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    finishedAt: timestamp({ withTimezone: true }),
+  },
+  (t) => [index().on(t.workspaceId), index().on(t.status, t.kind, t.runAfter)],
+);
