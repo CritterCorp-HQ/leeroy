@@ -47,6 +47,7 @@ describe("seedDemo", () => {
     // The structure and the work items: archived areas aside, the four areas of the demo.
     const areas = (await (await owner.get(`/workspaces/${main.id}/areas`)).json()) as {
       name: string;
+      id: string;
       key: string;
       workItemCount: number;
       subAreas: unknown[];
@@ -95,5 +96,18 @@ describe("seedDemo", () => {
       name: string;
     }[];
     expect(views.map((v) => v.name)).toContain("Homelab-Board");
-  });
+
+    // The demo seeds a stream on a work item: several actors, a token, a cascaded change.
+    const homelabItems = (await (
+      await owner.get(
+        `/workspaces/${main.id}/work-items?areaId=${areas.find((a) => a.key === "HL")?.id}`,
+      )
+    ).json()) as { id: string; title: string }[];
+    const washData = homelabItems.find((item) => item.title === "WashData konfigurieren");
+    const timeline = (await (
+      await owner.get(`/workspaces/${main.id}/work-items/${washData?.id}/timeline`)
+    ).json()) as { entries: { actor: { viaToken: string | null }; cascaded: boolean }[] };
+    expect(timeline.entries.some((e) => e.actor.viaToken === "Home Assistant")).toBe(true);
+    expect(timeline.entries.some((e) => e.cascaded)).toBe(true);
+  }, 30_000);
 });

@@ -12,6 +12,7 @@
 | [development.md](development.md)                     | Local setup, commands, conventions                                           |
 | [domain/structure.md](domain/structure.md)           | Areas and sub-areas: fields, archive, order, API                             |
 | [domain/work-items.md](domain/work-items.md)         | Work items, starter types, labels, screens, API                              |
+| [domain/activity.md](domain/activity.md)             | Activity of work items: what is recorded, merging, actors, timeline API      |
 | [domain/views.md](domain/views.md)                   | Lists and boards across areas, filters, saved views                          |
 | [integrations/api.md](integrations/api.md)           | The API for other software: tokens, claims, scope, endpoints                 |
 | [integrations/mcp.md](integrations/mcp.md)           | The MCP server for AI: setup for common clients, tools, limits               |

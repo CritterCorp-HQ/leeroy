@@ -4,6 +4,7 @@ import { APIError } from "better-auth/api";
 import { count, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
+import { activityRoutes } from "./activity/routes.ts";
 import { apiTokenRoutes } from "./api-tokens/routes.ts";
 import { type Auth, withInvitation } from "./auth/auth.ts";
 import { acceptInvitation, findOpenInvitation } from "./auth/invitations.ts";
@@ -109,6 +110,7 @@ export function createApi({
     .route("/workspaces", typeRoutes({ db, mw }))
     .route("/workspaces", weightRoutes({ db, mw }))
     .route("/workspaces", relationRoutes({ db, mw }))
+    .route("/workspaces", activityRoutes({ db, mw }))
     .route("/workspaces", viewRoutes({ db, mw }))
     .route("/workspaces", apiTokenRoutes({ db, mw }));
 

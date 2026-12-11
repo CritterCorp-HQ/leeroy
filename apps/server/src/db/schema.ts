@@ -635,3 +635,52 @@ export const jobs = pgTable(
   },
   (t) => [index().on(t.workspaceId), index().on(t.status, t.kind, t.runAfter)],
 );
+
+// --- Activity (ADR 0108, docs/domain/activity.md) ----------------------------------------------
+
+/** Who acted: a workspace member (UI or token), an intake, the AI, or the system (LR-4). */
+export const actorKind = pgEnum("actor_kind", ["member", "intake", "ai", "system"]);
+
+/**
+ * One entry of a work item's activity: a field change (`from`/`to` hold ids plus snapshots of the
+ * names at the time), "created", or a comment deleted after its first hour. Belongs to the work
+ * item: it goes with it. Consecutive changes by the same actor are merged by the recorder.
+ */
+export const activityEntries = pgTable(
+  "activity_entries",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    workItemId: uuid()
+      .notNull()
+      .references(() => workItems.id, { onDelete: "cascade" }),
+    /** `created`, `change` or `comment_deleted`. */
+    kind: text().notNull(),
+    /** What `change` entries changed (`status`, `labels`, `relation`, …). */
+    field: text(),
+    /** The other work item of a relation or child change; set to null when it is deleted. */
+    refItemId: uuid().references(() => workItems.id, { onDelete: "set null" }),
+    fromValue: jsonb().$type<unknown>(),
+    toValue: jsonb().$type<unknown>(),
+    /** A consequence of another change (deleted status, label, …), not aimed at this work item. */
+    cascaded: boolean().notNull().default(false),
+    /** What caused a cascaded change, with a snapshot of its name, where known for free. */
+    cause: jsonb().$type<{ kind: string; name: string | null }>(),
+    actorKind: actorKind().notNull(),
+    userId: text().references(() => users.id, { onDelete: "set null" }),
+    apiTokenId: uuid().references(() => apiTokens.id, { onDelete: "set null" }),
+    /** Intake of an `intake` actor; the foreign key follows with the intake table (LR-4). */
+    intakeId: uuid(),
+    /** The actor's name when the entry was made. */
+    actorName: text().notNull(),
+    apiTokenName: text(),
+    createdAt: createdAt(),
+    /** The last time the entry was extended by a merge; the merge window runs from here. */
+    touchedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index().on(t.workItemId, t.createdAt, t.id),
+    index().on(t.workspaceId),
+    index().on(t.refItemId),
+  ],
+);

@@ -51,6 +51,7 @@ import {
   useWorkItemTypes,
   type WorkItemDetail,
 } from "../structure/shared.tsx";
+import { ActivitySection } from "./activity.tsx";
 import { ConversionDialog, type Target, useConversionPlan } from "./conversion.tsx";
 import { CreateWorkItemModal } from "./create-modal.tsx";
 import { AssigneeMenu, PriorityMenu } from "./inline.tsx";
@@ -289,6 +290,7 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
               onCreate={() => setCreatingChild(true)}
             />
             <RelationsSection item={item} readOnly={readOnly} />
+            <ActivitySection workItemId={item.id} />
           </Stack>
         </Grid.Col>
         <Grid.Col span={{ base: 12, md: 4 }}>

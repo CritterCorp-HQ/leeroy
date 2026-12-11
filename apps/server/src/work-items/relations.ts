@@ -23,6 +23,8 @@ import {
 import { and, eq, or } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
+import { memberActor } from "../activity/actor.ts";
+import { trackChanges } from "../activity/record.ts";
 import type { ApiEnv, authMiddleware } from "../auth/middleware.ts";
 import type { Database } from "../db/client.ts";
 import { areas, statuses, workItemRelations, workItems } from "../db/schema.ts";
@@ -261,10 +263,13 @@ export function relationRoutes({
             );
           }
         }
-        await db.transaction(async (tx) => {
-          await tx.delete(workItemRelations).where(pair(itemId, otherId));
-          await tx.insert(workItemRelations).values({ workspaceId, ...relation });
-        });
+        const actor = await memberActor(db, c.get("user"), c.get("token"));
+        await db.transaction((tx) =>
+          trackChanges(tx, workspaceId, actor, [itemId, otherId], async () => {
+            await tx.delete(workItemRelations).where(pair(itemId, otherId));
+            await tx.insert(workItemRelations).values({ workspaceId, ...relation });
+          }),
+        );
         return c.json(detailExtras(await loadGraph(db, workspaceId), itemId, scope));
       },
     )
@@ -284,10 +289,15 @@ export function relationRoutes({
         if (!item || !other || !inScope(scope, item.areaId) || !inScope(scope, other.areaId))
           return c.json(notFound, 404);
         if (item.areaArchived || other.areaArchived) return c.json(areaArchived, 409);
-        const deleted = await db
-          .delete(workItemRelations)
-          .where(and(eq(workItemRelations.workspaceId, workspaceId), pair(itemId, otherId)))
-          .returning({ sourceId: workItemRelations.sourceId });
+        const actor = await memberActor(db, c.get("user"), c.get("token"));
+        const deleted = await db.transaction((tx) =>
+          trackChanges(tx, workspaceId, actor, [itemId, otherId], () =>
+            tx
+              .delete(workItemRelations)
+              .where(and(eq(workItemRelations.workspaceId, workspaceId), pair(itemId, otherId)))
+              .returning({ sourceId: workItemRelations.sourceId }),
+          ),
+        );
         if (deleted.length === 0) return c.json(notFound, 404);
         return c.body(null, 204);
       },

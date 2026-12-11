@@ -34,6 +34,8 @@ import {
 import { and, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
+import { memberActor } from "../activity/actor.ts";
+import { beginTracking, itemIdsWhere } from "../activity/record.ts";
 import type { ApiEnv, authMiddleware } from "../auth/middleware.ts";
 import type { Database } from "../db/client.ts";
 import { areas, areaTypes, statuses, workItems, workItemTypes } from "../db/schema.ts";
@@ -368,6 +370,13 @@ export function typeRoutes({
 
           try {
             await db.transaction(async (tx) => {
+              const tracking = await beginTracking(
+                tx,
+                c.get("workspace").id,
+                await memberActor(tx, c.get("user"), c.get("token")),
+                items.map((item) => item.id),
+                { cascaded: true, cause: { kind: "type_changed", name: type.name } },
+              );
               await tx
                 .update(workItemTypes)
                 .set({
@@ -409,6 +418,7 @@ export function typeRoutes({
                   weightCleared: false,
                 });
               }
+              await tracking.finish();
             });
           } catch (error) {
             if (uniqueViolation(error) === null) throw error;
@@ -459,6 +469,13 @@ export function typeRoutes({
           if (!target) return c.json(invalidRef("targetTypeId"), 400);
 
           await db.transaction(async (tx) => {
+            const tracking = await beginTracking(
+              tx,
+              c.get("workspace").id,
+              await memberActor(tx, c.get("user"), c.get("token")),
+              await itemIdsWhere(tx, eq(workItems.typeId, type.id)),
+              { cascaded: true, cause: { kind: "type_deleted", name: type.name } },
+            );
             const afterAreaTypes = [...config.areaTypes];
             const typeAreas = config.areaTypes.filter((a) => a.typeId === type.id);
             const itemAreas = new Set(
@@ -507,6 +524,7 @@ export function typeRoutes({
               await tx.update(areas).set({ defaultTypeId: next }).where(eq(areas.id, area.areaId));
             }
             await tx.delete(workItemTypes).where(eq(workItemTypes.id, type.id));
+            await tracking.finish();
           });
           return c.body(null, 204);
         },
@@ -673,12 +691,20 @@ export function typeRoutes({
               return c.json(invalidRef("targetStatusId"), 400);
           }
           await db.transaction(async (tx) => {
+            const tracking = await beginTracking(
+              tx,
+              c.get("workspace").id,
+              await memberActor(tx, c.get("user"), c.get("token")),
+              await itemIdsWhere(tx, eq(workItems.statusId, status.id)),
+              { cascaded: true, cause: { kind: "status_deleted", name: status.name } },
+            );
             if (target)
               await tx
                 .update(workItems)
                 .set({ statusId: target.id })
                 .where(eq(workItems.statusId, status.id));
             await tx.delete(statuses).where(eq(statuses.id, status.id));
+            await tracking.finish();
           });
           return c.body(null, 204);
         },

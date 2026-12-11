@@ -19,6 +19,8 @@ import {
 import { and, asc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
+import { memberActor } from "../activity/actor.ts";
+import { itemIdsWhere, relatedIds, trackChanges } from "../activity/record.ts";
 import type { ApiEnv, authMiddleware } from "../auth/middleware.ts";
 import type { Database } from "../db/client.ts";
 import {
@@ -369,6 +371,7 @@ export function structureRoutes({
               area.id,
               typeInput,
               c.get("role"),
+              await memberActor(db, c.get("user"), c.get("token")),
             );
             if (failure) return c.json(failure.body, failure.status);
           }
@@ -403,10 +406,25 @@ export function structureRoutes({
         async (c) => {
           const areaId = c.req.param("areaId");
           if (!isUuid(areaId)) return c.json(notFound, 404);
-          const deleted = await db
-            .delete(areas)
-            .where(and(eq(areas.workspaceId, c.get("workspace").id), eq(areas.id, areaId)))
-            .returning({ id: areas.id });
+          const workspaceId = c.get("workspace").id;
+          const actor = await memberActor(db, c.get("user"), c.get("token"));
+          const deleted = await db.transaction(async (tx) => {
+            // Work items elsewhere lose parents and relations that were in this area.
+            const inArea = await itemIdsWhere(tx, eq(workItems.areaId, areaId));
+            const outside = await relatedIds(tx, inArea);
+            return trackChanges(
+              tx,
+              workspaceId,
+              actor,
+              outside,
+              () =>
+                tx
+                  .delete(areas)
+                  .where(and(eq(areas.workspaceId, workspaceId), eq(areas.id, areaId)))
+                  .returning({ id: areas.id }),
+              { cascaded: true, cause: { kind: "area_deleted", name: null } },
+            );
+          });
           if (deleted.length === 0) return c.json(notFound, 404);
           return c.body(null, 204);
         },
@@ -500,7 +518,17 @@ export function structureRoutes({
           const subArea = await findSubArea(area.id, c.req.param("subAreaId"));
           if (!subArea) return c.json(notFound, 404);
           if (area.archivedAt) return c.json(areaArchived, 409);
-          await db.delete(subAreas).where(eq(subAreas.id, subArea.id));
+          const actor = await memberActor(db, c.get("user"), c.get("token"));
+          await db.transaction(async (tx) =>
+            trackChanges(
+              tx,
+              c.get("workspace").id,
+              actor,
+              await itemIdsWhere(tx, eq(workItems.subAreaId, subArea.id)),
+              () => tx.delete(subAreas).where(eq(subAreas.id, subArea.id)),
+              { cascaded: true, cause: { kind: "sub_area_deleted", name: subArea.name } },
+            ),
+          );
           return c.body(null, 204);
         },
       )

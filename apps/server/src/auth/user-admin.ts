@@ -10,12 +10,15 @@
  *   member is deleted with them, but only when the caller says so explicitly.
  */
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { systemActor } from "../activity/actor.ts";
+import { beginTracking } from "../activity/record.ts";
 import { type Database, executedRows } from "../db/client.ts";
 import {
   invitations,
   sessions,
   signInAttempts,
   users,
+  workItems,
   workspaceMembers,
   workspaces,
 } from "../db/schema.ts";
@@ -209,11 +212,29 @@ export async function deleteUser(
         ),
       );
     }
+    // Assignments of the account go with it; the workspaces it stays in see who is gone.
+    const assigned = await tx
+      .select({ id: workItems.id, workspaceId: workItems.workspaceId })
+      .from(workItems)
+      .where(eq(workItems.assigneeId, id));
+    const byWorkspace = Map.groupBy(assigned, (row) => row.workspaceId);
+    const trackings = await Promise.all(
+      [...byWorkspace].map(([workspaceId, rows]) =>
+        beginTracking(
+          tx,
+          workspaceId,
+          systemActor(),
+          rows.map((row) => row.id),
+          { cascaded: true, cause: { kind: "account_deleted", name: null } },
+        ),
+      ),
+    );
     const deleted = await tx
       .delete(users)
       .where(and(eq(users.id, id), sql`${users.instanceRole} <> 'owner'`))
       .returning({ id: users.id });
     if (deleted.length === 0) return { status: "not_found" };
+    for (const tracking of trackings) await tracking.finish();
     await tx.delete(signInAttempts).where(eq(signInAttempts.email, user.email.toLowerCase()));
     return { status: "ok", deletedWorkspaces: alone.length };
   });

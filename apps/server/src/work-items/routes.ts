@@ -27,6 +27,8 @@ import {
 import { and, asc, eq, ilike, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
+import { memberActor } from "../activity/actor.ts";
+import { recordCreated, relatedIds, trackChanges } from "../activity/record.ts";
 import type { ApiEnv, authMiddleware } from "../auth/middleware.ts";
 import type { Database } from "../db/client.ts";
 import {
@@ -488,33 +490,37 @@ export function workItemRoutes({
             if (parent.areaArchived) return c.json(areaArchived, 409);
           }
 
-          const created = await db.transaction(async (tx) => {
-            const number = await nextNumber(tx, area.id);
-            const [row] = await tx
-              .insert(workItems)
-              .values({
-                workspaceId,
-                areaId: area.id,
-                subAreaId: input.subAreaId ?? null,
-                projectId: input.projectId ?? null,
-                number,
-                typeId: type.id,
-                statusId: status.id,
-                title: input.title,
-                description: input.description ?? "",
-                assigneeId: input.assigneeId ?? null,
-                startDate: input.startDate ?? null,
-                dueDate: input.dueDate ?? null,
-                priority: input.priority ?? "none",
-                weightStepId: weight.stepId,
-                parentId: input.parentId ?? null,
-                createdBy: c.get("user").id,
-              })
-              .returning({ id: workItems.id });
-            if (!row) throw new Error("work item insert returned no row");
-            await setLabels(tx, workspaceId, row.id, input.labelIds ?? []);
-            return row;
-          });
+          const actor = await memberActor(db, c.get("user"), c.get("token"));
+          const created = await db.transaction((tx) =>
+            trackChanges(tx, workspaceId, actor, [input.parentId], async () => {
+              const number = await nextNumber(tx, area.id);
+              const [row] = await tx
+                .insert(workItems)
+                .values({
+                  workspaceId,
+                  areaId: area.id,
+                  subAreaId: input.subAreaId ?? null,
+                  projectId: input.projectId ?? null,
+                  number,
+                  typeId: type.id,
+                  statusId: status.id,
+                  title: input.title,
+                  description: input.description ?? "",
+                  assigneeId: input.assigneeId ?? null,
+                  startDate: input.startDate ?? null,
+                  dueDate: input.dueDate ?? null,
+                  priority: input.priority ?? "none",
+                  weightStepId: weight.stepId,
+                  parentId: input.parentId ?? null,
+                  createdBy: c.get("user").id,
+                })
+                .returning({ id: workItems.id });
+              if (!row) throw new Error("work item insert returned no row");
+              await setLabels(tx, workspaceId, row.id, input.labelIds ?? []);
+              await recordCreated(tx, workspaceId, row.id, actor);
+              return row;
+            }),
+          );
           const item = await findItem(workspaceId, created.id);
           if (!item) throw new Error("created work item not found");
           return c.json(await presentOne(item), 201);
@@ -697,29 +703,38 @@ export function workItemRoutes({
             if (!check.ok) return c.json(check.body, check.status);
           }
 
-          await db.transaction(async (tx) => {
-            await tx
-              .update(workItems)
-              .set({
-                areaId,
-                ...(input.parentId !== undefined && { parentId: input.parentId }),
-                subAreaId,
-                projectId,
-                ...(moving && { number: await nextNumber(tx, areaId) }),
-                typeId: type.id,
-                statusId,
-                weightStepId: after.weightStepId,
-                startDate,
-                dueDate,
-                description: after.description,
-                assigneeId: after.assigneeId,
-                priority: after.priority,
-                ...(input.title !== undefined && { title: input.title }),
-              })
-              .where(and(eq(workItems.workspaceId, workspaceId), eq(workItems.id, item.id)));
-            if (input.labelIds || cleared.includes("labels"))
-              await setLabels(tx, workspaceId, item.id, [...after.labelIds]);
-          });
+          const actor = await memberActor(db, c.get("user"), c.get("token"));
+          await db.transaction((tx) =>
+            trackChanges(
+              tx,
+              workspaceId,
+              actor,
+              [item.id, item.parentId, input.parentId],
+              async () => {
+                await tx
+                  .update(workItems)
+                  .set({
+                    areaId,
+                    ...(input.parentId !== undefined && { parentId: input.parentId }),
+                    subAreaId,
+                    projectId,
+                    ...(moving && { number: await nextNumber(tx, areaId) }),
+                    typeId: type.id,
+                    statusId,
+                    weightStepId: after.weightStepId,
+                    startDate,
+                    dueDate,
+                    description: after.description,
+                    assigneeId: after.assigneeId,
+                    priority: after.priority,
+                    ...(input.title !== undefined && { title: input.title }),
+                  })
+                  .where(and(eq(workItems.workspaceId, workspaceId), eq(workItems.id, item.id)));
+                if (input.labelIds || cleared.includes("labels"))
+                  await setLabels(tx, workspaceId, item.id, [...after.labelIds]);
+              },
+            ),
+          );
           const updated = await findItem(workspaceId, item.id);
           if (!updated) throw new Error("updated work item not found");
           // A parent outside the token's scope isn't revealed.
@@ -740,7 +755,19 @@ export function workItemRoutes({
           const item = await findItem(workspaceId, c.req.param("workItemId"), c.get("areaScope"));
           if (!item) return c.json(notFound, 404);
           if (item.areaArchivedAt) return c.json(areaArchived, 409);
-          await db.delete(workItems).where(eq(workItems.id, item.id));
+          const actor = await memberActor(db, c.get("user"), c.get("token"));
+          await db.transaction(async (tx) => {
+            // Children lose their parent, relations disappear: recorded on the work items left.
+            const affected = await relatedIds(tx, [item.id]);
+            await trackChanges(
+              tx,
+              workspaceId,
+              actor,
+              [...affected, item.parentId],
+              () => tx.delete(workItems).where(eq(workItems.id, item.id)),
+              { cascaded: true, cause: { kind: "work_item_deleted", name: item.title } },
+            );
+          });
           return c.body(null, 204);
         },
       )
@@ -825,10 +852,31 @@ export function workItemRoutes({
         async (c) => {
           const labelId = c.req.param("labelId");
           if (!isUuid(labelId)) return c.json(notFound, 404);
-          const deleted = await db
-            .delete(labels)
-            .where(and(eq(labels.workspaceId, c.get("workspace").id), eq(labels.id, labelId)))
-            .returning({ id: labels.id });
+          const workspaceId = c.get("workspace").id;
+          const actor = await memberActor(db, c.get("user"), c.get("token"));
+          const deleted = await db.transaction(async (tx) => {
+            const [label] = await tx
+              .select({ name: labels.name })
+              .from(labels)
+              .where(and(eq(labels.workspaceId, workspaceId), eq(labels.id, labelId)));
+            if (!label) return [];
+            const onItems = await tx
+              .select({ id: workItemLabels.workItemId })
+              .from(workItemLabels)
+              .where(eq(workItemLabels.labelId, labelId));
+            return trackChanges(
+              tx,
+              workspaceId,
+              actor,
+              onItems.map((row) => row.id),
+              () =>
+                tx
+                  .delete(labels)
+                  .where(and(eq(labels.workspaceId, workspaceId), eq(labels.id, labelId)))
+                  .returning({ id: labels.id }),
+              { cascaded: true, cause: { kind: "label_deleted", name: label.name } },
+            );
+          });
           if (deleted.length === 0) return c.json(notFound, 404);
           return c.body(null, 204);
         },
