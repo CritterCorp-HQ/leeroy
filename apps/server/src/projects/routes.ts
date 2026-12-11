@@ -67,7 +67,7 @@ const patchProject = z.object({
 });
 const listQuery = z.object({ archived: z.enum(["true", "false"]).optional() });
 
-/** Projects span areas: changing one needs a token for the whole workspace (issue #11). */
+/** Projects span areas: changing one needs a token for the whole workspace (LR-19). */
 const WRITE = { claim: "structure:write", wholeWorkspace: true } as const;
 
 const notFound = { error: "not_found" as const };

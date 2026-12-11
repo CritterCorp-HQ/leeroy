@@ -1,5 +1,5 @@
 /**
- * Work item types, their statuses and attribute rules (#8), under `/workspaces/:workspaceId/…`.
+ * Work item types, their statuses and attribute rules (LR-16), under `/workspaces/:workspaceId/…`.
  *
  * Everyone in the workspace reads; only owners change types, statuses and rules (they affect the
  * whole workspace). Changes that would leave work items invalid either migrate them in the same

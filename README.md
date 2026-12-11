@@ -22,7 +22,7 @@ page, signed images, German and English UI.
 Named after [Leeroy Jenkins](https://en.wikipedia.org/wiki/Leeroy_Jenkins), who had a plan, sort
 of.
 
-**Status:** planned work and bugs live in the [issue tracker](https://github.com/Frdnspnzr/leeroy/issues);
+**Status:** planned work and bugs live as work items in Leeroy itself (area `LR`);
 how we work: [development.md](docs/development.md#workflow).
 
 ## Quick start (Docker)

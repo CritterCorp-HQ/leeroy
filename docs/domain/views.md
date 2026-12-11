@@ -1,10 +1,10 @@
 # Views: lists, boards, filters
 
 Work items across areas, filtered by any attribute and shown as a list or a board; filters can be
-saved as named views of the workspace (#7, [ADR 0105](../adr/0105-filters-and-saved-views.md)).
+saved as named views of the workspace (LR-15, [ADR 0105](../adr/0105-filters-and-saved-views.md)).
 Behaviour as in Plane unless noted ([ADR 0101](../adr/0101-plane-as-reference-product.md)). The
 filter model lives in `packages/core/src/views.ts`; the server filters with it, and public views
-(#15) will use the same filter.
+(LR-22) will use the same filter.
 
 ## Filter
 

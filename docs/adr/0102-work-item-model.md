@@ -57,7 +57,7 @@ workspace), weight.
 - **parent/child**: a tree, one parent per work item, no cycles;
 - **blocks/blocked by**: directed; a cycle is rejected;
 - **relates to**: symmetric;
-- **duplicate of/duplicated by**: directed; a cycle is rejected (amended by #10).
+- **duplicate of/duplicated by**: directed; a cycle is rejected (amended by LR-18).
 
 Between two work items there is at most one relation of the kinds blocks, relates to and
 duplicate of; setting another kind replaces it. Details:

@@ -1,7 +1,7 @@
 /**
  * Filters, display options and saved views over work items (docs/domain/views.md, ADR 0105).
  * Pure: the server filters with it, the web groups, sorts and nests with it, and public views
- * (#15) will use the same filter.
+ * (LR-22) will use the same filter.
  */
 import { MAX_NAME_LENGTH, nameIdentity, normalizeName } from "./structure.ts";
 import {

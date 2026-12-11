@@ -128,7 +128,7 @@ export function workspaceRoutes({
         return c.json(rows);
       })
       // Who can be assigned (owners and editors), for tokens too: names only, no email, no role
-      // (the MCP server resolves assignee names through it, issue #13).
+      // (the MCP server resolves assignee names through it, LR-21).
       .get(
         "/:workspaceId/assignees",
         requireWorkspaceRole("viewer", "work_items:read"),

@@ -1,4 +1,4 @@
-/** "Manage → Weight scales": ordered steps with a label and an optional number (#9). */
+/** "Manage → Weight scales": ordered steps with a label and an optional number (LR-17). */
 import { DragDropContext, Draggable, Droppable, type DropResult } from "@hello-pangea/dnd";
 import {
   MAX_SCALE_NAME_LENGTH,

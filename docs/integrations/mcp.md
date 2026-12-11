@@ -65,7 +65,7 @@ bearer_token_env_var = "LEEROY_TOKEN"
 ```
 
 **Claude Desktop and claude.ai** can't send a pasted token (they connect through OAuth); that
-comes with [#41](https://github.com/Frdnspnzr/leeroy/issues/41).
+comes with LR-35.
 
 **Any other client:** Streamable HTTP, URL as above, header `Authorization: Bearer <token>`.
 Requests are `POST`ed JSON-RPC and answered as JSON. The server is **stateless**: no session id,

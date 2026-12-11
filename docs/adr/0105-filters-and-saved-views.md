@@ -6,9 +6,9 @@
 ## Context
 
 Work needs to be seen across areas and by state: everything due this week, open issues of one
-area, a board of the homelab (R6 in the [vision](../vision.md), #7). The same filter is needed in
+area, a board of the homelab (R6 in the [vision](../vision.md), LR-15). The same filter is needed in
 three places: the app's lists and boards, the API (and MCP) for other software, and public views
-without sign-in (#15), which must never show more than their filter allows. Saved views store
+without sign-in (LR-22), which must never show more than their filter allows. Saved views store
 filters for later, so whatever shape they get has to stay readable after upgrades.
 
 Plane filters by every attribute, ORs the values of one attribute and ANDs attributes, and
@@ -36,7 +36,7 @@ supports relative dates; its views are personal or shared.
 
 ## Consequences
 
-- The API and public views get the same filter for free; public views (#15) add only the field
+- The API and public views get the same filter for free; public views (LR-22) add only the field
   selection on top, and their tests can rely on `matchesFilter`'s tests.
 - Filtering cost grows with the workspace, not the result; if workspaces get large, the filter can
   be translated to SQL behind the same model without changing stored views or the API.

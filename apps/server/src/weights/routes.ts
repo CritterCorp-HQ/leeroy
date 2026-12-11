@@ -1,5 +1,5 @@
 /**
- * Weight scales (#9), under `/workspaces/:workspaceId/weight-scales`.
+ * Weight scales (LR-17), under `/workspaces/:workspaceId/weight-scales`.
  *
  * Everyone in the workspace reads; owners create, edit and delete. Steps come as the complete
  * list (existing ones with `id`, new ones without; a missing step is deleted). Deleting a step in
