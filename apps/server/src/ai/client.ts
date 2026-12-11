@@ -119,7 +119,7 @@ export function createAiClient({
         connection.baseUrl,
         key,
         connection.model,
-        withHints(connection, messages, language),
+        withHints(connection, messages, language, hints),
         timeoutMs,
       ),
     );

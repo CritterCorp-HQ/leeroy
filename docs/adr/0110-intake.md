@@ -58,8 +58,27 @@ database or reach other data.
 - **Origin** is stored on the work item (intake reference with `ON DELETE SET NULL`, the intake's
   name at the time, submitter name and e-mail as submitted, submission time). It isn't editable,
   is part of `GET /work-items/:id` (not of lists) and goes with the work item.
-- **AI evaluation** (duplicate check, classification) builds on [ADR 0109](0109-workspace-ai-connection.md)
-  and is decided and built in a second step.
+- **AI evaluation** (duplicate check, classification) builds on [ADR 0109](0109-workspace-ai-connection.md).
+  It runs in the same job, **before** anything is created, so a work item is never visible
+  unclassified, and it changes nothing about the abuse protection: a submission is stored first.
+  - **What the AI sees:** title and text of the submission (set apart between `<submission>` tags
+    and declared data, never instructions), name and description of the area, the non-archived
+    sub-areas, the labels (with their descriptions), the priorities, the weight steps, today's
+    date, the duplicate candidates and the hints of the workspace and the intake. **Never** the
+    submitter's name and e-mail.
+  - **How its answer is checked:** a feature that is switched off is ignored whatever the model
+    says; a feature that is on must answer with the right shape and every id or identifier must
+    be one that was offered, otherwise the **whole answer** is refused and nothing of it is
+    applied. Dates in the past are dropped, a start after the due date drops both. The AI never
+    sets assignee, project, type or status and never rewrites title or description: those keys
+    don't exist in what is read. What the type forbids can't be switched on and is skipped if it
+    becomes forbidden later.
+  - **Where it shows:** field changes are ordinary activity of the actor "AI" after "created via
+    intake", and one system comment per evaluation lists every change with its reason (stored as
+    key and parameters, [ADR 0108](0108-activity-and-actor-model.md)).
+  - **Failure:** the job retries once after five minutes; then the work item is created without
+    AI with a system comment "AI evaluation failed: …", and the error is the connection's
+    `lastError`. A disabled or removed connection leaves a system comment "AI not available".
 
 ## Consequences
 

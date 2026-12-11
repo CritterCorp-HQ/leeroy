@@ -398,9 +398,53 @@ function useCommentMutations(workItemId: string) {
   };
 }
 
+/** The evaluation of an intake's AI: every change with its reason, and the duplicate decision. */
+function EvaluationText({ params }: { params: Record<string, unknown> }) {
+  const { t } = useTranslation();
+  const changes = (params.changes ?? []) as { field: string; value: string; reason: string }[];
+  const duplicate = (params.duplicateItem as { item?: ItemValue | null } | undefined)?.item;
+  const mode = params.duplicateMode === "mark" ? "marked" : "possible";
+  const value = (change: { field: string; value: string }) =>
+    change.field === "priority" ? t(`priority.${change.value as "none"}`) : change.value;
+  return (
+    <Stack gap={2}>
+      <Text size="sm" fw={500}>
+        {t("systemComments.evaluation")}
+      </Text>
+      {changes.map((change) => (
+        <Text size="sm" key={`${change.field}:${change.value}`}>
+          • <b>{t(`systemComments.fields.${change.field as "priority"}`)}</b> → {value(change)}
+          {change.reason && (
+            <Text span c="dimmed">
+              : {change.reason}
+            </Text>
+          )}
+        </Text>
+      ))}
+      {duplicate !== undefined && (
+        <Text size="sm">
+          •{" "}
+          <Trans
+            i18nKey={`systemComments.duplicate.${mode}`}
+            values={{ item: duplicate?.identifier }}
+            components={{ item: <ItemLink value={duplicate ?? null} /> }}
+          />
+          {Boolean(params.duplicateReason) && (
+            <Text span c="dimmed">
+              : {String(params.duplicateReason)}
+            </Text>
+          )}
+        </Text>
+      )}
+    </Stack>
+  );
+}
+
 /** A system comment: its message from key and parameters, in the viewer's language. */
 function SystemText({ system }: { system: NonNullable<Entry["system"]> }) {
   const { t } = useTranslation();
+  const { dateTime } = useFormat();
+  if (system.key === "intake.evaluation") return <EvaluationText params={system.params} />;
   const params: Record<string, string> = {};
   const items: ItemValue[] = [];
   for (const [name, value] of Object.entries(system.params)) {
@@ -408,7 +452,8 @@ function SystemText({ system }: { system: NonNullable<Entry["system"]> }) {
     if (value !== null && typeof value === "object" && "item" in value) {
       params[name] = item?.identifier ?? t("activity.hiddenItem");
       if (item) items.push(item);
-    } else params[name] = String(value ?? "");
+    } else if (name === "time" && typeof value === "string") params[name] = dateTime(value);
+    else params[name] = String(value ?? "");
   }
   return (
     <>

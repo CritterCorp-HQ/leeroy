@@ -129,7 +129,7 @@ export function createApi({
     .route("/workspaces", relationRoutes({ db, mw }))
     .route("/workspaces", activityRoutes({ db, mw }))
     .route("/workspaces", aiRoutes({ db, secrets, ai, mw }))
-    .route("/workspaces", intakeRoutes({ db, secrets, sourceLimiter, mw }))
+    .route("/workspaces", intakeRoutes({ db, secrets, ai, sourceLimiter, mw }))
     .route("/workspaces", viewRoutes({ db, mw }))
     .route("/workspaces", apiTokenRoutes({ db, mw }));
 

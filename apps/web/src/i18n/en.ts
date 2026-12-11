@@ -364,6 +364,31 @@ export const en: Translation = {
     nameField: "“Name” field",
     emailField: "“E-mail” field",
     modes: { hidden: "Hidden", optional: "Optional", required: "Required" },
+    ai: {
+      title: "AI evaluation",
+      intro:
+        "The AI looks at every submission before the work item is created. It gets the submission's title and text, the descriptions of the area, sub-areas and labels and the duplicate candidates, never the sender's name or e-mail.",
+      unavailable: "The AI connection is not switched on.",
+      settings: "Go to settings",
+      duplicate: "Duplicate check",
+      duplicateHint: "Looks among the open work items of the same type. On a match:",
+      modes: {
+        mark: "Create and mark as duplicate",
+        comment: "Create and comment",
+        skip: "Don't create, note it on the existing one",
+      },
+      classify: {
+        subArea: "Assign a sub-area",
+        labels: "Assign labels (up to 5)",
+        priority: "Set the priority",
+        weight: "Estimate the weight",
+        dates: "Take start and due date when named",
+      },
+      notOffered: "Not possible here.",
+      hints: "Hints for this intake",
+      hintsHint:
+        "Appended after the workspace's hints, e.g. “Everything about heating belongs in the sub-area Building services.”",
+    },
     preview: "Preview",
     lastSubmission: "Last submission",
     actions: "Actions",
@@ -731,7 +756,25 @@ export const en: Translation = {
       viaToken: "via API token “{{name}}”",
     },
   },
-  systemComments: {},
+  systemComments: {
+    evaluation: "AI evaluation",
+    fields: {
+      subArea: "Sub-area",
+      labels: "Label",
+      priority: "Priority",
+      weight: "Weight",
+      startDate: "Start date",
+      dueDate: "Due date",
+    },
+    duplicate: {
+      possible: "Possible duplicate of <item>{{item}}</item>",
+      marked: "Marked as a duplicate of <item>{{item}}</item>",
+    },
+    "ai.unavailable": "AI not available.",
+    "ai.failed": "AI evaluation failed: {{error}}",
+    "intake.repeat_report":
+      "Reported again through “{{intake}}” on {{time}}.\n\n**{{title}}**\n\n{{text}}\n\nFrom: {{name}} {{email}}\n\nReason for the match: {{reason}}",
+  },
   relations: {
     parent: "Parent",
     setParent: "Set parent",
@@ -763,6 +806,9 @@ export const en: Translation = {
     },
   },
   labels: {
+    description: "Description",
+    descriptionHint:
+      "Optional. Helps people and the AI to use the label right (shown as a tooltip in the picker).",
     title: "Labels",
     new: "New label",
     edit: "Edit label",

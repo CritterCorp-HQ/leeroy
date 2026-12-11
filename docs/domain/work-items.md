@@ -97,7 +97,8 @@ without weight don't count.
 
 ## Labels
 
-Per workspace: name (≤ 50, unique case-insensitive) and color (one of the 12, or none). Created
+Per workspace: name (≤ 50, unique case-insensitive), color (one of the 12, or none) and an optional
+description (≤ 255 characters, a tooltip in the picker, given to the AI of intakes). Created
 inline in the label picker or on "Manage → Labels". Deleting a label removes it from all work items
 (the dialog shows how many).
 
