@@ -176,7 +176,7 @@ describe("labels", () => {
     const secret = await mint(world.owner, ALL);
 
     expect((await mustCall(secret, "list_labels")).labels).toEqual([
-      { id: bug.id, name: "Bug", color: null, workItemCount: 0 },
+      { id: bug.id, name: "Bug", color: null, description: "", workItemCount: 0 },
     ]);
     const created = await mustCall(secret, "create_label", { name: "topic: ops", color: "teal" });
     expect(created).toMatchObject({ name: "topic: ops", color: "teal", workItemCount: 0 });

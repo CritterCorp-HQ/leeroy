@@ -10,6 +10,7 @@ import {
   Stack,
   Table,
   Text,
+  Textarea,
   TextInput,
   Title,
 } from "@mantine/core";
@@ -71,6 +72,11 @@ export function LabelsPage() {
                 <Table.Tr key={label.id}>
                   <Table.Td>
                     <LabelBadge label={label} />
+                  </Table.Td>
+                  <Table.Td>
+                    <Text size="sm" c="dimmed" lineClamp={1}>
+                      {label.description}
+                    </Text>
                   </Table.Td>
                   <Table.Td>
                     <Text size="sm" c="dimmed">
@@ -149,11 +155,12 @@ function LabelDialog({ label, onClose }: { label?: Label | undefined; onClose: (
   const queryClient = useQueryClient();
   const [name, setName] = useState(label?.name ?? "");
   const [color, setColor] = useState<string | null>(label?.color ?? null);
+  const [description, setDescription] = useState(label?.description ?? "");
   const valid = normalizeLabelName(name) !== null;
 
   const save = useMutation({
     mutationFn: async () => {
-      const json = { name, color: color as never };
+      const json = { name, color: color as never, description };
       if (label) {
         return ok(
           await api.workspaces[":workspaceId"].labels[":labelId"].$patch({
@@ -196,6 +203,15 @@ function LabelDialog({ label, onClose }: { label?: Label | undefined; onClose: (
             onChange={(e) => setName(e.currentTarget.value)}
           />
           <ColorInput label={t("areas.color")} value={color} onChange={setColor} />
+          <Textarea
+            label={t("labels.description")}
+            description={t("labels.descriptionHint")}
+            autosize
+            minRows={2}
+            maxLength={255}
+            value={description}
+            onChange={(e) => setDescription(e.currentTarget.value)}
+          />
           {save.isError && (
             <Alert color="red" icon={<IconAlertTriangle size={16} />}>
               {save.error.message}

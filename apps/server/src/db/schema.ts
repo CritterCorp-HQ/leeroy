@@ -447,6 +447,8 @@ export const labels = pgTable(
     workspaceId: workspaceId(),
     name: text().notNull(),
     color: text(),
+    /** Shown as a tooltip and given to the AI of intakes (≤ 255 characters). */
+    description: text().notNull().default(""),
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex("labels_workspace_name").on(t.workspaceId, sql`lower(${t.name})`)],
@@ -783,6 +785,12 @@ export const intakes = pgTable(
     formExplanation: text().notNull().default(""),
     nameMode: text().notNull().default("optional"),
     emailMode: text().notNull().default("optional"),
+    /** AI evaluation: what happens to a duplicate (`mark`, `comment`, `skip`); null: no check. */
+    aiDuplicateMode: text(),
+    /** AI evaluation: what the AI may classify (`ClassifyOptions` of `@leeroy/core`). */
+    aiClassify: jsonb().$type<Record<string, boolean>>().notNull().default({}),
+    /** Hints for the AI of this intake, appended after the workspace's. */
+    aiHints: text().notNull().default(""),
     /** A submission came from a private address although no proxy is trusted (a proxy in front?). */
     sawPrivateSourceAt: timestamp({ withTimezone: true }),
     createdAt: createdAt(),

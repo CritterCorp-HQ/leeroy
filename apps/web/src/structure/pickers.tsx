@@ -15,6 +15,7 @@ import {
   Stack,
   Text,
   TextInput,
+  Tooltip,
   UnstyledButton,
 } from "@mantine/core";
 import { IconMoodSmile, IconPlus, IconX } from "@tabler/icons-react";
@@ -316,28 +317,36 @@ export function LabelPicker({
           <ScrollArea.Autosize mah={220}>
             <Stack gap={2}>
               {visible.map((label) => (
-                <UnstyledButton
+                <Tooltip
                   key={label.id}
-                  onClick={() => toggle(label.id)}
-                  p={6}
-                  style={{ borderRadius: "var(--mantine-radius-sm)" }}
+                  label={label.description}
+                  disabled={!label.description}
+                  position="left"
+                  multiline
+                  maw={260}
                 >
-                  <Group gap="xs" wrap="nowrap">
-                    <span
-                      style={{
-                        width: 10,
-                        height: 10,
-                        borderRadius: "50%",
-                        background: colorVar(label.color),
-                        flexShrink: 0,
-                      }}
-                    />
-                    <Text size="sm" style={{ flex: 1 }} lineClamp={1}>
-                      {label.name}
-                    </Text>
-                    {value.includes(label.id) && <CheckIcon size={12} />}
-                  </Group>
-                </UnstyledButton>
+                  <UnstyledButton
+                    onClick={() => toggle(label.id)}
+                    p={6}
+                    style={{ borderRadius: "var(--mantine-radius-sm)" }}
+                  >
+                    <Group gap="xs" wrap="nowrap">
+                      <span
+                        style={{
+                          width: 10,
+                          height: 10,
+                          borderRadius: "50%",
+                          background: colorVar(label.color),
+                          flexShrink: 0,
+                        }}
+                      />
+                      <Text size="sm" style={{ flex: 1 }} lineClamp={1}>
+                        {label.name}
+                      </Text>
+                      {value.includes(label.id) && <CheckIcon size={12} />}
+                    </Group>
+                  </UnstyledButton>
+                </Tooltip>
               ))}
               {visible.length === 0 && !normalized && (
                 <Text c="dimmed" size="sm" p={6}>

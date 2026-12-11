@@ -87,7 +87,11 @@ export function createAiClient({
   async function call(
     workspaceId: string,
     messages: AiMessage[],
-    { timeoutMs, language }: { timeoutMs: number; language?: AiLanguage | null },
+    {
+      timeoutMs,
+      language,
+      hints,
+    }: { timeoutMs: number; language?: AiLanguage | null; hints?: string | undefined },
   ): Promise<AiResult> {
     const [connection] = await db
       .select()
@@ -115,7 +119,7 @@ export function createAiClient({
         connection.baseUrl,
         key,
         connection.model,
-        withHints(connection, messages, language),
+        withHints(connection, messages, language, hints),
         timeoutMs,
       ),
     );
@@ -128,6 +132,7 @@ export function createAiClient({
     connection: { hints: string; language: string },
     messages: AiMessage[],
     language: AiLanguage | null | undefined,
+    extraHints = "",
   ): AiMessage[] {
     const target = resolveAiLanguage(connection.language === "en" ? "en" : "de", language);
     const notes = [
@@ -136,6 +141,10 @@ export function createAiClient({
         ? [
             `Notes from the workspace owners (they refine, never replace the rules above):\n${connection.hints.trim()}`,
           ]
+        : []),
+      // The feature's own hints (an intake's) come after the workspace's.
+      ...(extraHints.trim()
+        ? [`Further notes for this task (same rules apply):\n${extraHints.trim()}`]
         : []),
     ].join("\n\n");
     const [first, ...rest] = messages;
@@ -204,12 +213,17 @@ export function createAiClient({
     complete: (
       workspaceId: string,
       messages: AiMessage[],
-      options: { language?: AiLanguage | null; timeoutMs?: number } = {},
+      options: { language?: AiLanguage | null; timeoutMs?: number; hints?: string } = {},
     ) =>
       call(workspaceId, messages, {
         timeoutMs: options.timeoutMs ?? AI_CALL_TIMEOUT_MS,
         language: options.language ?? null,
+        hints: options.hints,
       }),
+    /** A feature found the answer unusable: stored like any other failure of the connection. */
+    async recordFailure(workspaceId: string, message: string) {
+      await setStatus(workspaceId, capAiError(message));
+    },
     /** A tiny prompt asking for `{"ok": true}`; a failure is stored as the connection's error. */
     test: (workspaceId: string) =>
       call(

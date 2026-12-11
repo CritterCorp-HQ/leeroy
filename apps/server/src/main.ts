@@ -1,6 +1,7 @@
 import { serve } from "@hono/node-server";
 import { deriveUpdaterToken } from "@leeroy/updater";
 import pino from "pino";
+import { createAiClient } from "./ai/client.ts";
 import { createApp } from "./app.ts";
 import { createAuth } from "./auth/auth.ts";
 import { loadConfig } from "./config.ts";
@@ -38,6 +39,7 @@ const auth = createAuth({
     : undefined,
 });
 const secrets = new SecretBox(config.APP_SECRET);
+const ai = createAiClient({ db, secrets, fetch: globalThis.fetch });
 const app = createApp({
   db,
   auth,
@@ -47,12 +49,13 @@ const app = createApp({
   updater,
   secrets,
   fetch: globalThis.fetch,
+  ai,
   proxies: trustedProxies(config.TRUSTED_PROXIES),
   log,
 });
 // Handlers are registered per kind by the features that enqueue jobs (ADR 0107).
 const jobs = new JobWorker({ db, log });
-jobs.register(INTAKE_JOB, intakeJobHandler({ db }));
+jobs.register(INTAKE_JOB, intakeJobHandler({ db, ai }));
 jobs.start();
 const server = serve({ fetch: app.fetch, port: config.PORT }, ({ port }) => {
   log.info({ port, url: config.APP_URL, version: config.APP_VERSION }, "Leeroy is listening");

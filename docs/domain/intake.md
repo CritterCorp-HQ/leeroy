@@ -77,6 +77,53 @@ origin; `created_by` is `NULL`, the activity entry "created" has the intake as a
 pending submissions are taken up again. If the work item can't be created, the submission is `failed`
 in the log, where owners **process it again** or **discard** it.
 
+## AI evaluation
+
+Per intake two features can be switched on, only while the workspace has an enabled
+[AI connection](ai.md) (hints and the language for AI texts come from it). Options: `aiDuplicateMode`
+(`mark`, `comment`, `skip` or none), `aiClassify` (`subArea`, `labels`, `priority`, `weight`,
+`dates`) and `aiHints` (≤ 1,000 characters, appended after the workspace's).
+
+**Duplicate check.** The AI looks for an **open** work item (status group backlog, unstarted,
+started) of the **same type**: for a sub-area intake in the same sub-area, for an area intake in the
+whole area. Candidates are the 200 most recently updated, each with identifier, title and the first
+300 characters of the description; the AI names at most one, only an identifier from that list is
+accepted. On a match the intake does one of three things:
+
+1. `mark`: creates the work item as usual and gives it a `duplicate_of` relation to the existing one
+   (no status change);
+2. `comment`: creates it as usual with a system comment that it may be a duplicate (with a link);
+3. `skip`: creates no work item; the existing one gets a system comment that it was reported again,
+   with all data of the submission (title, text, name, e-mail, time, intake). The submission's result is
+   "recorded as a repeat report on …". Classification doesn't run.
+
+**Classification**, each switchable: **sub-area** (area intakes only; one of the non-archived
+sub-areas; a work item is never moved between sub-areas), **labels** (up to 5 existing ones, never
+creates labels), **priority**, **weight** (a step of the effective scale), **start and due date**
+(only when the submission names a date; the AI gets today's date; dates in the past are dropped,
+start ≤ due). What the type forbids can't be switched on. The AI may leave anything empty and never
+sets assignee, project, type or status or rewrites title or description.
+
+**Labels have an optional description** (≤ 255 characters, under Manage → Labels, a tooltip in the
+label picker, given to the AI).
+
+**What the AI sees:** name and description of the area, the sub-areas, labels with descriptions,
+priorities, weight steps, today's date, the duplicate candidates, the hints, and the submission's
+title and text, set apart as untrusted input. **Never** the submitter's name and e-mail. The answer is
+checked strictly ([ADR 0110](../adr/0110-intake.md)): an answer that names something not offered, or of
+the wrong shape, counts as a failure and nothing of it is applied.
+
+**System comment and activity.** One system comment per evaluation lists every change with a short
+reason (≤ 200 characters, written in the connection's language for AI texts) and the duplicate
+decision; with `skip` it goes to the existing work item. Every field change is also ordinary
+activity of the actor "AI". Texts are translatable (key plus parameters).
+
+**Failures.** If the AI call fails (timeout, invalid answer, connection error) the job retries
+once after five minutes; if that fails too the work item is created **without AI** with a system
+comment "AI evaluation failed: …", and the error is stored as the connection's `lastError`. If the
+connection is disabled or removed, submissions are processed at once without AI with a system
+comment "AI not available".
+
 ## Origin
 
 Work items from an intake store the intake (reference, `SET NULL`) and its name at the time, the

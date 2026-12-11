@@ -591,7 +591,7 @@ describe("labels", () => {
     expect(created.status).toBe(201);
     const label = await json<{ id: string }>(created);
     expect(await json(await world.viewer.get(path))).toEqual([
-      { id: label.id, name: "Hardware", color: "teal", workItemCount: 0 },
+      { id: label.id, name: "Hardware", color: "teal", description: "", workItemCount: 0 },
     ]);
     expect(
       await json(await world.editor.patch(`${path}/${label.id}`, { name: "HW", color: null })),

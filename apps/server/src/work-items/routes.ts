@@ -140,10 +140,16 @@ const listQuery = z
     (query) => query.areaId || query.projectId || query.q || query.filter || query.viewId,
     "areaId, projectId, q, filter or viewId is required",
   );
-const createLabel = z.object({ name: labelName, color: z.enum(COLOR_NAMES).nullish() });
+const labelDescription = z.string().max(255);
+const createLabel = z.object({
+  name: labelName,
+  color: z.enum(COLOR_NAMES).nullish(),
+  description: labelDescription.optional(),
+});
 const patchLabel = z.object({
   name: labelName.optional(),
   color: z.enum(COLOR_NAMES).nullable().optional(),
+  description: labelDescription.optional(),
 });
 
 const notFound = { error: "not_found" as const };
@@ -806,7 +812,12 @@ export function workItemRoutes({
         const scope = c.get("areaScope");
         const [rows, counts] = await Promise.all([
           db
-            .select({ id: labels.id, name: labels.name, color: labels.color })
+            .select({
+              id: labels.id,
+              name: labels.name,
+              color: labels.color,
+              description: labels.description,
+            })
             .from(labels)
             .where(eq(labels.workspaceId, workspaceId))
             .orderBy(sql`lower(${labels.name})`),
@@ -838,8 +849,14 @@ export function workItemRoutes({
                 workspaceId: c.get("workspace").id,
                 name: input.name,
                 color: input.color ?? null,
+                description: input.description?.trim() ?? "",
               })
-              .returning({ id: labels.id, name: labels.name, color: labels.color });
+              .returning({
+                id: labels.id,
+                name: labels.name,
+                color: labels.color,
+                description: labels.description,
+              });
             if (!created) throw new Error("label insert returned no row");
             return c.json({ ...created, workItemCount: 0 }, 201);
           } catch (error) {
@@ -862,9 +879,15 @@ export function workItemRoutes({
               .set({
                 ...(input.name !== undefined && { name: input.name }),
                 ...(input.color !== undefined && { color: input.color }),
+                ...(input.description !== undefined && { description: input.description.trim() }),
               })
               .where(and(eq(labels.workspaceId, c.get("workspace").id), eq(labels.id, labelId)))
-              .returning({ id: labels.id, name: labels.name, color: labels.color });
+              .returning({
+                id: labels.id,
+                name: labels.name,
+                color: labels.color,
+                description: labels.description,
+              });
             if (!updated) return c.json(notFound, 404);
             return c.json(updated);
           } catch (error) {

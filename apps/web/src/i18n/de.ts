@@ -367,6 +367,31 @@ export const de = {
     nameField: "Feld „Name“",
     emailField: "Feld „E-Mail“",
     modes: { hidden: "Ausgeblendet", optional: "Optional", required: "Pflicht" },
+    ai: {
+      title: "KI-Bewertung",
+      intro:
+        "Die KI schaut sich jede Meldung an, bevor das Work Item entsteht. Sie bekommt Titel und Text der Meldung, Beschreibungen von Bereich, Unterbereichen und Labels und die Kandidaten für Dubletten, nie Name oder E-Mail der Absenderin.",
+      unavailable: "Die KI-Verbindung ist nicht eingeschaltet.",
+      settings: "Zu den Einstellungen",
+      duplicate: "Dublettenprüfung",
+      duplicateHint: "Sucht unter den offenen Work Items desselben Typs. Bei einem Treffer:",
+      modes: {
+        mark: "Anlegen und als Dublette markieren",
+        comment: "Anlegen und kommentieren",
+        skip: "Nicht anlegen, beim vorhandenen vermerken",
+      },
+      classify: {
+        subArea: "Unterbereich zuordnen",
+        labels: "Labels vergeben (bis zu 5)",
+        priority: "Priorität setzen",
+        weight: "Gewicht schätzen",
+        dates: "Start- und Fälligkeitsdatum übernehmen, wenn genannt",
+      },
+      notOffered: "Hier nicht möglich.",
+      hints: "Hinweise für dieses Intake",
+      hintsHint:
+        "Werden nach den Hinweisen des Arbeitsbereichs angehängt, z. B. „Alles zu Heizung gehört in den Unterbereich Haustechnik.“",
+    },
     preview: "Vorschau",
     lastSubmission: "Letzte Meldung",
     actions: "Aktionen",
@@ -736,7 +761,25 @@ export const de = {
       viaToken: "über API-Token „{{name}}“",
     },
   },
-  systemComments: {},
+  systemComments: {
+    evaluation: "KI-Bewertung",
+    fields: {
+      subArea: "Unterbereich",
+      labels: "Label",
+      priority: "Priorität",
+      weight: "Gewicht",
+      startDate: "Startdatum",
+      dueDate: "Fälligkeitsdatum",
+    },
+    duplicate: {
+      possible: "Mögliche Dublette von <item>{{item}}</item>",
+      marked: "Als Dublette von <item>{{item}}</item> markiert",
+    },
+    "ai.unavailable": "KI nicht verfügbar.",
+    "ai.failed": "KI-Bewertung fehlgeschlagen: {{error}}",
+    "intake.repeat_report":
+      "Erneut gemeldet über „{{intake}}“ am {{time}}.\n\n**{{title}}**\n\n{{text}}\n\nVon: {{name}} {{email}}\n\nGrund für die Zuordnung: {{reason}}",
+  },
   relations: {
     parent: "Übergeordnet",
     setParent: "Übergeordnetes festlegen",
@@ -768,6 +811,9 @@ export const de = {
     },
   },
   labels: {
+    description: "Beschreibung",
+    descriptionHint:
+      "Optional. Hilft Kolleginnen und der KI, das Label richtig zu vergeben (als Tooltip in der Auswahl).",
     title: "Labels",
     new: "Neues Label",
     edit: "Label bearbeiten",

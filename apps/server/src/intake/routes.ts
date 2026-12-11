@@ -4,19 +4,25 @@
  * see them read-only and never the link. Sessions only: no token claims, no MCP tools.
  */
 import {
+  type ClassifyOptions,
   DEFAULT_DAILY_LIMIT,
+  DUPLICATE_MODES,
   FIELD_MODES,
+  hasAiOptions,
   isFormEmoji,
   MAX_DAILY_LIMIT,
   MAX_FORM_EXPLANATION_LENGTH,
+  MAX_INTAKE_HINTS_LENGTH,
   MAX_INTAKES_PER_WORKSPACE,
   MIN_DAILY_LIMIT,
   normalizeFormTitle,
   normalizeIntakeName,
+  parseClassifyOptions,
 } from "@leeroy/core";
 import { and, asc, count, desc, eq, gt, inArray } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
+import type { AiClient } from "../ai/client.ts";
 import type { ApiEnv, authMiddleware } from "../auth/middleware.ts";
 import type { Database } from "../db/client.ts";
 import { areas, intakeSubmissions, intakes, subAreas } from "../db/schema.ts";
@@ -26,7 +32,7 @@ import type { SecretBox } from "../lib/secret-box.ts";
 import type { SlidingWindowLimiter } from "../lib/sliding-window.ts";
 import { isUuid } from "../lib/uuid.ts";
 import { jsonBody } from "../lib/validate.ts";
-import { findType, isAllowedInArea, loadConfig } from "../types/config.ts";
+import { effectiveScale, findType, isAllowedInArea, loadConfig } from "../types/config.ts";
 import { INTAKE_JOB } from "./public.ts";
 import { hashIntakeToken, newIntakeToken } from "./token.ts";
 
@@ -74,6 +80,18 @@ const settings = {
   formExplanation: z.string().max(MAX_FORM_EXPLANATION_LENGTH).default(""),
   nameMode: z.enum(FIELD_MODES).default("optional"),
   emailMode: z.enum(FIELD_MODES).default("optional"),
+  /** What happens when the AI finds a duplicate; `null`: no duplicate check. */
+  aiDuplicateMode: z.enum(DUPLICATE_MODES).nullable().default(null),
+  aiClassify: z
+    .object({
+      subArea: z.boolean().default(false),
+      labels: z.boolean().default(false),
+      priority: z.boolean().default(false),
+      weight: z.boolean().default(false),
+      dates: z.boolean().default(false),
+    })
+    .default({ subArea: false, labels: false, priority: false, weight: false, dates: false }),
+  aiHints: z.string().max(MAX_INTAKE_HINTS_LENGTH).default(""),
 };
 const createIntake = z.object({ ...settings, areaId: id, subAreaId: id.nullable().default(null) });
 /** The target is fixed: changing it means a new intake. */
@@ -100,11 +118,13 @@ const PROXY_WARNING_MS = 7 * 24 * 60 * 60_000;
 export function intakeRoutes({
   db,
   secrets,
+  ai,
   sourceLimiter,
   mw: { requireUser, requireWorkspaceRole },
 }: {
   db: Database;
   secrets: SecretBox;
+  ai: AiClient;
   sourceLimiter: SlidingWindowLimiter;
   mw: ReturnType<typeof authMiddleware>;
 }) {
@@ -182,6 +202,9 @@ export function intakeRoutes({
         formExplanation: row.formExplanation,
         nameMode: row.nameMode,
         emailMode: row.emailMode,
+        aiDuplicateMode: row.aiDuplicateMode,
+        aiClassify: parseClassifyOptions(row.aiClassify),
+        aiHints: row.aiHints,
         lastSubmissionAt: last.find((l) => l.intakeId === row.id)?.createdAt.toISOString() ?? null,
         pendingCount: status("pending"),
         failedCount: status("failed"),
@@ -235,6 +258,66 @@ export function intakeRoutes({
     return null;
   }
 
+  /**
+   * The AI options: only while the workspace has an enabled AI connection, and only what the type
+   * allows (what it forbids can't be switched on) and the target offers (a sub-area intake
+   * doesn't classify the sub-area).
+   */
+  async function checkAi(
+    workspaceId: string,
+    intake: {
+      areaId: string;
+      subAreaId: string | null;
+      typeId: string;
+      aiDuplicateMode: string | null;
+      aiClassify: ClassifyOptions;
+    },
+  ) {
+    const mode = DUPLICATE_MODES.find((m) => m === intake.aiDuplicateMode) ?? null;
+    if (!hasAiOptions(mode, intake.aiClassify)) return null;
+    if (!(await ai.available(workspaceId)))
+      return {
+        status: 409 as const,
+        body: {
+          error: "ai_unavailable" as const,
+          message: "Switch on the AI connection of the workspace first.",
+        },
+      };
+    if (intake.aiClassify.subArea && intake.subAreaId !== null)
+      return {
+        status: 400 as const,
+        body: invalidRef("aiClassify", "A sub-area intake doesn't classify the sub-area."),
+      };
+    const config = await loadConfig(db, workspaceId);
+    const type = findType(config, intake.typeId);
+    if (!type) return { status: 400 as const, body: invalidRef("typeId") };
+    const forbidden = [
+      ...(intake.aiClassify.labels && type.attributes.labels === "forbidden" ? ["labels"] : []),
+      ...(intake.aiClassify.priority && type.attributes.priority === "forbidden"
+        ? ["priority"]
+        : []),
+      ...(intake.aiClassify.dates &&
+      (type.attributes.startDate === "forbidden" || type.attributes.dueDate === "forbidden")
+        ? ["dates"]
+        : []),
+      ...(intake.aiClassify.weight &&
+      (type.attributes.weight === "forbidden" ||
+        effectiveScale(config, intake.areaId, type.id) === null)
+        ? ["weight"]
+        : []),
+    ];
+    if (forbidden.length > 0)
+      return {
+        status: 422 as const,
+        body: {
+          error: "attribute_forbidden" as const,
+          message: "The type does not allow these attributes.",
+          forbidden,
+        },
+      };
+    return null;
+  }
+
   const seal = (token: string) => secrets.seal(token);
 
   return (
@@ -263,6 +346,8 @@ export function intakeRoutes({
           if ((existing?.n ?? 0) >= MAX_INTAKES_PER_WORKSPACE) return c.json(limitReached, 409);
           const failure = await checkTarget(workspaceId, input);
           if (failure) return c.json(failure.body, failure.status);
+          const aiFailure = await checkAi(workspaceId, input);
+          if (aiFailure) return c.json(aiFailure.body, aiFailure.status);
           const token = newIntakeToken();
           try {
             const [created] = await db
@@ -283,6 +368,9 @@ export function intakeRoutes({
                 formExplanation: input.formExplanation,
                 nameMode: input.nameMode,
                 emailMode: input.emailMode,
+                aiDuplicateMode: input.aiDuplicateMode,
+                aiClassify: input.aiClassify,
+                aiHints: input.aiHints,
               })
               .returning();
             if (!created) throw new Error("intake insert returned no row");
@@ -311,6 +399,24 @@ export function intakeRoutes({
               statusId: input.statusId ?? intake.statusId,
             });
             if (failure && failure.status !== 409) return c.json(failure.body, failure.status);
+          }
+          if (
+            input.typeId !== undefined ||
+            input.aiDuplicateMode !== undefined ||
+            input.aiClassify !== undefined
+          ) {
+            const aiFailure = await checkAi(workspaceId, {
+              areaId: intake.areaId,
+              subAreaId: intake.subAreaId,
+              typeId: input.typeId ?? intake.typeId,
+              aiDuplicateMode:
+                input.aiDuplicateMode !== undefined
+                  ? input.aiDuplicateMode
+                  : intake.aiDuplicateMode,
+              aiClassify: input.aiClassify ?? parseClassifyOptions(intake.aiClassify),
+            });
+            // Switching AI off is always possible; only switching it on needs the connection.
+            if (aiFailure) return c.json(aiFailure.body, aiFailure.status);
           }
           try {
             const [updated] = await db
