@@ -117,7 +117,7 @@ describe("the endpoint", () => {
     expect(body.result.instructions).toContain("list_structure");
     // No session needed: the next request is a fresh one.
     const list = await json<RpcResult>(await rpc(secret, "tools/list"));
-    expect(list.result?.tools).toHaveLength(8);
+    expect(list.result?.tools).toHaveLength(10);
   });
 
   it("answers GET and other methods with 405", async () => {
@@ -169,6 +169,39 @@ describe("the endpoint", () => {
   });
 });
 
+describe("labels", () => {
+  it("lists labels and creates one, refusing a name that exists", async () => {
+    const { world, mint, mustCall, callTool, post } = await setup();
+    const bug = await post<{ id: string }>("/labels", { name: "Bug" });
+    const secret = await mint(world.owner, ALL);
+
+    expect((await mustCall(secret, "list_labels")).labels).toEqual([
+      { id: bug.id, name: "Bug", color: null, workItemCount: 0 },
+    ]);
+    const created = await mustCall(secret, "create_label", { name: "topic: ops", color: "teal" });
+    expect(created).toMatchObject({ name: "topic: ops", color: "teal", workItemCount: 0 });
+    expect((await mustCall(secret, "list_labels")).labels).toHaveLength(2);
+
+    const duplicate = await callTool(secret, "create_label", { name: " BUG " });
+    expect(duplicate).toEqual({
+      ok: false,
+      text: expect.stringContaining(`the label "Bug" (${bug.id}) already exists`),
+    });
+    expect((await mustCall(secret, "list_labels")).labels).toHaveLength(2);
+  });
+
+  it("needs work_items:write to create and work_items:read to list", async () => {
+    const { world, mint, mustCall, callTool } = await setup();
+    const readOnly = await mint(world.owner, ["work_items:read"]);
+    await mustCall(readOnly, "list_labels");
+    const denied = await callTool(readOnly, "create_label", { name: "nope" });
+    expect(denied).toEqual({ ok: false, text: expect.stringContaining("missing_claim") });
+    const writeOnly = await mint(world.owner, ["work_items:write"]);
+    expect((await callTool(writeOnly, "list_labels")).ok).toBe(false);
+    expect((await mustCall(readOnly, "list_labels")).labels).toEqual([]);
+  });
+});
+
 describe("claims", () => {
   /** The claim each tool needs, written out once here as the test's expectation. */
   const needs: Record<string, ApiClaim> = {
@@ -180,6 +213,8 @@ describe("claims", () => {
     update_work_item: "work_items:write",
     set_relation: "work_items:write",
     remove_relation: "work_items:write",
+    list_labels: "work_items:read",
+    create_label: "work_items:write",
   };
 
   it("lists the tools whose claims the token has", async () => {
@@ -189,12 +224,17 @@ describe("claims", () => {
         .map((t) => t.name)
         .sort();
     expect(await names(ALL)).toEqual(TOOLS.map((t) => t.name).sort());
-    expect(await names(["work_items:read"])).toEqual(["find_work_items", "get_work_item"]);
+    expect(await names(["work_items:read"])).toEqual([
+      "find_work_items",
+      "get_work_item",
+      "list_labels",
+    ]);
     expect(await names(["structure:read", "config:read"])).toEqual([
       "list_structure",
       "list_types",
     ]);
     expect(await names(["work_items:write"])).toEqual([
+      "create_label",
       "create_work_item",
       "remove_relation",
       "set_relation",
@@ -229,6 +269,8 @@ describe("claims", () => {
       update_work_item: { item: hlItem.id, title: "y" },
       set_relation: { item: hlItem.id, other: diItem.id, kind: "relates_to" },
       remove_relation: { item: hlItem.id, other: diItem.id },
+      list_labels: {},
+      create_label: { name: "x" },
     };
     expect(Object.keys(sample).sort()).toEqual(TOOLS.map((t) => t.name).sort());
     for (const tool of TOOLS) {

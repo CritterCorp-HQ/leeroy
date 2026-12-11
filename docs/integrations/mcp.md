@@ -85,8 +85,10 @@ than the app's own is refused (403): browsers can't use the endpoint from a fore
 | `update_work_item` | Change fields; `null` removes an optional value; `addLabels` / `removeLabels`; `parent`; `area` moves                                                                                                                  | `work_items:write`   |
 | `set_relation`     | `blocks`, `blocked_by`, `relates_to`, `duplicate_of` or `duplicated_by` between two work items (replaces)                                                                                                              | `work_items:write`   |
 | `remove_relation`  | Remove the relation between two work items                                                                                                                                                                             | `work_items:write`   |
+| `list_labels`      | The workspace's labels (name, id, colour, number of work items)                                                                                                                                                        | `work_items:read`    |
+| `create_label`     | Create a label (name, optional colour); an existing name (case-insensitive) is an error naming it                                                                                                                      | `work_items:write`   |
 
-Deleting, and changing areas, sub-areas, projects, types or views, are not offered. There are no
+Deleting, renaming or recolouring labels, and changing areas, sub-areas, projects, types or views, are not offered. There are no
 resources or prompts, only tools.
 
 **Names and ids.** Work items are named by identifier (`HL-42`) or id, areas by key or id; type,

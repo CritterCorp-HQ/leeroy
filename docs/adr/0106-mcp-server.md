@@ -58,7 +58,8 @@ behaves behind a reverse proxy and next to browsers.
   `not_found` says "not found or outside the token's scope" and never which). A 5xx becomes a
   JSON-RPC error without internal details, and is logged.
 - **Tools, not endpoints:** `list_structure`, `list_types`, `find_work_items`, `get_work_item`,
-  `create_work_item`, `update_work_item`, `set_relation`, `remove_relation`. Only tools, no
+  `create_work_item`, `update_work_item`, `set_relation`, `remove_relation`, `list_labels`,
+  `create_label` (labels are cheap and uncritical, so an agent maintains them; the rest stays in the UI). Only tools, no
   resources or prompts; results are compact JSON text, no `outputSchema` in v1. Deleting and
   changing structure or configuration are not offered; they get their own issues if needed.
 - **Assignees:** `GET /workspaces/:workspaceId/assignees` (claim `work_items:read`) returns only

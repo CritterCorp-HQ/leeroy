@@ -4,7 +4,7 @@
  * routes a tool calls (`routes`) is what `tools/list` derives its claim filter from; the routes
  * themselves still decide, so a tool called without its claim is refused there.
  */
-import { PRIORITIES, RELATION_VIEWS, STATUS_GROUPS } from "@leeroy/core";
+import { COLOR_NAMES, PRIORITIES, RELATION_VIEWS, STATUS_GROUPS } from "@leeroy/core";
 import { z } from "zod";
 import { calendarDate } from "../lib/schemas.ts";
 import { isUuid } from "../lib/uuid.ts";
@@ -34,6 +34,13 @@ const many = <T extends z.ZodType>(schema: T) => z.union([schema, z.array(schema
 const asList = <T>(value: T | T[]): T[] => (Array.isArray(value) ? value : [value]);
 
 // --- REST shapes (only what the tools read) ------------------------------------------------------
+
+interface LabelRow {
+  id: string;
+  name: string;
+  color: string | null;
+  workItemCount: number;
+}
 
 interface Item {
   id: string;
@@ -548,6 +555,45 @@ const removeRelation: Tool = {
   },
 };
 
+// --- labels --------------------------------------------------------------------------------------
+
+const listLabels: Tool = {
+  name: "list_labels",
+  description:
+    "List the labels of the workspace (name, id, colour, number of work items). Labels must exist before they can be put on a work item.",
+  input: z.object({}),
+  readOnly: true,
+  routes: ["GET /workspaces/:workspaceId/labels"],
+  async run(_args: Record<string, never>, { call }) {
+    return { labels: await call<LabelRow[]>("GET", "/labels") };
+  },
+};
+
+const createLabelInput = z.object({
+  name: z.string().describe("Label name; unique in the workspace, case-insensitive"),
+  color: z.enum(COLOR_NAMES).optional().describe("Colour name"),
+});
+
+const createLabel: Tool = {
+  name: "create_label",
+  description:
+    "Create a label. A name that exists already (case-insensitive) is an error naming the existing label. Renaming, recolouring and deleting labels is done in the UI.",
+  input: createLabelInput,
+  readOnly: false,
+  routes: ["POST /workspaces/:workspaceId/labels"],
+  async run(args: z.infer<typeof createLabelInput>, { call, lookup }) {
+    const wanted = args.name.trim().toLowerCase();
+    const existing = (await lookup.labels()).find((l) => l.name.toLowerCase() === wanted);
+    if (existing) {
+      throw new ToolError(
+        `name_taken: the label "${existing.name}" (${existing.id}) already exists.`,
+      );
+    }
+    const body = { name: args.name, ...(args.color !== undefined ? { color: args.color } : {}) };
+    return call<LabelRow>("POST", "/labels", { body });
+  },
+};
+
 // --- structure and types -------------------------------------------------------------------------
 
 const listStructure: Tool = {
@@ -632,4 +678,6 @@ export const TOOLS: readonly Tool[] = [
   updateWorkItem,
   setRelation,
   removeRelation,
+  listLabels,
+  createLabel,
 ];
