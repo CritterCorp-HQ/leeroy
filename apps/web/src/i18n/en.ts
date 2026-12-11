@@ -309,6 +309,32 @@ export const en: Translation = {
     deleteReally: "Delete permanently",
     cancel: "Cancel",
   },
+  ai: {
+    title: "AI connection",
+    intro:
+      "A connection to an OpenAI-compatible API for the whole workspace. AI features such as the intake evaluation use it; each sends only what it needs.",
+    enabled: "Enabled",
+    connected: "Connected",
+    lastError: "Last error",
+    baseUrl: "Base URL",
+    baseUrlHint:
+      "http(s), without credentials or query string. Local and private addresses are allowed.",
+    apiKey: "API key",
+    apiKeyHint: "Optional. Stored encrypted and never shown again.",
+    apiKeyStored: "A key is stored. Leave empty to keep it.",
+    removeKey: "Remove the stored key",
+    model: "Model",
+    language: "Language of AI texts",
+    languageHint: "The AI writes reasons and other texts in this language.",
+    languages: { de: "German", en: "English" },
+    hints: "Hints",
+    hintsHint: "Appended to the fixed instructions of every AI feature.",
+    save: "Save",
+    saved: "AI connection saved.",
+    test: "Test connection",
+    testOk: "The AI answers.",
+    disconnect: "Disconnect",
+  },
   apiTokens: {
     title: "API tokens",
     intro:

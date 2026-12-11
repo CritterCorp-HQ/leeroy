@@ -312,6 +312,32 @@ export const de = {
     deleteReally: "Endgültig löschen",
     cancel: "Abbrechen",
   },
+  ai: {
+    title: "KI-Verbindung",
+    intro:
+      "Eine Verbindung zu einer OpenAI-kompatiblen API für den ganzen Arbeitsbereich. KI-Funktionen wie die Bewertung im Intake nutzen sie; jede schickt nur, was sie braucht.",
+    enabled: "Aktiv",
+    connected: "Verbunden",
+    lastError: "Letzter Fehler",
+    baseUrl: "Basis-URL",
+    baseUrlHint:
+      "http(s), ohne Zugangsdaten und Query-String. Lokale und private Adressen sind erlaubt.",
+    apiKey: "API-Schlüssel",
+    apiKeyHint: "Optional. Wird verschlüsselt gespeichert und nie wieder angezeigt.",
+    apiKeyStored: "Ein Schlüssel ist gespeichert. Leer lassen, um ihn zu behalten.",
+    removeKey: "Gespeicherten Schlüssel entfernen",
+    model: "Modell",
+    language: "Sprache der KI-Texte",
+    languageHint: "In dieser Sprache schreibt die KI Begründungen und andere Texte.",
+    languages: { de: "Deutsch", en: "Englisch" },
+    hints: "Hinweise",
+    hintsHint: "Werden an die festen Anweisungen jeder KI-Funktion angehängt.",
+    save: "Speichern",
+    saved: "KI-Verbindung gespeichert.",
+    test: "Verbindung testen",
+    testOk: "Die KI antwortet.",
+    disconnect: "Trennen",
+  },
   apiTokens: {
     title: "API-Tokens",
     intro:

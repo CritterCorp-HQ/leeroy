@@ -5,6 +5,8 @@ import { count, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { activityRoutes } from "./activity/routes.ts";
+import { createAiClient } from "./ai/client.ts";
+import { aiRoutes } from "./ai/routes.ts";
 import { apiTokenRoutes } from "./api-tokens/routes.ts";
 import { type Auth, withInvitation } from "./auth/auth.ts";
 import { acceptInvitation, findOpenInvitation } from "./auth/invitations.ts";
@@ -64,10 +66,13 @@ export function createApi({
   appUrl,
   version,
   updater,
+  secrets,
+  fetch,
   today,
   proxies = trustedProxies([]),
   tokenRateLimit = { limit: 600, windowMs: 60_000 },
 }: AppDeps) {
+  const ai = createAiClient({ db, secrets, fetch });
   const mw = authMiddleware({ auth, db, tokenLimiter: tokenRateLimiter(tokenRateLimit) });
   const { requireSession, requireInstanceOwner } = mw;
 
@@ -111,6 +116,7 @@ export function createApi({
     .route("/workspaces", weightRoutes({ db, mw }))
     .route("/workspaces", relationRoutes({ db, mw }))
     .route("/workspaces", activityRoutes({ db, mw }))
+    .route("/workspaces", aiRoutes({ db, secrets, ai, mw }))
     .route("/workspaces", viewRoutes({ db, mw }))
     .route("/workspaces", apiTokenRoutes({ db, mw }));
 

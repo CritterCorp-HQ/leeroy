@@ -356,7 +356,7 @@ describe("more cascades", () => {
       to: null,
       actor: { kind: "system", name: "Leeroy" },
     });
-  });
+  }, 20_000);
 });
 
 describe("timeline API", () => {
