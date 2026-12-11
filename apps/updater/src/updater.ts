@@ -31,6 +31,10 @@ import {
 } from "./types.ts";
 import type { ImageVerifier } from "./verify.ts";
 
+/** A freshly pushed image may be signed only seconds later (see `#verifyWithRetry`). */
+const SIGNATURE_ATTEMPTS = 6;
+const SIGNATURE_RETRY_DELAY_MS = 10_000;
+
 export interface UpdaterOptions {
   appService: string;
   updaterService: string;
@@ -411,12 +415,7 @@ export class Updater {
       failures.push("the registry gave no digest for this image, so it can't be verified");
     }
     for (const digest of digests) {
-      const result = await verifier
-        .verify(digest)
-        .catch((error): { ok: false; reason: string } => ({
-          ok: false,
-          reason: errorMessage(error),
-        }));
+      const result = await this.#verifyWithRetry(verifier, digest);
       if (!result.ok) {
         failures.push(`${digest}: ${result.reason}`);
         continue;
@@ -438,6 +437,36 @@ export class Updater {
       .tag(runningId, ref)
       .catch((error) => this.#info(`Restoring ${ref} failed: ${errorMessage(error)}`));
     throw new SignatureError(reason);
+  }
+
+  /**
+   * CI pushes the image first and signs its digest a few seconds later, so a check in between
+   * finds "no signatures found" for an image that is about to be signed. Only that answer is
+   * retried, for about a minute; any other refusal (wrong identity, outage) is final.
+   */
+  async #verifyWithRetry(
+    verifier: ImageVerifier,
+    digest: string,
+  ): Promise<{ ok: true } | { ok: false; reason: string }> {
+    for (let attempt = 1; ; attempt++) {
+      const result = await verifier
+        .verify(digest)
+        .catch((error): { ok: false; reason: string } => ({
+          ok: false,
+          reason: errorMessage(error),
+        }));
+      if (
+        result.ok ||
+        attempt >= SIGNATURE_ATTEMPTS ||
+        !/no signatures found/i.test(result.reason)
+      ) {
+        return result;
+      }
+      this.#info(
+        `No signature for ${digest} yet (attempt ${attempt}/${SIGNATURE_ATTEMPTS}), retrying`,
+      );
+      await this.#sleep(SIGNATURE_RETRY_DELAY_MS);
+    }
   }
 
   /** Tags the new image with its exact version and points `.env` at it. */
