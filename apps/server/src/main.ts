@@ -6,6 +6,7 @@ import { createAuth } from "./auth/auth.ts";
 import { loadConfig } from "./config.ts";
 import { createDatabase } from "./db/client.ts";
 import { runMigrations } from "./db/migrate.ts";
+import { JobWorker } from "./jobs/worker.ts";
 import { trustedProxies } from "./lib/client-ip.ts";
 import { appOrigin } from "./lib/csrf.ts";
 import { SecretBox } from "./lib/secret-box.ts";
@@ -48,6 +49,9 @@ const app = createApp({
   proxies: trustedProxies(config.TRUSTED_PROXIES),
   log,
 });
+// Handlers are registered per kind by the features that enqueue jobs (ADR 0107).
+const jobs = new JobWorker({ db, log });
+jobs.start();
 const server = serve({ fetch: app.fetch, port: config.PORT }, ({ port }) => {
   log.info({ port, url: config.APP_URL, version: config.APP_VERSION }, "Leeroy is listening");
 });
@@ -55,6 +59,7 @@ const server = serve({ fetch: app.fetch, port: config.PORT }, ({ port }) => {
 async function shutdown(signal: string) {
   log.info({ signal }, "shutting down");
   server.close();
+  await jobs.stop();
   await close();
   process.exit(0);
 }
