@@ -555,6 +555,28 @@ describe("relations and parents with an area-limited token", () => {
   });
 });
 
+describe("assignees", () => {
+  it("lists who can be assigned by name, without email or role, to tokens with work_items:read", async () => {
+    const { world, home, tokenFor } = await setup();
+    const client = await tokenFor(world.owner, ["work_items:read"]);
+    const res = await client.get(`${home}/assignees`);
+    expect(res.status).toBe(200);
+    const list = await json<Record<string, unknown>[]>(res);
+    expect(list.map((a) => a.name).sort()).toEqual(["Olga", "editor"]);
+    for (const entry of list) expect(Object.keys(entry).sort()).toEqual(["name", "userId"]);
+    expect(JSON.stringify(list)).not.toContain("@");
+
+    expect(
+      (await (await tokenFor(world.owner, ["structure:read"])).get(`${home}/assignees`)).status,
+    ).toBe(403);
+    // A viewer's token reads it too; the viewer themself is not assignable.
+    const viewer = await tokenFor(world.viewer, ["work_items:read"]);
+    expect((await json<unknown[]>(await viewer.get(`${home}/assignees`))).length).toBe(2);
+    // Members of other workspaces never appear.
+    expect(JSON.stringify(list)).not.toContain("outsider");
+  });
+});
+
 describe("the API description", () => {
   it("is served without a token and lists what the routes declare", async () => {
     const { world, home, hl } = await setup();
@@ -603,7 +625,10 @@ describe("the API description", () => {
     let checked = 0;
     for (const route of routes) {
       const key = `${route.method} ${route.path.slice(3)}`;
-      if (declared.has(key) || seen.has(key) || route.path === "/v1/openapi.json") continue;
+      // Exempt: the description (public) and the MCP endpoint (which authenticates the token
+      // itself and calls the routes above with it, ADR 0106; mcp/routes.test.ts covers it).
+      if (declared.has(key) || seen.has(key)) continue;
+      if (route.path === "/v1/openapi.json" || route.path === "/v1/mcp") continue;
       seen.add(key);
       const path = route.path
         .slice(3)

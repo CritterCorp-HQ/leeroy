@@ -70,7 +70,7 @@ impossible. Status is updated as work lands.
 | R7  | An intake captures new work items without signing in, within limits that keep it from leaking data or being abused; a member triages what comes in.                             | Planned                                                                               |                                                 |
 | R8  | Public views show selected work items without signing in, with the fields chosen per view and nothing beyond them.                                                              | Planned                                                                               |                                                 |
 | R9  | An API gives other software access through tokens limited to a workspace or some of its areas, with granular claims (e.g. write and delete work items, only read areas).        | Done: REST API and tokens (MCP follows with R10)                                      | [ADR 0103](adr/0103-api-tokens-and-mcp.md)      |
-| R10 | AI can read and change data through an MCP server in Leeroy, under the same token rules as the API.                                                                             | Planned                                                                               | [ADR 0103](adr/0103-api-tokens-and-mcp.md)      |
+| R10 | AI can read and change data through an MCP server in Leeroy, under the same token rules as the API.                                                                             | Done ([setup](integrations/mcp.md))                                                   | [ADR 0106](adr/0106-mcp-server.md)              |
 
 ## Wishlist
 

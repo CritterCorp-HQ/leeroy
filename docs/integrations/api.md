@@ -36,17 +36,19 @@ curl -X POST -H "Authorization: Bearer $LEEROY_TOKEN" -H "Content-Type: applicat
 The routes and bodies are those of the app's own API (see [structure](../domain/structure.md) and
 [work items](../domain/work-items.md)) under `/api/v1/workspaces/{workspaceId}/…`.
 
+AI assistants use the same tokens through the [MCP server](mcp.md) at `/api/v1/mcp`.
+
 ## Claims
 
-| Claim               | Opens                                                                                        |
-| ------------------- | -------------------------------------------------------------------------------------------- |
-| `work_items:read`   | List, search and read work items (with parent, children, relations); read labels             |
-| `work_items:write`  | Create and change work items, set parent, project and relations; create and change labels    |
-| `work_items:delete` | Delete work items and labels                                                                 |
-| `structure:read`    | Read areas, sub-areas and projects                                                           |
-| `structure:write`   | Manage sub-areas of the token's areas. Areas and projects: only with a whole-workspace token |
-| `config:read`       | Read types, statuses and weight scales (whole-workspace token only)                          |
-| `config:write`      | Change types, statuses and weight scales (whole-workspace token only)                        |
+| Claim               | Opens                                                                                                                                         |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `work_items:read`   | List, search and read work items (with parent, children, relations); read labels and who can be assigned (`GET /assignees`: name and id only) |
+| `work_items:write`  | Create and change work items, set parent, project and relations; create and change labels                                                     |
+| `work_items:delete` | Delete work items and labels                                                                                                                  |
+| `structure:read`    | Read areas, sub-areas and projects                                                                                                            |
+| `structure:write`   | Manage sub-areas of the token's areas. Areas and projects: only with a whole-workspace token                                                  |
+| `config:read`       | Read types, statuses and weight scales (whole-workspace token only)                                                                           |
+| `config:write`      | Change types, statuses and weight scales (whole-workspace token only)                                                                         |
 
 Putting a work item into a project, setting a parent and adding or removing a relation need
 `work_items:write` (reading them `work_items:read`). Filtering work items and reading saved views
@@ -98,4 +100,5 @@ queries with `c.get("areaScope")` (`null` means the whole workspace; helpers `in
 `packages/core` and `areaCondition` in `lib/scope.ts`). `api-tokens/routes.test.ts` covers the
 claims and scopes, and checks that every route outside the OpenAPI description refuses a token with
 every claim. When a route is added, give it its claim, its scope handling and a summary in
-`openapi.ts`; a test fails otherwise. The MCP server (R10) goes through the same layer.
+`openapi.ts`; a test fails otherwise. The MCP server (R10, [mcp.md](mcp.md)) goes through the same layer: its tools call these routes
+in-process with the caller's token.

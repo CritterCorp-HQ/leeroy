@@ -7,7 +7,7 @@ import { z } from "zod";
 import { apiTokenRoutes } from "./api-tokens/routes.ts";
 import { type Auth, withInvitation } from "./auth/auth.ts";
 import { acceptInvitation, findOpenInvitation } from "./auth/invitations.ts";
-import { authMiddleware, type SessionEnv } from "./auth/middleware.ts";
+import { type ApiAccess, authMiddleware, type SessionEnv } from "./auth/middleware.ts";
 import { sessionRoutes, userAdminRoutes } from "./auth/routes.ts";
 import { tokenRateLimiter } from "./auth/tokens.ts";
 import type { Database } from "./db/client.ts";
@@ -17,7 +17,8 @@ import type { Today } from "./lib/clock.ts";
 import { type CsrfLog, csrfMiddleware } from "./lib/csrf.ts";
 import type { SecretBox } from "./lib/secret-box.ts";
 import { jsonBody } from "./lib/validate.ts";
-import { openApiDocument } from "./openapi.ts";
+import { mcpRoutes } from "./mcp/routes.ts";
+import { apiOperations, openApiDocument } from "./openapi.ts";
 import { projectRoutes } from "./projects/routes.ts";
 import { structureRoutes } from "./structure/routes.ts";
 import { type UpdaterClient, UpdaterError } from "./system/updater-client.ts";
@@ -216,11 +217,30 @@ export function createApi({
 }
 
 export function createApp(deps: AppDeps) {
+  const api = createApi(deps);
   const app = new Hono()
     // Before everything under /api, better-auth's routes included (ADR 0026).
     .use("/api/*", csrfMiddleware({ appUrl: deps.appUrl, log: deps.log }))
-    .route("/api", createApi(deps))
-    .all("/api/*", (c) => c.json({ error: "not_found" }, 404));
+    .route("/api", api);
+
+  // The MCP server (ADR 0106) calls the routes above in-process, with the caller's token: through
+  // the whole app, so a tool call passes exactly the checks a request from outside does.
+  let declarations: Map<string, ApiAccess> | undefined;
+  app.route(
+    "/api/v1",
+    mcpRoutes({
+      db: deps.db,
+      appUrl: deps.appUrl,
+      version: deps.version,
+      request: (path, init) => app.request(path, init),
+      declarations: () =>
+        (declarations ??= new Map(
+          apiOperations(api.routes).map((o) => [`${o.method} ${o.path}`, o.access]),
+        )),
+      log: deps.log,
+    }),
+  );
+  app.all("/api/*", (c) => c.json({ error: "not_found" }, 404));
 
   if (deps.webDist) {
     const root = deps.webDist;

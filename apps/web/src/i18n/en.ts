@@ -348,6 +348,10 @@ export const en: Translation = {
     failed: "That didn't work.",
     copy: "Copy",
     copied: "Copied",
+    mcpTitle: "MCP server for AI",
+    mcpIntro:
+      "AI assistants that speak MCP (Claude Code, Codex, Cursor, VS Code, …) can use this workspace at this address, with a token created below. They only get what the token allows.",
+    mcpCommand: "For Claude Code, run this once (the token is only shown now):",
   },
   members: {
     title: "Members",
