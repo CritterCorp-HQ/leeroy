@@ -45,6 +45,25 @@ happened. Consequences of a type or area change on the **same** work item are or
 left keeps their entries; if the account is deleted the entry keeps the name, marked "deleted
 account".
 
+## Comments
+
+Markdown in the same field as descriptions (no raw HTML), at most 10,000 characters, in the same
+stream. Owners and editors comment, viewers read.
+
+- Authors edit and delete their own comments; owners can additionally delete any comment (system
+  comments included) but not edit others'. "(edited)" is shown (time in the tooltip) only for edits
+  more than 5 minutes after writing; there is no edit history.
+- **Deleting:** within one hour a comment disappears without a trace. Later its content is removed
+  for good and an entry remains: "deleted their own comment", "deleted someone else's comment"
+  (deliberately without naming the author), "deleted a system comment".
+- **Archived areas:** comments are read-only like the work item; only deleting by owners stays
+  possible. Comments don't change the work item's `updated_at`.
+- **System comments** (intake, AI, system; LR-4) are stored as a message key plus parameters and
+  rendered in the viewer's language (`systemComments.<key>` in the UI texts). A parameter that
+  is a work item (`{ item: { id, identifier, title } }`) becomes a link; other parameters are
+  shown as written. They are not editable, owners delete them, and only the server writes them
+  (`recordSystemComment`): no API or MCP route creates them.
+
 ## Retention
 
 Activity belongs to the work item: it stays when the work item moves areas and goes with it when it
@@ -56,4 +75,13 @@ from `created_by` and `created_at`; earlier changes can't be reconstructed.
 `GET /workspaces/:workspaceId/work-items/:workItemId/timeline?before=&limit=` (claim
 `work_items:read`, also under `/api/v1`): `{ entries, nextBefore }`, newest first, `limit` default
 100, at most 200; pass `nextBefore` as `before` for the next page. An entry is
-`{ id, kind, at, actor: { kind, name, userId, viaToken, intakeId }, cascaded, cause?, field?, from?, to? }`.
+`{ id, kind, at, actor: { kind, name, userId, viaToken, intakeId }, cascaded, cause?, field?, from?, to? }`;
+a comment is `{ id, kind: "comment", at, actor, mine, edited, editedAt?, body }` or, for a system
+comment, `system: { key, params }` instead of `body`. The timeline mixes both.
+
+- `POST /work-items/:workItemId/comments` `{ body }` (`work_items:write`)
+- `PATCH /comments/:commentId` `{ body }` (`work_items:write`, the author only)
+- `DELETE /comments/:commentId` (`work_items:write` for your own; for others' comments an owner,
+  and a token needs `work_items:delete`)
+
+MCP tools follow in LR-11.

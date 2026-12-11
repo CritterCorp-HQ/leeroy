@@ -1,5 +1,6 @@
 /** The stream of a work item: what changed, when and by whom (docs/domain/activity.md). */
 import {
+  ActionIcon,
   Anchor,
   Avatar,
   Badge,
@@ -7,11 +8,16 @@ import {
   Button,
   Group,
   Loader,
+  Menu,
+  SegmentedControl,
   Stack,
   Text,
+  Textarea,
   Tooltip,
 } from "@mantine/core";
+import { notifications } from "@mantine/notifications";
 import {
+  IconDots,
   IconInbox,
   IconKey,
   IconPlayerPlay,
@@ -19,13 +25,15 @@ import {
   IconSettings,
   IconStack2,
 } from "@tabler/icons-react";
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
+import { useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { api } from "../api.ts";
 import { useFormat } from "../i18n/format.ts";
 import { useWorkspaceId } from "../routes/workspaces.tsx";
-import { ok } from "../structure/shared.tsx";
+import { MarkdownText } from "../structure/markdown.tsx";
+import { ok, okEmpty, useAccess } from "../structure/shared.tsx";
 import { MemberAvatar } from "./inline.tsx";
 
 interface Actor {
@@ -56,6 +64,26 @@ interface Entry {
   field?: string;
   from?: unknown;
   to?: unknown;
+  /** Comments */
+  mine?: boolean;
+  edited?: boolean;
+  editedAt?: string;
+  body?: string;
+  system?: { key: string; params: Record<string, unknown> };
+}
+
+const MAX_COMMENT = 10_000;
+const FILTERS = ["all", "comments", "activity"] as const;
+type Filter = (typeof FILTERS)[number];
+const FILTER_KEY = "leeroy.activityFilter";
+
+function readFilter(): Filter {
+  try {
+    const stored = localStorage.getItem(FILTER_KEY);
+    return FILTERS.find((f) => f === stored) ?? "all";
+  } catch {
+    return "all";
+  }
 }
 
 const PAGE = 100;
@@ -205,7 +233,10 @@ function Sentence({ entry }: { entry: Entry }) {
     return String(value);
   };
   if (entry.kind === "created") return <>{t("activity.created")}</>;
-  if (entry.kind === "comment_deleted") return <>{t("activity.commentDeleted")}</>;
+  if (entry.kind === "comment_deleted") {
+    const whose = (entry.to as { whose: "own" | "other" | "system" } | null)?.whose ?? "own";
+    return <>{t(`activity.commentDeleted.${whose}`)}</>;
+  }
 
   if (field === "labels") {
     const to = entry.to as { added: Named[]; removed: Named[] };
@@ -319,14 +350,268 @@ function EntryRow({ entry }: { entry: Entry }) {
   );
 }
 
-export function ActivitySection({ workItemId }: { workItemId: string }) {
+function useCommentMutations(workItemId: string) {
   const { t } = useTranslation();
+  const workspaceId = useWorkspaceId();
+  const queryClient = useQueryClient();
+  const refresh = () =>
+    queryClient.invalidateQueries({
+      queryKey: ["workspaces", workspaceId, "work-items", "timeline", workItemId],
+    });
+  const onError = (error: Error) => notifications.show({ color: "red", message: error.message });
+  return {
+    create: useMutation({
+      mutationFn: async (body: string) =>
+        ok(
+          await api.workspaces[":workspaceId"]["work-items"][":workItemId"].comments.$post({
+            param: { workspaceId, workItemId },
+            json: { body },
+          }),
+          t,
+        ),
+      onError,
+      onSettled: refresh,
+    }),
+    edit: useMutation({
+      mutationFn: async ({ id, body }: { id: string; body: string }) =>
+        ok(
+          await api.workspaces[":workspaceId"].comments[":commentId"].$patch({
+            param: { workspaceId, commentId: id },
+            json: { body },
+          }),
+          t,
+        ),
+      onError,
+      onSettled: refresh,
+    }),
+    remove: useMutation({
+      mutationFn: async (id: string) =>
+        okEmpty(
+          await api.workspaces[":workspaceId"].comments[":commentId"].$delete({
+            param: { workspaceId, commentId: id },
+          }),
+          t,
+        ),
+      onError,
+      onSettled: refresh,
+    }),
+  };
+}
+
+/** A system comment: its message from key and parameters, in the viewer's language. */
+function SystemText({ system }: { system: NonNullable<Entry["system"]> }) {
+  const { t } = useTranslation();
+  const params: Record<string, string> = {};
+  const items: ItemValue[] = [];
+  for (const [name, value] of Object.entries(system.params)) {
+    const item = (value as { item?: ItemValue | null } | null)?.item;
+    if (value !== null && typeof value === "object" && "item" in value) {
+      params[name] = item?.identifier ?? t("activity.hiddenItem");
+      if (item) items.push(item);
+    } else params[name] = String(value ?? "");
+  }
+  return (
+    <>
+      <MarkdownText>
+        {t(`systemComments.${system.key}` as never, { ...params, defaultValue: system.key })}
+      </MarkdownText>
+      {items.length > 0 && (
+        <Group gap="xs">
+          {items.map((item) => (
+            <Text key={item.id} size="sm">
+              <ItemLink value={item} />
+            </Text>
+          ))}
+        </Group>
+      )}
+    </>
+  );
+}
+
+function CommentRow({
+  entry,
+  canWrite,
+  isOwner,
+  areaArchived,
+  workItemId,
+}: {
+  entry: Entry;
+  canWrite: boolean;
+  isOwner: boolean;
+  areaArchived: boolean;
+  workItemId: string;
+}) {
+  const { t } = useTranslation();
+  const { relativeTime, dateTime } = useFormat();
+  const mutations = useCommentMutations(workItemId);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(entry.body ?? "");
+  const system = entry.system;
+  const canEdit = canWrite && !areaArchived && !!entry.mine && !system;
+  // Owners delete any comment, also in an archived area; authors delete their own.
+  const canDelete = isOwner || (canWrite && !areaArchived && !!entry.mine && !system);
+  return (
+    <Group gap="sm" wrap="nowrap" align="flex-start">
+      <ActorAvatar actor={entry.actor} />
+      <Stack gap={4} style={{ minWidth: 0, flex: 1 }}>
+        <Group gap="xs" justify="space-between" wrap="nowrap">
+          <Text size="sm">
+            <ActorName actor={entry.actor} />{" "}
+            <Tooltip label={dateTime(entry.at)}>
+              <Text span size="xs" c="dimmed">
+                {relativeTime(entry.at)}
+              </Text>
+            </Tooltip>
+            {entry.edited && entry.editedAt && (
+              <Tooltip label={dateTime(entry.editedAt)}>
+                <Text span size="xs" c="dimmed">
+                  {" "}
+                  ({t("activity.edited")})
+                </Text>
+              </Tooltip>
+            )}
+            {system && (
+              <Badge ml="xs" size="xs" variant="light" color="gray">
+                {t("activity.systemComment")}
+              </Badge>
+            )}
+          </Text>
+          {(canEdit || canDelete) && (
+            <Menu position="bottom-end">
+              <Menu.Target>
+                <ActionIcon
+                  variant="subtle"
+                  color="gray"
+                  size="sm"
+                  aria-label={t("activity.actions")}
+                >
+                  <IconDots size={14} />
+                </ActionIcon>
+              </Menu.Target>
+              <Menu.Dropdown>
+                {canEdit && (
+                  <Menu.Item
+                    onClick={() => {
+                      setDraft(entry.body ?? "");
+                      setEditing(true);
+                    }}
+                  >
+                    {t("common.edit")}
+                  </Menu.Item>
+                )}
+                {canDelete && (
+                  <Menu.Item color="red" onClick={() => mutations.remove.mutate(entry.id)}>
+                    {t("common.delete")}
+                  </Menu.Item>
+                )}
+              </Menu.Dropdown>
+            </Menu>
+          )}
+        </Group>
+        {editing ? (
+          <>
+            <Textarea
+              autosize
+              minRows={2}
+              maxLength={MAX_COMMENT}
+              value={draft}
+              onChange={(event) => setDraft(event.currentTarget.value)}
+            />
+            <Group gap="xs">
+              <Button
+                size="compact-sm"
+                loading={mutations.edit.isPending}
+                disabled={draft.trim() === ""}
+                onClick={() =>
+                  mutations.edit.mutate(
+                    { id: entry.id, body: draft },
+                    { onSuccess: () => setEditing(false) },
+                  )
+                }
+              >
+                {t("common.save")}
+              </Button>
+              <Button size="compact-sm" variant="default" onClick={() => setEditing(false)}>
+                {t("common.cancel")}
+              </Button>
+            </Group>
+          </>
+        ) : system ? (
+          <SystemText system={system} />
+        ) : (
+          <MarkdownText>{entry.body ?? ""}</MarkdownText>
+        )}
+      </Stack>
+    </Group>
+  );
+}
+
+function CommentForm({ workItemId }: { workItemId: string }) {
+  const { t } = useTranslation();
+  const mutations = useCommentMutations(workItemId);
+  const [body, setBody] = useState("");
+  return (
+    <Stack gap="xs">
+      <Textarea
+        autosize
+        minRows={2}
+        maxLength={MAX_COMMENT}
+        placeholder={t("activity.commentPlaceholder")}
+        value={body}
+        onChange={(event) => setBody(event.currentTarget.value)}
+      />
+      <Group>
+        <Button
+          size="compact-md"
+          loading={mutations.create.isPending}
+          disabled={body.trim() === ""}
+          onClick={() => mutations.create.mutate(body, { onSuccess: () => setBody("") })}
+        >
+          {t("activity.comment")}
+        </Button>
+      </Group>
+    </Stack>
+  );
+}
+
+export function ActivitySection({
+  workItemId,
+  areaArchived,
+}: {
+  workItemId: string;
+  areaArchived: boolean;
+}) {
+  const { t } = useTranslation();
+  const { canWrite, isOwner } = useAccess();
   const timeline = useTimeline(workItemId);
-  // Pages arrive newest first; the stream reads oldest first.
-  const entries = (timeline.data?.pages ?? []).flatMap((page) => page.entries).reverse();
+  const [filter, setFilter] = useState<Filter>(readFilter);
+  const choose = (value: string) => {
+    const next = FILTERS.find((f) => f === value) ?? "all";
+    setFilter(next);
+    try {
+      localStorage.setItem(FILTER_KEY, next);
+    } catch {
+      // The filter is a convenience; it works without storage.
+    }
+  };
+  // Pages arrive newest first; the stream reads oldest first. Cascaded entries are activity.
+  const entries = (timeline.data?.pages ?? [])
+    .flatMap((page) => page.entries)
+    .reverse()
+    .filter((entry) =>
+      filter === "all" ? true : (entry.kind === "comment") === (filter === "comments"),
+    );
   return (
     <Stack gap="sm">
-      <Text fw={600}>{t("activity.title")}</Text>
+      <Group justify="space-between">
+        <Text fw={600}>{t("activity.title")}</Text>
+        <SegmentedControl
+          size="xs"
+          value={filter}
+          onChange={choose}
+          data={FILTERS.map((f) => ({ value: f, label: t(`activity.filter.${f}`) }))}
+        />
+      </Group>
       {timeline.isPending && <Loader size="sm" />}
       {timeline.hasNextPage && (
         <Button
@@ -339,9 +624,21 @@ export function ActivitySection({ workItemId }: { workItemId: string }) {
           {t("activity.loadOlder")}
         </Button>
       )}
-      {entries.map((entry) => (
-        <EntryRow key={entry.id} entry={entry} />
-      ))}
+      {entries.map((entry) =>
+        entry.kind === "comment" ? (
+          <CommentRow
+            key={entry.id}
+            entry={entry}
+            canWrite={canWrite}
+            isOwner={isOwner}
+            areaArchived={areaArchived}
+            workItemId={workItemId}
+          />
+        ) : (
+          <EntryRow key={entry.id} entry={entry} />
+        ),
+      )}
+      {canWrite && !areaArchived && <CommentForm workItemId={workItemId} />}
     </Stack>
   );
 }

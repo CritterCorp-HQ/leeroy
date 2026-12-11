@@ -290,7 +290,7 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
               onCreate={() => setCreatingChild(true)}
             />
             <RelationsSection item={item} readOnly={readOnly} />
-            <ActivitySection workItemId={item.id} />
+            <ActivitySection workItemId={item.id} areaArchived={item.areaArchived} />
           </Stack>
         </Grid.Col>
         <Grid.Col span={{ base: 12, md: 4 }}>

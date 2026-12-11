@@ -42,6 +42,10 @@ export const SUMMARIES: Record<string, string> = {
     "Remove the relation between two work items",
   "GET /workspaces/:workspaceId/work-items/:workItemId/timeline":
     "Read the activity (and comments) of a work item, newest first, in pages (`before`, `limit`)",
+  "POST /workspaces/:workspaceId/work-items/:workItemId/comments": "Comment on a work item",
+  "PATCH /workspaces/:workspaceId/comments/:commentId": "Edit your own comment",
+  "DELETE /workspaces/:workspaceId/comments/:commentId":
+    "Delete your own comment (owners: any comment)",
   "GET /workspaces/:workspaceId/views": "List the saved views",
   "POST /workspaces/:workspaceId/views": "Save a view (filter and display options)",
   "GET /workspaces/:workspaceId/views/:viewId": "Read a saved view",

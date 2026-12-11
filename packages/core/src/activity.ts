@@ -207,3 +207,23 @@ export function mergeChange(older: Change, newer: Change): Change | null {
 /** Validates a stored relation view when reading entries back. */
 export const isRelationView = (value: unknown): value is RelationView =>
   typeof value === "string" && (RELATION_VIEWS as readonly string[]).includes(value);
+
+/** Comments are Markdown like descriptions, at most this many characters. */
+export const MAX_COMMENT_LENGTH = 10_000;
+
+/** "(edited)" is shown only for edits later than this after the comment was written. */
+export const COMMENT_EDITED_AFTER_MS = 5 * 60_000;
+/** Within this time after writing, a comment disappears without a trace when deleted. */
+export const COMMENT_TRACELESS_DELETE_MS = 60 * 60_000;
+
+/** The comment text trimmed, or `null` when empty or too long. */
+export function normalizeComment(value: string): string | null {
+  const text = value.trim();
+  return text.length === 0 || text.length > MAX_COMMENT_LENGTH ? null : text;
+}
+
+export const isEditedMarkerShown = (createdAt: Date, editedAt: Date | null) =>
+  editedAt !== null && editedAt.getTime() - createdAt.getTime() > COMMENT_EDITED_AFTER_MS;
+
+export const deletesWithoutTrace = (createdAt: Date, now: Date) =>
+  now.getTime() - createdAt.getTime() <= COMMENT_TRACELESS_DELETE_MS;

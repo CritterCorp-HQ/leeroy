@@ -6,7 +6,7 @@
 import { DEFAULT_DISPLAY, STATUS_GROUP_COLORS } from "@leeroy/core";
 import { and, eq, sql } from "drizzle-orm";
 import type { Database } from "../db/client.ts";
-import { activityEntries, labels, statuses, workItems } from "../db/schema.ts";
+import { activityEntries, comments, labels, statuses, workItems } from "../db/schema.ts";
 import type { DemoDataset, DemoWorkspace } from "./dataset.ts";
 
 /** What the seed needs from a client: requests to `/api/…` with a session. */
@@ -421,6 +421,19 @@ async function seedActivity({
     actorName: dataset.owner.name,
     apiTokenName: "Home Assistant",
   });
+  await shift(1);
+  // Comments, one of them deleted after its first hour (only the fact stays).
+  const comment = (who: ApiClient, id: string, body: string) =>
+    call<{ id: string }>(who, "POST", `${base}/work-items/${id}/comments`, { body });
+  await comment(owner, first.id, "Die Platten sind bestellt, **Lieferung nächste Woche**.");
+  const slip = await comment(partner, first.id, "Wo steht eigentlich das Passwort?");
+  await comment(partner, second.id, "Läuft jetzt, ich beobachte es noch ein paar Tage.");
+  await db
+    .update(comments)
+    .set({ createdAt: sql`${comments.createdAt} - interval '3 hours'` })
+    .where(eq(comments.workspaceId, workspaceId));
+  await call(owner, "DELETE", `${base}/comments/${slip.id}`);
+  await comment(partner, first.id, "Borg ist eingerichtet, Wiederherstellung teste ich morgen.");
   await shift(1);
   // A cascaded change: a label that was on both work items is deleted.
   const retired = await call<{ id: string }>(owner, "POST", `${base}/labels`, {

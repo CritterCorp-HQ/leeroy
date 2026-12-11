@@ -684,3 +684,34 @@ export const activityEntries = pgTable(
     index().on(t.refItemId),
   ],
 );
+
+/**
+ * A comment on a work item (ADR 0108). Written by members; a system comment (intake, AI, system)
+ * has no `body` but a translatable `messageKey` with `params`. Deleting removes the row: after the
+ * first hour an activity entry stays, without the content.
+ */
+export const comments = pgTable(
+  "comments",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    workItemId: uuid()
+      .notNull()
+      .references(() => workItems.id, { onDelete: "cascade" }),
+    actorKind: actorKind().notNull(),
+    userId: text().references(() => users.id, { onDelete: "set null" }),
+    apiTokenId: uuid().references(() => apiTokens.id, { onDelete: "set null" }),
+    /** Intake of an `intake` author; the foreign key follows with the intake table (LR-4). */
+    intakeId: uuid(),
+    actorName: text().notNull(),
+    apiTokenName: text(),
+    /** Markdown, ≤ 10,000 characters; null for system comments. */
+    body: text(),
+    /** System comments: the message and its parameters, rendered in the viewer's language. */
+    messageKey: text(),
+    params: jsonb().$type<Record<string, unknown>>(),
+    createdAt: createdAt(),
+    editedAt: timestamp({ withTimezone: true }),
+  },
+  (t) => [index().on(t.workItemId, t.createdAt, t.id), index().on(t.workspaceId)],
+);
