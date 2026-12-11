@@ -160,7 +160,7 @@ describe("deleting", () => {
     const latest = (await stream()).find((e) => e.kind === "comment_deleted");
     expect(latest).toMatchObject({
       kind: "comment_deleted",
-      actor: { name: "owner" },
+      actor: { name: "Olga" },
       to: { whose: "other" },
     });
     expect(JSON.stringify(latest)).not.toContain("editor");

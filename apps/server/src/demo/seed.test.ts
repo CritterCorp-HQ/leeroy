@@ -109,5 +109,13 @@ describe("seedDemo", () => {
     ).json()) as { entries: { actor: { viaToken: string | null }; cascaded: boolean }[] };
     expect(timeline.entries.some((e) => e.actor.viaToken === "Home Assistant")).toBe(true);
     expect(timeline.entries.some((e) => e.cascaded)).toBe(true);
+    const first = homelabItems.find((item) => item.title === "Backup-Server einrichten");
+    const kinds = (
+      (await (
+        await owner.get(`/workspaces/${main.id}/work-items/${first?.id}/timeline`)
+      ).json()) as { entries: { kind: string }[] }
+    ).entries.map((e) => e.kind);
+    expect(kinds).toContain("comment");
+    expect(kinds).toContain("comment_deleted");
   }, 30_000);
 });
