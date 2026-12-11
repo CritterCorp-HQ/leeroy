@@ -1,8 +1,8 @@
 /** Pickers that change one property of a work item in place (status, priority, assignee). */
 import { PRIORITIES, type Priority } from "@leeroy/core";
 import { Avatar, Badge, Group, Menu, Text, UnstyledButton } from "@mantine/core";
-import { IconFlag, IconUserOff } from "@tabler/icons-react";
-import type { ReactNode } from "react";
+import { IconChevronDown, IconFlag, IconUserOff } from "@tabler/icons-react";
+import type { ComponentPropsWithRef, MouseEvent, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { colorVar, type Member, type Status, StatusLabel } from "../structure/shared.tsx";
 
@@ -25,13 +25,41 @@ export function PriorityIcon({ priority, size = 16 }: { priority: Priority; size
   );
 }
 
-/** A trigger that doesn't open the row it sits in. */
-function Trigger({ children, label }: { children: ReactNode; label: string }) {
+/**
+ * A trigger that doesn't open the row it sits in. `Menu.Target` hands its child the ref and the
+ * click handler that open the menu, so they must reach the button.
+ */
+function Trigger({
+  children,
+  label,
+  field,
+  onClick,
+  ...rest
+}: {
+  children: ReactNode;
+  label: string;
+  /** Looks like an input (border, full width) so it reads as changeable. */
+  field?: boolean;
+  onClick?: (e: MouseEvent<HTMLButtonElement>) => void;
+} & Omit<ComponentPropsWithRef<"button">, "onClick" | "children" | "style">) {
   return (
     <UnstyledButton
+      {...rest}
       aria-label={label}
-      onClick={(e) => e.stopPropagation()}
-      style={{ borderRadius: "var(--mantine-radius-sm)", padding: "2px 4px" }}
+      onClick={(e) => {
+        e.stopPropagation();
+        onClick?.(e);
+      }}
+      style={
+        field
+          ? {
+              borderRadius: "var(--mantine-radius-sm)",
+              border: "1px solid var(--mantine-color-default-border)",
+              padding: "6px 10px",
+              width: "100%",
+            }
+          : { borderRadius: "var(--mantine-radius-sm)", padding: "2px 4px" }
+      }
     >
       {children}
     </UnstyledButton>
@@ -86,16 +114,21 @@ export function PriorityMenu({
 }) {
   const { t } = useTranslation();
   const label = (
-    <Group gap={6} wrap="nowrap">
-      <PriorityIcon priority={value} />
-      {withLabel && <Text size="sm">{t(`priority.${value}`)}</Text>}
+    <Group gap={6} wrap="nowrap" justify={withLabel ? "space-between" : undefined}>
+      <Group gap={6} wrap="nowrap">
+        <PriorityIcon priority={value} />
+        {withLabel && <Text size="sm">{t(`priority.${value}`)}</Text>}
+      </Group>
+      {withLabel && !disabled && <IconChevronDown size={14} />}
     </Group>
   );
   if (disabled) return label;
   return (
     <Menu withinPortal position="bottom-start">
       <Menu.Target>
-        <Trigger label={t("workItems.priority")}>{label}</Trigger>
+        <Trigger label={t("workItems.priority")} field={withLabel === true}>
+          {label}
+        </Trigger>
       </Menu.Target>
       <Menu.Dropdown onClick={(e) => e.stopPropagation()}>
         {PRIORITIES.map((priority) => (
