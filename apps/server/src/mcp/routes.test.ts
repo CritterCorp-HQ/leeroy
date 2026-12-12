@@ -216,6 +216,10 @@ describe("claims", () => {
     delete_work_item: "work_items:delete",
     list_labels: "work_items:read",
     create_label: "work_items:write",
+    list_comments: "work_items:read",
+    add_comment: "work_items:write",
+    get_activity: "work_items:read",
+    list_members: "work_items:read",
   };
 
   it("lists the tools whose claims the token has", async () => {
@@ -227,14 +231,18 @@ describe("claims", () => {
     expect(await names(ALL)).toEqual(TOOLS.map((t) => t.name).sort());
     expect(await names(["work_items:read"])).toEqual([
       "find_work_items",
+      "get_activity",
       "get_work_item",
+      "list_comments",
       "list_labels",
+      "list_members",
     ]);
     expect(await names(["structure:read", "config:read"])).toEqual([
       "list_structure",
       "list_types",
     ]);
     expect(await names(["work_items:write"])).toEqual([
+      "add_comment",
       "create_label",
       "create_work_item",
       "remove_relation",
@@ -273,6 +281,10 @@ describe("claims", () => {
       delete_work_item: { item: hlItem.id },
       list_labels: {},
       create_label: { name: "x" },
+      list_comments: { item: hlItem.id },
+      add_comment: { item: hlItem.id, body: "x" },
+      get_activity: { item: hlItem.id },
+      list_members: {},
     };
     expect(Object.keys(sample).sort()).toEqual(TOOLS.map((t) => t.name).sort());
     for (const tool of TOOLS) {

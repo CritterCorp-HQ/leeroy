@@ -156,7 +156,11 @@ describe("managing tokens", () => {
         })
       ).status,
     ).toBe(403);
-    expect((await client.get(`${home}/members`)).status).toBe(403);
+    // Listing the members is open to tokens (work_items:read); managing them is not.
+    expect((await client.get(`${home}/members`)).status).toBe(200);
+    expect(
+      (await client.delete(`${home}/members/00000000-0000-4000-8000-000000000001`)).status,
+    ).toBe(403);
     expect((await client.get(`${home}/invitations`)).status).toBe(403);
     expect((await client.get(home)).status).toBe(403);
     expect((await client.get("/workspaces")).status).toBe(401);
@@ -668,7 +672,10 @@ describe("the API description", () => {
       "work_items:read",
     );
     expect(JSON.stringify(doc)).not.toContain("/api-tokens");
-    expect(JSON.stringify(doc)).not.toContain("/members");
+    expect(JSON.stringify(doc)).not.toContain("/members/");
+    expect(doc.paths["/workspaces/{workspaceId}/members"]?.get?.["x-required-claim"]).toBe(
+      "work_items:read",
+    );
     void home;
     void hl;
   });

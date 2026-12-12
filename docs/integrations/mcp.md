@@ -88,8 +88,12 @@ than the app's own is refused (403): browsers can't use the endpoint from a fore
 | `delete_work_item` | Delete a work item for good (no undo): children lose their parent, relations disappear; answers with what was deleted and the children that were detached                                                                      | `work_items:delete`  |
 | `list_labels`      | The workspace's labels (name, id, colour, number of work items)                                                                                                                                                                | `work_items:read`    |
 | `create_label`     | Create a label (name, optional colour); an existing name (case-insensitive) is an error naming it                                                                                                                              | `work_items:write`   |
+| `list_comments`    | The comments of a work item, oldest first: id, author (with "via API token …" or the system marker), `createdAt`, `editedAt`, Markdown body (system comments: message key and parameters)                                      | `work_items:read`    |
+| `add_comment`      | Comment on a work item (Markdown), as the token's member, shown "via API token …"; answers with the created comment                                                                                                            | `work_items:write`   |
+| `get_activity`     | The history of a work item, changes and comments mixed: who, when, what ("status: Backlog → Ready"); newest `limit` entries (50, max 200) oldest first, `nextBefore` goes into `before` for older ones                         | `work_items:read`    |
+| `list_members`     | The workspace's members: name, id (user id, the one `assignee` takes) and role; no e-mail addresses                                                                                                                            | `work_items:read`    |
 
-Deleting, renaming or recolouring labels, and changing areas, sub-areas, projects, types or views, are not offered. There are no
+Deleting, renaming or recolouring labels, **editing and deleting comments** (not for now: do it in the app), and changing areas, sub-areas, projects, types or views, are not offered. There are no
 resources or prompts, only tools.
 
 **Deleting work items.** `delete_work_item` (`item`: identifier or id) removes a work item for
@@ -110,6 +114,13 @@ dates, labels, `blocked`, `blocking`), never the description; the write tools ad
 has no scale or none is set; without `config:read` it is just `{ id }`. `get_work_item` is the way
 to read an item in full (description, parent, children, relations).
 `set_relation` returns the item's relations; `remove_relation` returns `{ removed: true }`.
+
+**Comments and activity.** An agent comments as the member who owns the token; the app shows the
+comment "via API token <name>", and so it is in `list_comments` and `get_activity`. System comments
+(intake, AI) are listed with their message key and parameters but never created through MCP. For a
+token limited to areas, a work item outside them is `not_found` for all three tools, and
+`get_activity` leaves out the identifier and title of related work items outside the scope. A
+description change shows only that it changed, not the text (`get_work_item` has it).
 
 **Names and ids.** Work items are named by identifier (`HL-42`) or id, areas by key or id; type,
 status, project, sub-area, label and assignee by name (case-insensitive) or id. An unknown or

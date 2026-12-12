@@ -24,7 +24,7 @@ import { TOOLS, type Tool } from "./tools.ts";
 export const MCP_PATH = "/mcp";
 
 const INSTRUCTIONS = `Leeroy is a task management app. Work is organized in areas (each has a short key, like HL), optionally split into sub-areas, and projects that span areas. A work item has a type (which decides its statuses), a status that belongs to a status group (backlog, unstarted, started, completed, cancelled), and an identifier made of its area's key and a number (HL-42).
-Call list_structure and list_types first to learn the areas, projects, types and statuses; list_labels shows the labels (create_label adds one). Names are matched case-insensitively; an unknown name is an error that lists the allowed values.`;
+Call list_structure and list_types first to learn the areas, projects, types and statuses; list_labels shows the labels (create_label adds one). Names are matched case-insensitively; an unknown name is an error that lists the allowed values. list_members shows the members (assignees are given by name); comment on a work item with add_comment, read comments with list_comments and the history with get_activity.`;
 
 /** `METHOD path` to what the route declares for tokens, as `apiOperations` reads it. */
 export type Declarations = () => ReadonlyMap<string, ApiAccess>;
