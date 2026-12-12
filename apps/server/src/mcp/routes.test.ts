@@ -117,7 +117,7 @@ describe("the endpoint", () => {
     expect(body.result.instructions).toContain("list_structure");
     // No session needed: the next request is a fresh one.
     const list = await json<RpcResult>(await rpc(secret, "tools/list"));
-    expect(list.result?.tools).toHaveLength(10);
+    expect(list.result?.tools).toHaveLength(TOOLS.length);
   });
 
   it("answers GET and other methods with 405", async () => {
@@ -213,6 +213,7 @@ describe("claims", () => {
     update_work_item: "work_items:write",
     set_relation: "work_items:write",
     remove_relation: "work_items:write",
+    delete_work_item: "work_items:delete",
     list_labels: "work_items:read",
     create_label: "work_items:write",
   };
@@ -269,6 +270,7 @@ describe("claims", () => {
       update_work_item: { item: hlItem.id, title: "y" },
       set_relation: { item: hlItem.id, other: diItem.id, kind: "relates_to" },
       remove_relation: { item: hlItem.id, other: diItem.id },
+      delete_work_item: { item: hlItem.id },
       list_labels: {},
       create_label: { name: "x" },
     };

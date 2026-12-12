@@ -13,9 +13,10 @@ priority, refinement) are in [development.md#workflow](../development.md#workflo
   error that lists the allowed values.
 - **Create a work item**: `create_work_item` with `area` (the key), `title`, `type`, `status`,
   `priority`, `labels` and a Markdown `description`. Labels must exist: `create_label` adds a
-  missing topic label. The MCP server can't delete work items yet, so check with
-  `find_work_items` (`text`) that it doesn't exist before creating it; a mistake is set to
-  `Cancelled`.
+  missing topic label. Check with `find_work_items` (`text`) that it doesn't exist
+  before creating it. A work item created by mistake can be deleted with `delete_work_item`
+  (permanent; the token needs `work_items:delete`); work that was decided against is set to
+  `Cancelled` instead.
 - **Read a work item**: `get_work_item` with the identifier (`KEY-42`): description, parent,
   children, relations, `blocked`/`blocking`.
 - **List work items**: `find_work_items` with `area` and e.g. `statusGroup`

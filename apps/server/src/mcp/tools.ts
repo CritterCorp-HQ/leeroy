@@ -22,6 +22,8 @@ export interface Tool {
   input: z.ZodObject;
   readOnly: boolean;
   idempotent?: boolean;
+  /** Removes or overwrites data for good: clients are told so (`destructiveHint`). */
+  destructive?: boolean;
   /** `METHOD /workspaces/:workspaceId/…` of the routes the tool is about: its claims come from them. */
   routes: string[];
   run: (args: never, context: ToolContext) => Promise<unknown>;
@@ -565,6 +567,33 @@ const removeRelation: Tool = {
   },
 };
 
+// --- delete_work_item ----------------------------------------------------------------------------
+
+const deleteWorkItem: Tool = {
+  name: "delete_work_item",
+  description:
+    "Delete a work item permanently; there is no undo and no archive. Its children lose their parent, its relations disappear. " +
+    "Meant for items created by mistake; for work that was decided against, set a status of the cancelled group with update_work_item instead. " +
+    "Returns what was deleted and the identifiers of the children that lost their parent.",
+  input: z.object({ item: z.string().describe("Identifier (like HL-42) or id") }),
+  readOnly: false,
+  destructive: true,
+  // The item is read first to say what was deleted, so the token needs both claims.
+  routes: [
+    "GET /workspaces/:workspaceId/work-items/:workItemId",
+    "DELETE /workspaces/:workspaceId/work-items/:workItemId",
+  ],
+  async run({ item }: { item: string }, context) {
+    const id = await workItemId(context, item);
+    const detail = await context.call<Item>("GET", `/work-items/${id}`);
+    await context.call("DELETE", `/work-items/${id}`);
+    return {
+      deleted: { id: detail.id, identifier: detail.identifier, title: detail.title },
+      detachedChildren: (detail.children ?? []).map((child) => child.identifier),
+    };
+  },
+};
+
 // --- labels --------------------------------------------------------------------------------------
 
 const listLabels: Tool = {
@@ -688,6 +717,7 @@ export const TOOLS: readonly Tool[] = [
   updateWorkItem,
   setRelation,
   removeRelation,
+  deleteWorkItem,
   listLabels,
   createLabel,
 ];

@@ -85,11 +85,23 @@ than the app's own is refused (403): browsers can't use the endpoint from a fore
 | `update_work_item` | Change fields; `null` removes an optional value; `addLabels` / `removeLabels`; `parent`; `area` moves; answers with the compact item                                                                                   | `work_items:write`   |
 | `set_relation`     | `blocks`, `blocked_by`, `relates_to`, `duplicate_of` or `duplicated_by` between two work items (replaces)                                                                                                              | `work_items:write`   |
 | `remove_relation`  | Remove the relation between two work items                                                                                                                                                                             | `work_items:write`   |
+| `delete_work_item` | Delete a work item for good (no undo): children lose their parent, relations disappear; answers with what was deleted and the children that were detached                                                              | `work_items:delete`  |
 | `list_labels`      | The workspace's labels (name, id, colour, number of work items)                                                                                                                                                        | `work_items:read`    |
 | `create_label`     | Create a label (name, optional colour); an existing name (case-insensitive) is an error naming it                                                                                                                      | `work_items:write`   |
 
 Deleting, renaming or recolouring labels, and changing areas, sub-areas, projects, types or views, are not offered. There are no
 resources or prompts, only tools.
+
+**Deleting work items.** `delete_work_item` (`item`: identifier or id) removes a work item for
+good, like the delete in the app: its children lose their parent, its relations disappear, and the
+change is recorded in the activity of the work items left. Archiving work items isn't offered (it
+is a separate feature, LR-40), so the tool says in its description to set a cancelled status with
+`update_work_item` for work that was decided against and to delete only what was created by
+mistake. It needs the `work_items:delete` claim (and an owner or editor role) on top of
+`work_items:read`, because the item is read first to answer what was deleted: a token without both
+doesn't see the tool. A token limited to areas deletes only in its areas; elsewhere the answer is
+`not_found`, as is a second delete. The tool is marked `destructiveHint` in `tools/list`, so clients
+can ask before running it. An item in an archived area is refused (the route's `409`).
 
 **What answers contain.** `find_work_items`, `create_work_item` and `update_work_item` return the
 compact item (identifier, title, type, status, area, sub-area, project, priority, assignee, dates,
