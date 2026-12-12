@@ -65,7 +65,8 @@ Owners manage types, statuses and attribute rules ("Manage → Types"); editors 
   are `required`, `allowed` or `forbidden` per type. "Required" means a non-blank description, at
   least one label, a priority other than none. No weight scale means weight is forbidden. Create
   without a required attribute: 422 `missing_required` with `missing`; setting a forbidden one: 422
-  `attribute_forbidden`. A `PATCH` is refused only where it clears a required value; existing gaps
+  `attribute_forbidden` with every forbidden attribute of the call (`forbidden`) and what the type
+  allows (`allowed`); both name the `type`. A `PATCH` is refused only where it clears a required value; existing gaps
   stay and the detail shows an orange hint. Forbidding an attribute clears its values after
   confirmation (`confirmClear: true`; without it 409 `confirmation_required` with the counts).
 - **Allowed types per area:** the area dialog (owners and editors, not for archived areas) sets

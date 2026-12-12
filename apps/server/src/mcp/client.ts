@@ -15,8 +15,14 @@ interface ErrorBody {
   message?: string;
   claim?: string;
   field?: string;
+  type?: { name?: string };
+  forbidden?: string[];
+  allowed?: string[];
+  missing?: string[];
   issues?: { path?: (string | number)[]; message?: string }[];
 }
+
+const typeLabel = (body: ErrorBody) => (body.type?.name ? `type "${body.type.name}"` : "the type");
 
 /** The readable message of a refused internal call. */
 export function describeFailure(status: number, retryAfter: string | null, body: ErrorBody) {
@@ -44,6 +50,17 @@ export function describeFailure(status: number, retryAfter: string | null, body:
     }
     case "invalid_reference":
       return `invalid_reference: ${body.field ?? "a field"}: ${body.message ?? "unknown or not allowed here."}`;
+    case "attribute_forbidden": {
+      const attributes = body.forbidden?.join(", ");
+      if (!attributes) return body.message ? `${code}: ${body.message}` : code;
+      const allowed = body.allowed?.length ? ` (it allows: ${body.allowed.join(", ")})` : "";
+      return `attribute_forbidden: ${typeLabel(body)} does not allow: ${attributes}${allowed}.`;
+    }
+    case "missing_required": {
+      const attributes = body.missing?.join(", ");
+      if (!attributes) return body.message ? `${code}: ${body.message}` : code;
+      return `missing_required: ${typeLabel(body)} requires: ${attributes}.`;
+    }
     default:
       return body.message ? `${code}: ${body.message}` : code;
   }
