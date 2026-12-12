@@ -110,6 +110,7 @@ export function mcpRoutes({
         annotations: {
           readOnlyHint: tool.readOnly,
           ...(tool.idempotent && { idempotentHint: true }),
+          ...(tool.destructive && { destructiveHint: true }),
           openWorldHint: false,
         },
       })),
