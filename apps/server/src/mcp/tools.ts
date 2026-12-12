@@ -56,6 +56,7 @@ interface Item {
   projectId: string | null;
   priority: string;
   assigneeId: string | null;
+  weightStepId: string | null;
   startDate: string | null;
   dueDate: string | null;
   labelIds: string[];
@@ -72,12 +73,13 @@ interface Item {
 
 /** Names for the ids of work items; left out where the token can't read them. */
 async function namer({ lookup }: ToolContext) {
-  const [areas, projects, types, labels, assignees] = await Promise.all([
+  const [areas, projects, types, labels, assignees, scales] = await Promise.all([
     lookup.optional(() => lookup.allAreas()),
     lookup.optional(() => lookup.projects()),
     lookup.optional(() => lookup.types()),
     lookup.optional(() => lookup.labels()),
     lookup.optional(() => lookup.assignees()),
+    lookup.optional(() => lookup.scales()),
   ]);
   const subAreas = new Map((areas ?? []).flatMap((a) => a.subAreas.map((s) => [s.id, s.name])));
   const statuses = new Map((types ?? []).flatMap((t) => t.statuses.map((s) => [s.id, s])));
@@ -87,6 +89,25 @@ async function namer({ lookup }: ToolContext) {
   const projectNames = name(projects);
   const labelNames = name(labels);
   const assigneeNames = name(assignees);
+
+  // Step id to its label and scale; the types' scales too, in case the token reads those but not
+  // the scale list.
+  const steps = new Map(
+    [
+      ...(scales ?? []),
+      ...(types ?? []).flatMap((t) => (t.weightScale ? [t.weightScale] : [])),
+    ].flatMap((scale) =>
+      scale.steps.map((step) => [
+        step.id,
+        { name: step.label, scale: { id: scale.id, name: scale.name } },
+      ]),
+    ),
+  );
+  const weightOf = (item: Item) => {
+    if (item.weightStepId === null) return null;
+    const step = steps.get(item.weightStepId);
+    return { id: item.weightStepId, ...(step && { name: step.name, scale: step.scale }) };
+  };
 
   const ref = (id: string | null, names: Map<string, string>) =>
     id === null ? null : { id, ...(names.has(id) && { name: names.get(id) }) };
@@ -111,6 +132,7 @@ async function namer({ lookup }: ToolContext) {
     project: ref(item.projectId, projectNames),
     priority: item.priority,
     assignee: ref(item.assigneeId, assigneeNames),
+    weight: weightOf(item),
     startDate: item.startDate,
     dueDate: item.dueDate,
     labels: item.labelIds.map((id) => ref(id, labelNames)),
@@ -196,6 +218,11 @@ const findInput = z.object({
   statusGroup: many(z.enum(STATUS_GROUPS)).optional(),
   assignee: many(z.string()).optional().describe('Member name or id, "me" or "none"'),
   priority: many(z.enum(PRIORITIES)).optional(),
+  weight: many(z.string())
+    .optional()
+    .describe(
+      'Weight step label or id, or "none"; a label matches that step of every weight scale',
+    ),
   label: many(z.string()).optional().describe("Label name or id"),
   blocked: z.boolean().optional().describe("Has an open blocker"),
   blocking: z.boolean().optional().describe("Is open and blocks an open work item"),
@@ -257,6 +284,14 @@ async function buildFilter(args: z.infer<typeof findInput>, context: ToolContext
     );
   }
   if (args.priority !== undefined) filter.priorities = asList(args.priority);
+  if (args.weight !== undefined) {
+    const wanted = asList(args.weight).filter((w) => w.trim().toLowerCase() !== "none");
+    const scales = wanted.every(idOrName) ? [] : await lookup.scales();
+    const steps = scales.flatMap((s) => s.steps.map((step) => ({ id: step.id, name: step.label })));
+    filter.weightStepIds = asList(args.weight).flatMap((w) =>
+      w.trim().toLowerCase() === "none" ? [null] : allMatching("weight", w, steps),
+    );
+  }
   if (args.label !== undefined) {
     const labels = asList(args.label).some((l) => !idOrName(l)) ? await lookup.labels() : [];
     filter.labelIds = asList(args.label).flatMap((l) => allMatching("label", l, labels));
@@ -379,7 +414,7 @@ const createInput = z.object({
   subArea: z.string().optional().describe("Sub-area name or id, of the area"),
   project: z.string().optional().describe("Project name or id"),
   assignee: z.string().optional().describe("Member name or id (owners and editors only)"),
-  weight: z.string().optional().describe("Step of the type's weight scale, by label"),
+  weight: z.string().optional().describe("Step of the type's weight scale, by label or id"),
   labels: z.array(z.string()).max(100).optional().describe("Label names or ids; they must exist"),
   parent: z.string().optional().describe("Identifier or id of the parent work item"),
 });
