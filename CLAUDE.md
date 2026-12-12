@@ -59,7 +59,7 @@ pnpm comes via Corepack (`corepack pnpm …` if the global pnpm is a different v
 ### Issue tracker
 
 Work items live in the owner's Leeroy, area **`LR`** (identifiers `LR-42`), via the `leeroy` MCP
-server. Leeroy has no comments yet: notes go into the description. Pull requests stay on GitHub
+server. Notes, findings and answers go into a comment (`add_comment`); the description stays the spec. Pull requests stay on GitHub
 (`Frdnspnzr/leeroy`, via `gh`). See `docs/agents/issue-tracker.md`.
 
 ### Domain docs

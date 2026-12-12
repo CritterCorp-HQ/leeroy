@@ -10,6 +10,7 @@ import { calendarDate } from "../lib/schemas.ts";
 import { isUuid } from "../lib/uuid.ts";
 import { type InternalCall, ToolError } from "./client.ts";
 import { type Area, idOrName, type Lookup, matches, pickOne, type WorkItemType } from "./lookup.ts";
+import { presentComment, presentTimelineEntry, type TimelineEntry } from "./timeline.ts";
 
 export interface ToolContext {
   call: InternalCall;
@@ -747,6 +748,125 @@ const listTypes: Tool = {
   },
 };
 
+// --- comments, activity, members -----------------------------------------------------------------
+
+interface Timeline {
+  entries: TimelineEntry[];
+  nextBefore: string | null;
+}
+
+const TIMELINE_PAGE = 200;
+/** Pages of the timeline read for `list_comments` at most (each one is a request of the token). */
+const MAX_TIMELINE_PAGES = 25;
+
+const itemInput = z.object({ item: z.string().describe("Identifier (like HL-42) or id") });
+
+const listComments: Tool = {
+  name: "list_comments",
+  description:
+    'List the comments of a work item, oldest first: id, author ("via API token …" when written through a token, with the kind in brackets for intake, AI or system), createdAt, editedAt (if edited) and the Markdown body. ' +
+    "System comments (written by Leeroy itself) have `system` (message key and parameters) instead of a body.",
+  input: itemInput,
+  readOnly: true,
+  routes: ["GET /workspaces/:workspaceId/work-items/:workItemId/timeline"],
+  async run({ item }: { item: string }, context) {
+    const id = await workItemId(context, item);
+    const found: TimelineEntry[] = [];
+    let before: string | null = null;
+    let pages = 0;
+    do {
+      const page: Timeline = await context.call<Timeline>("GET", `/work-items/${id}/timeline`, {
+        query: { limit: String(TIMELINE_PAGE), ...(before !== null && { before }) },
+      });
+      found.push(...page.entries.filter((e) => e.kind === "comment"));
+      before = page.nextBefore;
+      pages += 1;
+    } while (before !== null && pages < MAX_TIMELINE_PAGES);
+    return {
+      comments: found.reverse().map(presentComment),
+      ...(before !== null && {
+        note: "The history is very long: only the newest comments are listed. Older ones are in get_activity.",
+      }),
+    };
+  },
+};
+
+const addCommentInput = z.object({
+  item: z.string().describe("Identifier (like HL-42) or id"),
+  body: z.string().describe("Markdown, 1–10,000 characters"),
+});
+
+const addComment: Tool = {
+  name: "add_comment",
+  description:
+    'Comment on a work item (Markdown). The comment is written as the member who owns the token and marked "via API token …". ' +
+    "Returns the created comment. Editing and deleting comments is done in the app.",
+  input: addCommentInput,
+  readOnly: false,
+  routes: ["POST /workspaces/:workspaceId/work-items/:workItemId/comments"],
+  async run(args: z.infer<typeof addCommentInput>, context) {
+    const id = await workItemId(context, args.item);
+    const created = await context.call<TimelineEntry>("POST", `/work-items/${id}/comments`, {
+      body: { body: args.body },
+    });
+    return presentComment(created);
+  },
+};
+
+const activityInput = z.object({
+  item: z.string().describe("Identifier (like HL-42) or id"),
+  limit: z
+    .number()
+    .int()
+    .min(1)
+    .max(TIMELINE_PAGE)
+    .optional()
+    .describe(`Entries per page, default ${DEFAULT_LIMIT}, at most ${TIMELINE_PAGE}`),
+  before: z
+    .string()
+    .optional()
+    .describe("The `nextBefore` of the previous page, for older entries"),
+});
+
+const getActivity: Tool = {
+  name: "get_activity",
+  description:
+    "Show the history of a work item: its changes (who changed what, from and to), comments and their deletions, mixed. " +
+    "A page holds the newest `limit` entries, listed oldest first; `nextBefore`, if present, is passed as `before` for the older ones. " +
+    'Changes by a token say "via API token …"; "followUp" marks a consequence of another change (a deleted status, label, …). ' +
+    "References to work items outside the token's scope are not named.",
+  input: activityInput,
+  readOnly: true,
+  routes: ["GET /workspaces/:workspaceId/work-items/:workItemId/timeline"],
+  async run(args: z.infer<typeof activityInput>, context) {
+    const id = await workItemId(context, args.item);
+    const page = await context.call<Timeline>("GET", `/work-items/${id}/timeline`, {
+      query: {
+        limit: String(args.limit ?? DEFAULT_LIMIT),
+        ...(args.before !== undefined && { before: args.before }),
+      },
+    });
+    return {
+      entries: [...page.entries].reverse().map(presentTimelineEntry),
+      nextBefore: page.nextBefore,
+    };
+  },
+};
+
+const listMembers: Tool = {
+  name: "list_members",
+  description:
+    "List the members of the workspace with their role (owner, editor, viewer): name, id and role. " +
+    "Only owners and editors can be assigned to work items (assignee takes a name or this id).",
+  input: z.object({}),
+  readOnly: true,
+  routes: ["GET /workspaces/:workspaceId/members"],
+  async run(_args: Record<string, never>, { call }) {
+    const members = await call<{ userId: string; name: string; role: string }[]>("GET", "/members");
+    return { members: members.map((m) => ({ name: m.name, id: m.userId, role: m.role })) };
+  },
+};
+
 export const TOOLS: readonly Tool[] = [
   listStructure,
   listTypes,
@@ -759,4 +879,8 @@ export const TOOLS: readonly Tool[] = [
   deleteWorkItem,
   listLabels,
   createLabel,
+  listComments,
+  addComment,
+  getActivity,
+  listMembers,
 ];

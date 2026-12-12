@@ -24,9 +24,11 @@ priority, refinement) are in [development.md#workflow](../development.md#workflo
   `blocked`, `parent`, `text`. It returns compact items without descriptions.
 - **Make a work item a child of another**: `update_work_item` with `parent` (or `parent` on
   create).
-- **Comment**: Leeroy has no comments yet. Append to the description instead, under a
-  `## Notes` heading at the end, each note with its date and author (`**2026-12-11, Claude:**`).
-  Never rewrite what is already there to add a note.
+- **Comment**: `add_comment` with the identifier and a Markdown body: notes, findings, answers.
+  `list_comments` reads them (oldest first), `get_activity` shows the whole history (changes and
+  comments). Editing and deleting comments is not offered through MCP. The description stays the
+  spec: update it (`update_work_item`) when a decision changes it, don't use it as a log.
+- **Members**: `list_members` (name, id, role); `assignee` takes a name or that id.
 - **Change status, labels, priority**: `update_work_item` (`status`, `addLabels`/`removeLabels`,
   `priority`). Statuses belong to the type: a Feature is `Implemented`, an Issue `Resolved`, a
   Task `Done`.
@@ -74,5 +76,5 @@ tickets.
   `unstarted`, `blocked: false`, `assignee: "none"`; first in the returned order wins.
 - **Claim**: `update_work_item` with `assignee` (the token's member, by name) and status
   `In Progress`, the session's first write.
-- **Resolve**: append the answer to the ticket's description (`## Notes`), set its completed
+- **Resolve**: comment the answer on the ticket (`add_comment`), set its completed
   status, then append a context pointer (gist + identifier) to the map's Decisions-so-far.

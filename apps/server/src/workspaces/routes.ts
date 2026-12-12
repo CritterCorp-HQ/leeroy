@@ -115,20 +115,28 @@ export function workspaceRoutes({
       })
 
       // --- Members ---------------------------------------------------------------
-      .get("/:workspaceId/members", requireWorkspaceRole("viewer"), async (c) => {
-        const rows = await db
-          .select({
-            userId: users.id,
-            name: users.name,
-            email: users.email,
-            role: workspaceMembers.role,
-          })
-          .from(workspaceMembers)
-          .innerJoin(users, eq(users.id, workspaceMembers.userId))
-          .where(eq(workspaceMembers.workspaceId, c.get("workspace").id))
-          .orderBy(asc(workspaceMembers.createdAt));
-        return c.json(rows);
-      })
+      // Tokens read it too (the MCP server's `list_members`, LR-11), without e-mail addresses.
+      .get(
+        "/:workspaceId/members",
+        requireWorkspaceRole("viewer", "work_items:read"),
+        async (c) => {
+          const rows = await db
+            .select({
+              userId: users.id,
+              name: users.name,
+              email: users.email,
+              role: workspaceMembers.role,
+            })
+            .from(workspaceMembers)
+            .innerJoin(users, eq(users.id, workspaceMembers.userId))
+            .where(eq(workspaceMembers.workspaceId, c.get("workspace").id))
+            .orderBy(asc(workspaceMembers.createdAt));
+          // The e-mail addresses are for the UI; the cast keeps the type the web client reads (sessions).
+          if (c.get("token"))
+            return c.json(rows.map(({ email: _email, ...rest }) => rest) as unknown as typeof rows);
+          return c.json(rows);
+        },
+      )
       // Who can be assigned (owners and editors), for tokens too: names only, no email, no role
       // (the MCP server resolves assignee names through it, LR-21).
       .get(

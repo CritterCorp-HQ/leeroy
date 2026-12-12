@@ -84,4 +84,10 @@ comment, `system: { key, params }` instead of `body`. The timeline mixes both.
 - `DELETE /comments/:commentId` (`work_items:write` for your own; for others' comments an owner,
   and a token needs `work_items:delete`)
 
-MCP tools follow in LR-11.
+## MCP
+
+`list_comments` (comments oldest first), `add_comment` (as the token's member, shown "via API
+token"), and `get_activity` (the timeline in readable form, oldest first within a page, paged with
+`limit` and `before`) are built on the routes above, see [MCP server](../integrations/mcp.md).
+Editing and deleting comments through MCP is not offered (yet); system comments are never created
+through it.

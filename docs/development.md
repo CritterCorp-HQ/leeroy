@@ -127,9 +127,10 @@ topic label.
   the work item.
 - A duplicate gets a `duplicate_of` relation to the original and is set to its cancelled status.
 
-**Comments.** Leeroy has no comments yet. Notes, findings and answers go into the description,
-appended under `## Notes` at the end with date and author; what is already there is not
-rewritten to add a note.
+**Comments.** Notes, findings and answers go into a comment on the work item (`add_comment` in
+the MCP server; the comment carries its author and time, and "via API token" when an agent wrote
+it). The description stays the specification: it is updated when a decision changes it, not used
+as a log.
 
 **Refinement.** Before a feature is implemented it should be refined: a focused pass on how
 exactly it should look and behave and what follows from that (edge cases, interactions with

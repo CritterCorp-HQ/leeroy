@@ -40,15 +40,21 @@ AI assistants use the same tokens through the [MCP server](mcp.md) at `/api/v1/m
 
 ## Claims
 
-| Claim               | Opens                                                                                                                                         |
-| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `work_items:read`   | List, search and read work items (with parent, children, relations); read labels and who can be assigned (`GET /assignees`: name and id only) |
-| `work_items:write`  | Create and change work items, set parent, project and relations; create and change labels                                                     |
-| `work_items:delete` | Delete work items and labels                                                                                                                  |
-| `structure:read`    | Read areas, sub-areas and projects                                                                                                            |
-| `structure:write`   | Manage sub-areas of the token's areas. Areas and projects: only with a whole-workspace token                                                  |
-| `config:read`       | Read types, statuses and weight scales (a token limited to areas: only those of its areas)                                                    |
-| `config:write`      | Change types, statuses and weight scales (whole-workspace token only)                                                                         |
+| Claim               | Opens                                                                                                                                                                                                                                                                    |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `work_items:read`   | List, search and read work items (with parent, children, relations); read labels, the timeline (activity and comments) of a work item, who can be assigned (`GET /assignees`: name and id only) and the members (`GET /members`: id, name and role; no e-mail addresses) |
+| `work_items:write`  | Create and change work items, set parent, project and relations; create and change labels                                                                                                                                                                                |
+| `work_items:delete` | Delete work items and labels                                                                                                                                                                                                                                             |
+| `structure:read`    | Read areas, sub-areas and projects                                                                                                                                                                                                                                       |
+| `structure:write`   | Manage sub-areas of the token's areas. Areas and projects: only with a whole-workspace token                                                                                                                                                                             |
+| `config:read`       | Read types, statuses and weight scales (a token limited to areas: only those of its areas)                                                                                                                                                                               |
+| `config:write`      | Change types, statuses and weight scales (whole-workspace token only)                                                                                                                                                                                                    |
+
+Writing a comment (`POST /work-items/:id/comments`) needs `work_items:write`; it is shown "via API
+token" ([activity](../domain/activity.md#api)). `GET /members` answers a token with
+`[{ userId, name, role }]` for every member of the workspace, also for a token limited to areas and
+for a viewer's token; the same route answers a signed-in session with the e-mail address too (the
+UI needs it). Changing or removing members stays for sessions.
 
 Putting a work item into a project, setting a parent and adding or removing a relation need
 `work_items:write` (reading them `work_items:read`). Filtering work items and reading saved views
