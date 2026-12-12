@@ -311,7 +311,8 @@ export function intakeRoutes({
         status: 422 as const,
         body: {
           error: "attribute_forbidden" as const,
-          message: "The type does not allow these attributes.",
+          message: `Type "${type.name}" does not allow: ${forbidden.join(", ")}.`,
+          type: { id: type.id, name: type.name },
           forbidden,
         },
       };

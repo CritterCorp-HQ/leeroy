@@ -348,6 +348,8 @@ async function resolveStatus(context: ToolContext, target: Target, value: string
   return (await context.lookup.statusOf(await typeOf(context, target), value)).id;
 }
 
+const NO_SCALE_STEP = "00000000-0000-0000-0000-000000000000";
+
 async function resolveWeight(context: ToolContext, target: Target, value: string) {
   if (idOrName(value)) return value.trim().toLowerCase();
   const type = await typeOf(context, target);
@@ -355,7 +357,9 @@ async function resolveWeight(context: ToolContext, target: Target, value: string
   const scale = override
     ? (await context.lookup.scales()).find((s) => s.id === override)
     : type.weightScale;
-  if (!scale) throw new ToolError(`Type ${type.name} has no weight scale here.`);
+  // No scale: weight is forbidden. Let the route say so with the call's other forbidden
+  // attributes instead of failing on this one alone (it refuses before it looks at the step).
+  if (!scale) return NO_SCALE_STEP;
   const step = pickOne(
     "weight",
     value,

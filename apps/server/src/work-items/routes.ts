@@ -8,6 +8,7 @@
  */
 import {
   type AreaScope,
+  ATTRIBUTES,
   type Attribute,
   type AttributeValues,
   COLOR_NAMES,
@@ -52,6 +53,7 @@ import {
   effectiveScale,
   findType,
   isAllowedInArea,
+  type LoadedType,
   loadConfig,
   planConversion,
 } from "../types/config.ts";
@@ -183,16 +185,26 @@ const typeNotAllowed = {
   error: "type_not_allowed" as const,
   message: "The type is not allowed in this area.",
 };
-const forbiddenBody = (forbidden: Attribute[]) => ({
+/** What a caller needs to fix a refused write: the type and the attributes it is about. */
+const typeRef = (type: LoadedType) => ({ id: type.id, name: type.name });
+const forbiddenBody = (type: LoadedType, forbidden: Attribute[]) => ({
   error: "attribute_forbidden" as const,
-  message: "The type does not allow these attributes.",
+  message: `Type "${type.name}" does not allow: ${forbidden.join(", ")}.`,
+  type: typeRef(type),
   forbidden,
+  // The optional attributes the type does allow (required ones included), not weight when the
+  // type has no scale in the area.
+  allowed: ATTRIBUTES.filter((a) => type.attributes[a] !== "forbidden" && !forbidden.includes(a)),
 });
-const missingBody = (missing: Attribute[]) => ({
+const missingBody = (type: LoadedType, missing: Attribute[]) => ({
   error: "missing_required" as const,
-  message: "The type requires these attributes.",
+  message: `Type "${type.name}" requires: ${missing.join(", ")}.`,
+  type: typeRef(type),
   missing,
 });
+/** Weight is forbidden for a call that sets it where the type has no scale, whatever its rule. */
+const withNoScaleWeight = (forbidden: Attribute[], noScale: boolean) =>
+  noScale ? ATTRIBUTES.filter((a) => a === "weight" || forbidden.includes(a)) : forbidden;
 const invalid = (field: string, message = "Unknown or not allowed here.") => ({
   error: "invalid_reference" as const,
   field,
@@ -386,13 +398,14 @@ export function workItemRoutes({
     typeId: string,
     stepId: string | null | undefined,
   ) => {
-    if (stepId === null || stepId === undefined) return { ok: true as const, stepId: null };
+    if (stepId === null || stepId === undefined)
+      return { ok: true as const, stepId: null, noScale: false };
     const scale = effectiveScale(config, areaId, typeId);
-    if (scale === null)
-      return { ok: false as const, status: 422 as const, error: forbiddenBody(["weight"]) };
+    // Not refused here: the caller reports it together with the other forbidden attributes.
+    if (scale === null) return { ok: true as const, stepId, noScale: true };
     if (!scale.steps.some((step) => step.id === stepId))
       return { ok: false as const, status: 400 as const, error: invalid("weightStepId") };
-    return { ok: true as const, stepId };
+    return { ok: true as const, stepId, noScale: false };
   };
 
   return (
@@ -513,10 +526,13 @@ export function workItemRoutes({
             labelIds: input.labelIds ?? [],
             weightStepId: weight.stepId,
           };
-          const forbidden = forbiddenWithValue(type.attributes, values);
-          if (forbidden.length > 0) return c.json(forbiddenBody(forbidden), 422);
+          const forbidden = withNoScaleWeight(
+            forbiddenWithValue(type.attributes, values),
+            weight.noScale,
+          );
+          if (forbidden.length > 0) return c.json(forbiddenBody(type, forbidden), 422);
           const missing = missingRequired(type.attributes, values);
-          if (missing.length > 0) return c.json(missingBody(missing), 422);
+          if (missing.length > 0) return c.json(missingBody(type, missing), 422);
 
           if (input.parentId) {
             const parent = (await loadGraph(db, workspaceId)).nodes.get(input.parentId);
@@ -650,10 +666,12 @@ export function workItemRoutes({
           }
 
           let weightStepId = base.weightStepId;
+          let noScale = false;
           if (input.weightStepId !== undefined) {
             const weight = weightFor(config, areaId, type.id, input.weightStepId);
             if (!weight.ok) return c.json(weight.error, weight.status);
             weightStepId = weight.stepId;
+            noScale = weight.noScale;
           }
           const after: AttributeValues = {
             description: input.description ?? base.description,
@@ -674,10 +692,11 @@ export function workItemRoutes({
             ...(input.weightStepId !== undefined ? (["weight"] as const) : []),
           ];
           // Values the request sets can't be ones the type forbids.
-          const forbidden = forbiddenWithValue(type.attributes, after).filter((a) =>
-            touched.includes(a),
+          const forbidden = withNoScaleWeight(
+            forbiddenWithValue(type.attributes, after).filter((a) => touched.includes(a)),
+            noScale,
           );
-          if (forbidden.length > 0) return c.json(forbiddenBody(forbidden), 422);
+          if (forbidden.length > 0) return c.json(forbiddenBody(type, forbidden), 422);
           // Required: refused where the request would clear a value; existing gaps stay. A
           // weight lost to another scale must be replaced in the same request.
           const missing = missingRequired(type.attributes, after).filter(
@@ -685,7 +704,7 @@ export function workItemRoutes({
               touched.includes(a) ||
               (a === "weight" && weightCleared && hasValue("weight", before)),
           );
-          if (missing.length > 0) return c.json(missingBody(missing), 422);
+          if (missing.length > 0) return c.json(missingBody(type, missing), 422);
           weightCleared = weightCleared && after.weightStepId === null;
 
           if (

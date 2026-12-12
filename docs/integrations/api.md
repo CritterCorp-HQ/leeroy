@@ -90,6 +90,16 @@ A token limited to some areas sees those areas and nothing else:
 | 404 `not_found`        | Doesn't exist, belongs to another workspace, or is outside the token's scope |
 | 429 `rate_limited`     | More than 600 requests per minute for this token; wait `Retry-After` seconds |
 
+Writes that break a type's attribute rules answer 422, with the type and the attributes so a
+caller can fix everything in one go:
+
+- `attribute_forbidden`: `forbidden` lists every attribute of the call the type forbids
+  (`description`, `assignee`, `startDate`, `dueDate`, `priority`, `labels`, `weight`; weight also
+  where the type has no scale in the area), `allowed` the optional attributes it does allow,
+  `type` is `{ id, name }` and `message` reads `Type "Feature" does not allow: dueDate, weight.`
+- `missing_required`: `missing` lists every required attribute without a value, `type` is
+  `{ id, name }`.
+
 Token requests carry no cookie and so are exempt from the CSRF check (only on `/api/v1`, and only
 with an `Authorization: Bearer` header) and from sign-in backoff. The rate limit is per token and
 in memory, so it is per server process.

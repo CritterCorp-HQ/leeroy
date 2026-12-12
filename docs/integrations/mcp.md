@@ -113,8 +113,10 @@ authorized by the REST route behind it, whether the tool is listed or not.
 
 **Errors** come back as a tool result with `isError` and a message: `missing_claim` names the claim,
 `scope_too_narrow` says a token for the whole workspace is needed, `not_found` reads "not found or
-outside the token's scope" (never which of the two), validation errors list the fields, and
-`rate_limited` says how long to wait. Internal failures are JSON-RPC errors without details.
+outside the token's scope" (never which of the two), validation errors list the fields,
+`attribute_forbidden` and `missing_required` name the type and all attributes of the call (`type
+"Feature" does not allow: dueDate, weight (it allows: …)`; the attribute names are the REST ones,
+so `labels` also covers `addLabels`/`removeLabels`), and `rate_limited` says how long to wait. Internal failures are JSON-RPC errors without details.
 
 ## Limits
 
