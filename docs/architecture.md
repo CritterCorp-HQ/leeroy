@@ -124,6 +124,12 @@ From the template ([ADR 0007](adr/0007-authentication-with-better-auth.md)):
   The instance owner lists, disables, re-enables and deletes users (`/api/admin/users`). A
   disabled account (`users.disabled_at`) can't sign in on any path and `requireSession` rejects
   its sessions on the next request (the state is read from the database every time).
+- **Request body limit** (`app.ts`): every request under `/api/*` is capped at 1 MiB
+  (`MAX_API_BODY_BYTES`) by Hono's `bodyLimit`, ahead of the CSRF check, better-auth and the
+  routes. Larger bodies get `413 payload_too_large`, with or without `Content-Length` (a chunked
+  body is cut off as soon as it exceeds the limit), so unauthenticated requests cannot make the
+  process buffer arbitrary amounts. The public intake keeps its own, smaller limit. A route that
+  needs more (an upload) has to raise it for itself.
 - **CSRF protection** ([ADR 0026](adr/0026-csrf-protection-by-origin.md), `lib/csrf.ts`):
   `SameSite=Lax` does not stop a request from a sibling subdomain (same site, other origin), so
   every request under `/api/*` except `GET`/`HEAD`/`OPTIONS` — better-auth's `/api/auth/*` and

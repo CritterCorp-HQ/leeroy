@@ -4,6 +4,7 @@ import { CHANNELS, type UpdaterStatus } from "@leeroy/updater";
 import { APIError } from "better-auth/api";
 import { count, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 import { activityRoutes } from "./activity/routes.ts";
 import { type AiClient, createAiClient } from "./ai/client.ts";
@@ -59,6 +60,9 @@ export interface AppDeps {
   /** Where rejected cross-origin requests are reported (once per distinct origin). */
   log?: CsrfLog | undefined;
 }
+
+/** Largest request body under /api (the biggest legitimate one is a work item description). */
+export const MAX_API_BODY_BYTES = 1024 * 1024;
 
 const signUpViaInvitation = z.object({
   name: z.string().trim().min(1).max(100),
@@ -242,6 +246,14 @@ export function createApi({
 export function createApp(deps: AppDeps) {
   const api = createApi(deps);
   const app = new Hono()
+    // Before anything reads a body, so nothing is buffered beyond the limit, chunked or not.
+    .use(
+      "/api/*",
+      bodyLimit({
+        maxSize: MAX_API_BODY_BYTES,
+        onError: (c) => c.json({ error: "payload_too_large" }, 413),
+      }),
+    )
     // Before everything under /api, better-auth's routes included (ADR 0026).
     .use("/api/*", csrfMiddleware({ appUrl: deps.appUrl, log: deps.log }))
     .route("/api", api);

@@ -34,6 +34,50 @@ describe("app", () => {
   });
 });
 
+describe("request body limit", () => {
+  const big = "x".repeat(1024 * 1024 + 1);
+  const post = (path: string, init: RequestInit) => {
+    const { app } = createTestApp(fakeDb(async () => []));
+    return app.request(path, { method: "POST", ...init });
+  };
+
+  it.each(["/api/auth/sign-in/email", "/api/invitations/abc/sign-up", "/api/intake/abc"])(
+    "rejects an oversized body with Content-Length on %s",
+    async (path) => {
+      const res = await post(path, { headers: { "content-type": "application/json" }, body: big });
+      expect(res.status).toBe(413);
+    },
+  );
+
+  it.each(["/api/auth/sign-in/email", "/api/invitations/abc/sign-up"])(
+    "rejects an oversized chunked body without Content-Length on %s",
+    async (path) => {
+      const chunk = new TextEncoder().encode("x".repeat(64 * 1024));
+      let sent = 0;
+      const body = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          if (sent++ >= 32) return controller.close();
+          controller.enqueue(chunk);
+        },
+      });
+      const res = await post(path, {
+        headers: { "content-type": "application/json" },
+        body,
+        duplex: "half",
+      } as RequestInit);
+      expect(res.status).toBe(413);
+    },
+  );
+
+  it("lets a normal body through", async () => {
+    const res = await post("/api/invitations/abc/sign-up", {
+      headers: { "content-type": "application/json" },
+      body: "{}",
+    });
+    expect(res.status).not.toBe(413);
+  });
+});
+
 describe("admin system API", () => {
   const status = {
     state: "idle",
