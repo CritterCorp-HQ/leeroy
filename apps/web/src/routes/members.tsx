@@ -285,7 +285,8 @@ function Invitations({ workspaceId }: { workspaceId: string }) {
               <Group key={invitation.id} justify="space-between">
                 <Text size="sm">
                   {t(`roles.${invitation.role}`)} · {invitation.email ?? t("members.anyEmail")} ·{" "}
-                  {t("members.validUntil", { date: date(invitation.expiresAt) })}
+                  {t("members.validUntil", { date: date(invitation.expiresAt) })} ·{" "}
+                  {t("members.invitedBy", { name: invitation.createdByName })}
                 </Text>
                 <Button
                   size="compact-sm"

@@ -519,6 +519,7 @@ export const en: Translation = {
     pending: "Open invitations",
     noPending: "No open invitations.",
     validUntil: "valid until {{date}}",
+    invitedBy: "by {{name}}",
     revoke: "Revoke",
     anyEmail: "any email",
   },
