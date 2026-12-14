@@ -290,6 +290,17 @@ port, a different hostname than the one in the browser's address bar, or a rever
 changes or drops the `Origin` header. Fix it in `.env` and run `docker compose up -d`. Requests
 without browser headers (curl, scripts) are not affected.
 
+### Security headers
+
+The app sets these on every response, the web app included, so the proxy needs to add nothing
+and must not strip or override them: `Content-Security-Policy` (`default-src 'self'`, scripts only
+from the app itself, `frame-ancestors 'none'`, `object-src 'none'`, `base-uri` and `form-action`
+`'self'`), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`,
+`Referrer-Policy: no-referrer` (the invitation link carries its secret in the path) and
+`Cross-Origin-Opener-Policy: same-origin`. `Strict-Transport-Security` is sent when `APP_URL`
+starts with `https:`. Styles may be inline (Mantine), and the emoji picker still fetches its data
+from `cdn.jsdelivr.net` until it is bundled (LR-33).
+
 ### Client IP and `TRUSTED_PROXIES`
 
 The login rate limit (3 sign-in attempts per 10 seconds and IP, the same for the two-factor step)

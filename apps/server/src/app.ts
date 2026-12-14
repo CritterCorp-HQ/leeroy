@@ -5,6 +5,7 @@ import { APIError } from "better-auth/api";
 import { count, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import { secureHeaders } from "hono/secure-headers";
 import { z } from "zod";
 import { activityRoutes } from "./activity/routes.ts";
 import { type AiClient, createAiClient } from "./ai/client.ts";
@@ -243,9 +244,37 @@ export function createApi({
   return api;
 }
 
+/**
+ * Headers for every response, the SPA shell and the API included (LR-26). Mantine sets inline
+ * `style` attributes, hence `'unsafe-inline'` for styles only; scripts stay `'self'`. The emoji
+ * picker still loads its data from jsDelivr (LR-33 bundles it, then `connect-src` drops it).
+ */
+export const securityHeaders = (appUrl: string) =>
+  secureHeaders({
+    contentSecurityPolicy: {
+      defaultSrc: ["'self'"],
+      scriptSrc: ["'self'"],
+      styleSrc: ["'self'", "'unsafe-inline'"],
+      imgSrc: ["'self'", "data:"],
+      connectSrc: ["'self'", "https://cdn.jsdelivr.net"],
+      frameAncestors: ["'none'"],
+      objectSrc: ["'none'"],
+      baseUri: ["'self'"],
+      formAction: ["'self'"],
+    },
+    xFrameOptions: "DENY",
+    xContentTypeOptions: "nosniff",
+    referrerPolicy: "no-referrer",
+    crossOriginOpenerPolicy: "same-origin",
+    strictTransportSecurity: appUrl.startsWith("https:")
+      ? "max-age=31536000; includeSubDomains"
+      : false,
+  });
+
 export function createApp(deps: AppDeps) {
   const api = createApi(deps);
   const app = new Hono()
+    .use("*", securityHeaders(deps.appUrl))
     // Before anything reads a body, so nothing is buffered beyond the limit, chunked or not.
     .use(
       "/api/*",
@@ -277,13 +306,10 @@ export function createApp(deps: AppDeps) {
   );
   app.all("/api/*", (c) => c.json({ error: "not_found" }, 404));
 
-  // The public intake page (ADR 0110): not indexed, not embeddable, no referrer.
+  // The public intake page (ADR 0110): not indexed (framing and referrer: security headers above).
   app.use("/intake/*", async (c, next) => {
     await next();
     c.header("x-robots-tag", "noindex, nofollow");
-    c.header("content-security-policy", "frame-ancestors 'none'");
-    c.header("x-frame-options", "DENY");
-    c.header("referrer-policy", "no-referrer");
     c.header("cache-control", "no-store");
   });
 
