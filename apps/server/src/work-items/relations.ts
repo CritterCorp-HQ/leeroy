@@ -180,6 +180,8 @@ export function checkParent(
   const item = graph.nodes.get(itemId);
   const current = item?.parentId ? graph.nodes.get(item.parentId) : undefined;
   if (parentId === item?.parentId) return { ok: true };
+  // An out-of-scope parent doesn't exist for the token: it can't be replaced or detached.
+  if (current && !inScope(scope, current.areaId)) return { ok: false, status: 404, body: notFound };
   if (current?.areaArchived) return { ok: false, status: 409, body: areaArchived };
   if (parentId === null) return { ok: true };
   if (parentId === itemId)

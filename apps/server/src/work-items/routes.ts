@@ -25,7 +25,7 @@ import {
   statusBelongsToType,
   workItemIdentifier,
 } from "@leeroy/core";
-import { and, asc, eq, ilike, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import { and, asc, eq, ilike, inArray, isNull, ne, notInArray, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { memberActor } from "../activity/actor.ts";
@@ -808,6 +808,24 @@ export function workItemRoutes({
           const item = await findItem(workspaceId, c.req.param("workItemId"), c.get("areaScope"));
           if (!item) return c.json(notFound, 404);
           if (item.areaArchivedAt) return c.json(areaArchived, 409);
+          const scope = c.get("areaScope");
+          if (scope !== null) {
+            // Children lose their parent: that would change work items the token can't see.
+            const [outside] = await db
+              .select({ id: workItems.id })
+              .from(workItems)
+              .where(and(eq(workItems.parentId, item.id), notInArray(workItems.areaId, [...scope])))
+              .limit(1);
+            if (outside)
+              return c.json(
+                {
+                  error: "children_out_of_scope" as const,
+                  message:
+                    "This work item has children outside the token's scope; deleting it would detach them. Use a token for the whole workspace.",
+                },
+                409,
+              );
+          }
           const actor = await memberActor(db, c.get("user"), c.get("token"));
           await db.transaction(async (tx) => {
             // Children lose their parent, relations disappear: recorded on the work items left.
@@ -857,7 +875,7 @@ export function workItemRoutes({
       })
       .post(
         "/:workspaceId/labels",
-        requireWorkspaceRole("editor", "work_items:write"),
+        requireWorkspaceRole("editor", LABEL_WRITE),
         jsonBody(createLabel),
         async (c) => {
           const input = c.req.valid("json");
@@ -886,7 +904,7 @@ export function workItemRoutes({
       )
       .patch(
         "/:workspaceId/labels/:labelId",
-        requireWorkspaceRole("editor", "work_items:write"),
+        requireWorkspaceRole("editor", LABEL_WRITE),
         jsonBody(patchLabel),
         async (c) => {
           const labelId = c.req.param("labelId");
@@ -918,7 +936,7 @@ export function workItemRoutes({
       // Takes the label off every work item it is on.
       .delete(
         "/:workspaceId/labels/:labelId",
-        requireWorkspaceRole("editor", "work_items:delete"),
+        requireWorkspaceRole("editor", LABEL_DELETE),
         async (c) => {
           const labelId = c.req.param("labelId");
           if (!isUuid(labelId)) return c.json(notFound, 404);
@@ -953,6 +971,10 @@ export function workItemRoutes({
       )
   );
 }
+
+// Labels are shared by every area: changing one changes work items outside a token's scope (ADR 0103).
+const LABEL_WRITE = { claim: "work_items:write", wholeWorkspace: true } as const;
+const LABEL_DELETE = { claim: "work_items:delete", wholeWorkspace: true } as const;
 
 const labelNameTaken = {
   error: "name_taken" as const,
