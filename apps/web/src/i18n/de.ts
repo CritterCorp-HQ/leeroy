@@ -522,6 +522,7 @@ export const de = {
     pending: "Offene Einladungen",
     noPending: "Keine offenen Einladungen.",
     validUntil: "gültig bis {{date}}",
+    invitedBy: "von {{name}}",
     revoke: "Widerrufen",
     anyEmail: "beliebige E-Mail",
   },

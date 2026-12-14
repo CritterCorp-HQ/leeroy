@@ -11,7 +11,11 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { memberActor } from "../activity/actor.ts";
 import { itemIdsWhere, trackChanges } from "../activity/record.ts";
-import { INVITATION_TTL_DAYS, newInvitationToken } from "../auth/invitations.ts";
+import {
+  INVITATION_TTL_DAYS,
+  newInvitationToken,
+  revokeInvitationsOf,
+} from "../auth/invitations.ts";
 import type { ApiEnv, authMiddleware } from "../auth/middleware.ts";
 import type { Database } from "../db/client.ts";
 import {
@@ -197,6 +201,8 @@ export function workspaceRoutes({
                   eq(workspaceMembers.userId, userId),
                 ),
               );
+            // Only owners invite: a demoted owner's open invitations die with the role.
+            if (next !== "owner") await revokeInvitationsOf(tx, workspaceId, userId);
             return "ok" as const;
           });
           if (result === "not_found") return c.json({ error: "not_found" as const }, 404);
@@ -234,6 +240,7 @@ export function workspaceRoutes({
                 eq(workspaceMembers.userId, userId),
               ),
             );
+          await revokeInvitationsOf(tx, workspaceId, userId);
           // Nobody who left stays assigned to work in this workspace.
           await trackChanges(
             tx,
@@ -268,8 +275,10 @@ export function workspaceRoutes({
             email: invitations.email,
             expiresAt: invitations.expiresAt,
             createdAt: invitations.createdAt,
+            createdByName: users.name,
           })
           .from(invitations)
+          .innerJoin(users, eq(users.id, invitations.createdBy))
           .where(
             and(
               eq(invitations.workspaceId, c.get("workspace").id),
