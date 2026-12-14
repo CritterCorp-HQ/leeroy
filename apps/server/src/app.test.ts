@@ -1,4 +1,6 @@
+import { Hono } from "hono";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { securityHeaders } from "./app.ts";
 import type { Database } from "./db/client.ts";
 import { UpdaterClient } from "./system/updater-client.ts";
 import { createTestApp, createTestDatabase } from "./test/harness.ts";
@@ -31,6 +33,35 @@ describe("app", () => {
     const res = await app.request("/api/nope");
     expect(res.status).toBe(404);
     expect(await res.json()).toEqual({ error: "not_found" });
+  });
+});
+
+describe("security headers", () => {
+  const request = (path: string) => {
+    const { app } = createTestApp(fakeDb(async () => []));
+    return app.request(path);
+  };
+
+  it.each(["/api/health", "/api/nope", "/intake/abc"])("sets them on %s", async (path) => {
+    const res = await request(path);
+    const csp = res.headers.get("content-security-policy") ?? "";
+    expect(csp).toContain("default-src 'self'");
+    expect(csp).toContain("frame-ancestors 'none'");
+    expect(csp).toContain("object-src 'none'");
+    expect(csp).not.toContain("script-src 'self' 'unsafe");
+    expect(res.headers.get("x-frame-options")).toBe("DENY");
+    expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(res.headers.get("referrer-policy")).toBe("no-referrer");
+    expect(res.headers.get("cross-origin-opener-policy")).toBe("same-origin");
+  });
+
+  it("sends HSTS only for an https APP_URL", async () => {
+    const get = (appUrl: string) =>
+      new Hono().use("*", securityHeaders(appUrl)).get("/", (c) => c.text("ok"));
+    const http = await get("http://localhost:3000").request("/");
+    expect(http.headers.get("strict-transport-security")).toBeNull();
+    const https = await get("https://leeroy.example.com").request("/");
+    expect(https.headers.get("strict-transport-security")).toContain("max-age=");
   });
 });
 
