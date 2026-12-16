@@ -24,6 +24,7 @@ import {
   Textarea,
   TextInput,
   Title,
+  Tooltip,
 } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { IconAlertTriangle, IconCopy, IconDots, IconLink, IconTrash } from "@tabler/icons-react";
@@ -195,6 +196,17 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
           <Badge variant="light" color="gray" size="lg">
             {item.identifier}
           </Badge>
+          <Tooltip label={t("workItems.copyIdentifier")}>
+            <ActionIcon
+              variant="subtle"
+              color="gray"
+              size="sm"
+              aria-label={t("workItems.copyIdentifier")}
+              onClick={() => copy(item.identifier)}
+            >
+              <IconCopy size={14} />
+            </ActionIcon>
+          </Tooltip>
         </Group>
         <Menu position="bottom-end" withinPortal>
           <Menu.Target>
