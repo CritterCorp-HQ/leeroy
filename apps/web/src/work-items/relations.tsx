@@ -214,15 +214,24 @@ export function ParentPath({ item }: { item: WorkItemDetail }) {
   );
 }
 
-/** "Blocked by HL-7, HA-3": the open blockers only. */
+/** "Blocked by HL-7 Title, HA-3 Title": the open blockers only, each a link to the blocker. */
 export function BlockedNotice({ item }: { item: WorkItemDetail }) {
   const { t } = useTranslation();
+  const openItem = useOpenItem();
   if (!item.blocked) return null;
   const open = (summary: Summary) => !["completed", "cancelled"].includes(summary.statusGroup);
   const blockers = item.relations.filter((r) => r.kind === "blocked_by" && open(r.item));
   return (
     <Alert color="orange" icon={<IconBan size={16} />}>
-      {t("relations.blockedBy", { items: blockers.map((r) => r.item.identifier).join(", ") })}
+      {t("relations.blockedBy")}{" "}
+      {blockers.map((r, index) => (
+        <span key={r.item.id}>
+          {index > 0 && ", "}
+          <Anchor component="button" type="button" size="sm" onClick={() => openItem(r.item.id)}>
+            {r.item.identifier} {r.item.title}
+          </Anchor>
+        </span>
+      ))}
     </Alert>
   );
 }
