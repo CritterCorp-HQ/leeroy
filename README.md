@@ -27,7 +27,7 @@ how we work: [development.md](docs/development.md#workflow).
 
 ## Quick start (Docker)
 
-Images are published to `ghcr.io/frdnspnzr/leeroy`: `latest` (stable releases), `beta`,
+Images are published to `ghcr.io/crittercorp-hq/leeroy`: `latest` (stable releases), `beta`,
 `edge` (every commit on `main`). Pick the channel on the System page. Every image is signed by CI
 (Sigstore), and the updater only installs signed ones.
 

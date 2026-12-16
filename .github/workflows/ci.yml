@@ -27,7 +27,7 @@ permissions:
   contents: read
 
 env:
-  IMAGE: ghcr.io/frdnspnzr/leeroy
+  IMAGE: ghcr.io/crittercorp-hq/leeroy
 
 # Every job runs on GitHub-hosted runners unless the repository variable RUNS_ON names others,
 # as JSON: `["self-hosted", "Linux", "X64"]` (docs/development.md#ci).
