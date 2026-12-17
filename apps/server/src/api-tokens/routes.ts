@@ -106,6 +106,7 @@ export function apiTokenRoutes({
           areaIds: areaIds ?? null,
           expiresAt,
         });
+        if (!created) return c.json(notFound, 404);
         const summary = (await listTokens(db, workspaceId, c.get("user").id)).find(
           (token) => token.id === created.id,
         );

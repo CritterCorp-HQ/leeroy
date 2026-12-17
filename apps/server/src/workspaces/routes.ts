@@ -6,7 +6,7 @@
  */
 
 import { MAX_WORKSPACE_NAME_LENGTH, normalizeWorkspaceName } from "@leeroy/core";
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { memberActor } from "../activity/actor.ts";
@@ -19,6 +19,7 @@ import {
 import type { ApiEnv, authMiddleware } from "../auth/middleware.ts";
 import type { Database } from "../db/client.ts";
 import {
+  apiTokens,
   invitations,
   memberRole,
   users,
@@ -238,6 +239,16 @@ export function workspaceRoutes({
               and(
                 eq(workspaceMembers.workspaceId, workspaceId),
                 eq(workspaceMembers.userId, userId),
+              ),
+            );
+          await tx
+            .update(apiTokens)
+            .set({ revokedAt: new Date() })
+            .where(
+              and(
+                eq(apiTokens.workspaceId, workspaceId),
+                eq(apiTokens.userId, userId),
+                isNull(apiTokens.revokedAt),
               ),
             );
           await revokeInvitationsOf(tx, workspaceId, userId);

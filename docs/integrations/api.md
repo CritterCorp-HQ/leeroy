@@ -12,8 +12,9 @@ one needs.
 A member creates tokens under **Workspace → API tokens**. A token:
 
 - **acts as that member** and never does more than the member's role allows: a viewer can only give
-  read claims, an editor everything except `config:write`, and if the member leaves the workspace,
-  is disabled or loses a role, the token loses it on the next request;
+  read claims, an editor everything except `config:write`. Role changes apply on the next request;
+- stops working while the account is disabled;
+- is permanently revoked if the member leaves or is removed. After rejoining, create a new token;
 - belongs to **one workspace**; for any other workspace it answers 404;
 - has a **scope**: the whole workspace or a chosen set of areas;
 - has **claims** (below), an optional **expiry** (30, 90, 365 days or none), a name and a
