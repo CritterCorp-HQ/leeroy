@@ -1,15 +1,5 @@
 import { constants } from "node:fs";
-import {
-  access,
-  chmod,
-  lstat,
-  mkdir,
-  open,
-  readdir,
-  readFile,
-  rm,
-  writeFile,
-} from "node:fs/promises";
+import { access, chmod, mkdir, open, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { ContainerInfo, DockerOps, ImageDetails } from "./docker.ts";
 import {
@@ -140,13 +130,6 @@ export class Updater {
 
   /** Restores the last update record and log after the updater itself was replaced. */
   async restore(): Promise<void> {
-    const dir = await this.#backupDirectory();
-    for (const entry of await readdir(dir, { withFileTypes: true })) {
-      if (entry.isFile() && entry.name.endsWith(".sql.gz")) {
-        await chmod(join(dir, entry.name), 0o600);
-      }
-    }
-
     try {
       const saved = JSON.parse(await readFile(join(this.#options.dataDir, STATE_FILE), "utf8"));
       this.#lastUpdate = saved.lastUpdate ?? null;
@@ -154,6 +137,19 @@ export class Updater {
       this.#log = Array.isArray(saved.log) ? saved.log.slice(-MAX_LOG_LINES) : [];
     } catch {
       // First start or unreadable state — start fresh.
+    }
+
+    try {
+      const dir = await this.#backupDirectory();
+      for (const entry of await readdir(dir, { withFileTypes: true })) {
+        if (entry.isFile() && entry.name.endsWith(".sql.gz")) {
+          await chmod(join(dir, entry.name), 0o600).catch((error) =>
+            this.#info(`Warning: Could not secure ${entry.name}: ${errorMessage(error)}`),
+          );
+        }
+      }
+    } catch (error) {
+      this.#info(`Warning: Could not secure backup directory: ${errorMessage(error)}`);
     }
   }
 
@@ -485,7 +481,6 @@ export class Updater {
   async #backupDirectory(): Promise<string> {
     const dir = join(this.#options.dataDir, "backups");
     await mkdir(dir, { recursive: true, mode: 0o700 });
-    if (!(await lstat(dir)).isDirectory()) throw new Error("Expected a backup directory");
     await chmod(dir, 0o700);
     return dir;
   }

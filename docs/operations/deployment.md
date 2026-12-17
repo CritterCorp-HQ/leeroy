@@ -364,8 +364,8 @@ Keep the project directory private (`0700`) and `.env` owner-only (`0600`). Prot
 and their destination directories the same way, including off-host copies.
 
 Both update paths create backups with mode `0600` in `data/backups/` (`0700`). On startup
-the updater also tightens existing dumps. With a root-owned backup directory, run
-`update.sh` and restore commands as root.
+the updater also tries to tighten existing dumps and logs a warning on failure.
+With a root-owned backup directory, run `update.sh` and restore commands as root.
 
 All state is in PostgreSQL. Every update (admin page or `update.sh`) backs up first, into
 `data/backups/`; for regular backups use the same command:

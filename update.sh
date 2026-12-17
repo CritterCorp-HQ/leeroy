@@ -17,7 +17,6 @@ set -eu
 
 cd "$(dirname "$0")"
 KEEP_BACKUPS="${KEEP_BACKUPS:-14}"
-[ ! -L data/backups ] || exit 1
 mkdir -p -m 700 data/backups
 chmod 700 data/backups
 

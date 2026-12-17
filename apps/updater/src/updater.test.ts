@@ -257,6 +257,13 @@ describe("Updater", () => {
     }
   });
 
+  it("warns and continues startup when backup permissions cannot be tightened", async () => {
+    await writeFile(join(options.dataDir, "backups"), "not a directory");
+    const updater = new Updater(docker, options);
+    await expect(updater.restore()).resolves.toBeUndefined();
+    expect(updater.status().log.join("\n")).toContain("Warning: Could not secure backup directory");
+  });
+
   it("tightens existing backups on startup", async () => {
     const dir = join(options.dataDir, "backups");
     const file = join(dir, "old.sql.gz");
