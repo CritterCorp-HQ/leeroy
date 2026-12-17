@@ -138,12 +138,24 @@ export function openApiDocument(
         },
       }),
       responses: {
+        ...(path === "/workspaces/:workspaceId/work-items/:workItemId" &&
+          method === "DELETE" && {
+            "409": {
+              description:
+                "Archived area or children_out_of_scope (deleting would detach children outside the token’s scope)",
+            },
+          }),
         "200": { description: "OK" },
         "204": { description: "Done, no content" },
         "400": { description: "Invalid request" },
         "401": { description: "Unknown, revoked or expired token" },
         "403": { description: "The token lacks the claim or the scope, or the member's role" },
-        "404": { description: "Doesn't exist, or outside the token's scope" },
+        "404": {
+          description:
+            path === "/workspaces/:workspaceId/work-items/:workItemId" && method === "PATCH"
+              ? "Unknown or outside scope. Changing parentId requires both the current and new parent in scope, including when clearing the current parent."
+              : "Doesn't exist, or outside the token's scope",
+        },
         "429": { description: "Too many requests; wait `Retry-After` seconds" },
       },
     };

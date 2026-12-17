@@ -668,6 +668,20 @@ describe("the API description", () => {
     const create = doc.paths["/workspaces/{workspaceId}/areas"]?.post;
     expect(create?.["x-required-claim"]).toBe("structure:write");
     expect(create?.["x-whole-workspace"]).toBe(true);
+    const labels = doc.paths["/workspaces/{workspaceId}/labels"];
+    const label = doc.paths["/workspaces/{workspaceId}/labels/{labelId}"];
+    expect(labels?.get?.["x-whole-workspace"]).toBeFalsy();
+    for (const operation of [labels?.post, label?.patch, label?.delete]) {
+      expect(operation?.["x-whole-workspace"]).toBe(true);
+    }
+    expect(doc.paths["/workspaces/{workspaceId}/work-items/{workItemId}"]).toMatchObject({
+      patch: {
+        responses: { 404: { description: expect.stringContaining("current and new parent") } },
+      },
+      delete: {
+        responses: { 409: { description: expect.stringContaining("children_out_of_scope") } },
+      },
+    });
     expect(doc.paths["/workspaces/{workspaceId}/work-items"]?.get?.["x-required-claim"]).toBe(
       "work_items:read",
     );

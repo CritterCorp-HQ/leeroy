@@ -25,7 +25,7 @@ import {
   statusBelongsToType,
   workItemIdentifier,
 } from "@leeroy/core";
-import { and, asc, eq, ilike, inArray, isNull, ne, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, eq, ilike, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { memberActor } from "../activity/actor.ts";
@@ -366,6 +366,29 @@ export function workItemRoutes({
     return row !== undefined && row.archivedAt === null;
   };
 
+  // Keep the checked items in scope until the write commits, even across concurrent moves.
+  const lockScopedItems = async (
+    tx: Pick<Database, "select">,
+    workspaceId: string,
+    scope: AreaScope,
+    ids: string[],
+  ) => {
+    if (scope === null) return true;
+    const rows = await tx
+      .select({ id: workItems.id })
+      .from(workItems)
+      .where(
+        and(
+          eq(workItems.workspaceId, workspaceId),
+          inArray(workItems.id, ids),
+          areaCondition(workItems.areaId, scope),
+        ),
+      )
+      .orderBy(workItems.id)
+      .for("update");
+    return rows.length === new Set(ids).size;
+  };
+
   const nextNumber = async (tx: Pick<Database, "update">, areaId: string) => {
     const [row] = await tx
       .update(areas)
@@ -541,8 +564,13 @@ export function workItemRoutes({
           }
 
           const actor = await memberActor(db, c.get("user"), c.get("token"));
-          const created = await db.transaction((tx) =>
-            trackChanges(tx, workspaceId, actor, [input.parentId], async () => {
+          const created = await db.transaction(async (tx) => {
+            if (
+              input.parentId &&
+              !(await lockScopedItems(tx, workspaceId, scope, [input.parentId]))
+            )
+              return null;
+            return trackChanges(tx, workspaceId, actor, [input.parentId], async () => {
               const number = await nextNumber(tx, area.id);
               const [row] = await tx
                 .insert(workItems)
@@ -569,9 +597,10 @@ export function workItemRoutes({
               await setLabels(tx, workspaceId, row.id, input.labelIds ?? []);
               await recordCreated(tx, workspaceId, row.id, actor);
               return row;
-            }),
-          );
-          const item = await findItem(workspaceId, created.id);
+            });
+          });
+          if (!created) return c.json(notFound, 404);
+          const item = await findItem(workspaceId, created.id, scope);
           if (!item) throw new Error("created work item not found");
           return c.json(await presentOne(item), 201);
         },
@@ -746,19 +775,23 @@ export function workItemRoutes({
               400,
             );
 
-          if (input.parentId !== undefined) {
-            const check = checkParent(
-              await loadGraph(db, workspaceId),
-              item.id,
-              input.parentId,
-              scope,
-            );
-            if (!check.ok) return c.json(check.body, check.status);
-          }
-
           const actor = await memberActor(db, c.get("user"), c.get("token"));
-          await db.transaction((tx) =>
-            trackChanges(
+          const denied = await db.transaction(async (tx) => {
+            const ids = [item.id];
+            if (input.parentId !== undefined && item.parentId) ids.push(item.parentId);
+            if (input.parentId) ids.push(input.parentId);
+            if (!(await lockScopedItems(tx, workspaceId, scope, ids))) return c.json(notFound, 404);
+            if (input.parentId !== undefined) {
+              const check = checkParent(
+                await loadGraph(tx, workspaceId),
+                item.id,
+                input.parentId,
+                scope,
+              );
+              if (!check.ok) return c.json(check.body, check.status);
+            }
+
+            await trackChanges(
               tx,
               workspaceId,
               actor,
@@ -786,9 +819,10 @@ export function workItemRoutes({
                 if (input.labelIds || cleared.includes("labels"))
                   await setLabels(tx, workspaceId, item.id, [...after.labelIds]);
               },
-            ),
-          );
-          const updated = await findItem(workspaceId, item.id);
+            );
+          });
+          if (denied) return denied;
+          const updated = await findItem(workspaceId, item.id, scope);
           if (!updated) throw new Error("updated work item not found");
           // A parent outside the token's scope isn't revealed.
           const { parentId } = derived(await loadGraph(db, workspaceId), updated.id, scope);
@@ -809,25 +843,27 @@ export function workItemRoutes({
           if (!item) return c.json(notFound, 404);
           if (item.areaArchivedAt) return c.json(areaArchived, 409);
           const scope = c.get("areaScope");
-          if (scope !== null) {
-            // Children lose their parent: that would change work items the token can't see.
-            const [outside] = await db
-              .select({ id: workItems.id })
-              .from(workItems)
-              .where(and(eq(workItems.parentId, item.id), notInArray(workItems.areaId, [...scope])))
-              .limit(1);
-            if (outside)
-              return c.json(
-                {
-                  error: "children_out_of_scope" as const,
-                  message:
-                    "This work item has children outside the token's scope; deleting it would detach them. Use a token for the whole workspace.",
-                },
-                409,
-              );
-          }
           const actor = await memberActor(db, c.get("user"), c.get("token"));
-          await db.transaction(async (tx) => {
+          return db.transaction(async (tx) => {
+            if (scope !== null) {
+              // Lock the parent first to block new FK references, then prevent child moves.
+              if (!(await lockScopedItems(tx, workspaceId, scope, [item.id])))
+                return c.json(notFound, 404);
+              const children = await tx
+                .select({ areaId: workItems.areaId })
+                .from(workItems)
+                .where(and(eq(workItems.workspaceId, workspaceId), eq(workItems.parentId, item.id)))
+                .for("update");
+              if (children.some((child) => !inScope(scope, child.areaId)))
+                return c.json(
+                  {
+                    error: "children_out_of_scope" as const,
+                    message:
+                      "This work item has children outside the token's scope; deleting it would detach them. Use a token for the whole workspace.",
+                  },
+                  409,
+                );
+            }
             // Children lose their parent, relations disappear: recorded on the work items left.
             const affected = await relatedIds(tx, [item.id]);
             await trackChanges(
@@ -838,8 +874,8 @@ export function workItemRoutes({
               () => tx.delete(workItems).where(eq(workItems.id, item.id)),
               { cascaded: true, cause: { kind: "work_item_deleted", name: item.title } },
             );
+            return c.body(null, 204);
           });
-          return c.body(null, 204);
         },
       )
 

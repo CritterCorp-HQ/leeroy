@@ -81,7 +81,11 @@ A token limited to some areas sees those areas and nothing else:
   usage counts are for whole-workspace tokens only. A token limited to areas may read them
   (`config:read`), but sees only the types its areas allow and the scales they use, with counts of
   its areas ([ADR 0106](../adr/0106-mcp-server.md)); other types and scales don't exist for it (404).
-- Label counts include only work items in scope.
+- Replacing or clearing a parent also requires the current parent in scope (404). Deleting an
+  item with children outside scope fails with 409 `children_out_of_scope`.
+- **Labels** can be listed and assigned to or removed from visible work items. Counts include
+  only work items in scope. Creating, changing or deleting a label needs the whole workspace
+  (403 `scope_too_narrow`).
 - If all of a token's areas are deleted, it sees nothing (it does not become a whole-workspace
   token).
 

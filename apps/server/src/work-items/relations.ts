@@ -58,7 +58,7 @@ interface Node extends ItemSummary {
 }
 
 /** All work items of a workspace with their relations: small enough to hold in memory. */
-export async function loadGraph(db: Database, workspaceId: string) {
+export async function loadGraph(db: Pick<Database, "select">, workspaceId: string) {
   const [rows, relations] = await Promise.all([
     db
       .select({
@@ -179,9 +179,9 @@ export function checkParent(
 ): ParentCheck {
   const item = graph.nodes.get(itemId);
   const current = item?.parentId ? graph.nodes.get(item.parentId) : undefined;
-  if (parentId === item?.parentId) return { ok: true };
   // An out-of-scope parent doesn't exist for the token: it can't be replaced or detached.
   if (current && !inScope(scope, current.areaId)) return { ok: false, status: 404, body: notFound };
+  if (parentId === item?.parentId) return { ok: true };
   if (current?.areaArchived) return { ok: false, status: 409, body: areaArchived };
   if (parentId === null) return { ok: true };
   if (parentId === itemId)

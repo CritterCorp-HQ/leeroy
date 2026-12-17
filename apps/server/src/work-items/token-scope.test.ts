@@ -77,7 +77,7 @@ describe("a token limited to one area", () => {
       await as(scoped, "GET", `/work-items/${child.id}`),
     );
     expect(shown.parentId).toBeNull();
-    for (const parentId of [null, other.id]) {
+    for (const parentId of [null, other.id, parent.id]) {
       const res = await as(scoped, "PATCH", `/work-items/${child.id}`, { parentId });
       expect(res.status, JSON.stringify(parentId)).toBe(404);
     }

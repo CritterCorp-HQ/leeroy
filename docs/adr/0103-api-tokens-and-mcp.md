@@ -48,13 +48,14 @@ needs the claims its REST counterpart needs.
   request. Labels belong to the work item claims; types, statuses and weight scales to `config`.
 - **Area scope:** out-of-scope areas and work items don't exist for the token (404). A token
   limited to areas can't create, change or delete areas, manages only their sub-areas, and has no
-  `config:*` (types and scales apply to every area and their counts span them). Projects and
-  labels (creating, renaming, deleting: a label is on work items of every area) need the
-  whole workspace to be changed; a work item whose parent is out of scope can't be re-parented or
-  detached (404, the parent doesn't exist for the token), and one with children out of scope can't
-  be deleted (409 `children_out_of_scope`: they would lose their parent); their counts, and the parents, children and relations of work
-  items, include only what is in scope, while `blocked`/`blocking` are derived from all relations
-  without naming the other work item.
+  `config:*` (types and scales apply to every area and their counts span them).
+- **Projects and labels** require whole-workspace tokens to create, change or delete because
+  they are shared across areas. Area tokens can list labels and assign or remove existing labels
+  on visible work items. Counts include only visible work items.
+- **Parents, children and relations** show only visible work items. A token must cover the current
+  parent to detach or replace it (404) and any new parent (404). Deleting an item with children
+  outside scope would detach those children, so it fails with 409 `children_out_of_scope`.
+  `blocked` and `blocking` are derived from all relations without naming the other work item.
 - **Same routes, versioned prefix:** the app's workspace routes are also mounted under `/api/v1`,
   where (and only where) a bearer token is accepted. No second set of handlers means no second set
   of rules; the routes are versioned and documented from now on. A route reachable by tokens
