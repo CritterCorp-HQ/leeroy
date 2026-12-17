@@ -51,8 +51,8 @@ Use [better-auth](https://www.better-auth.com) with its Drizzle adapter:
   while the table is empty. A partial unique index (`users_one_instance_owner`) allows only one
   `owner` row, so of two simultaneous first sign-ups one fails in the database.
 - Once a user exists, the hook rejects every sign-up (`403 SIGNUP_CLOSED`) unless it runs under an
-  invitation: only `POST /api/invitations/:token/sign-up` sets that context (`AsyncLocalStorage`),
-  after the token was checked. Calling `/api/auth/sign-up/email` directly stays closed.
+  invitation: only `POST /api/invitations/:token/sign-up` supplies the token to a transaction-scoped
+  auth instance after locking the open invitation (LR-34). Calling `/api/auth/sign-up/email` directly stays closed.
 - The instance owner administers the installation (system page, updates). That is separate from a
   budget's `owner` role.
 

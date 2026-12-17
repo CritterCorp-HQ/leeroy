@@ -17,8 +17,12 @@ export function newInvitationToken() {
 }
 
 /** The invitation behind a token if it is unused and not expired. */
-export async function findOpenInvitation(db: Pick<Database, "select">, token: string) {
-  const [row] = await db
+export async function findOpenInvitation(
+  db: Pick<Database, "select">,
+  token: string,
+  lock = false,
+) {
+  const query = db
     .select({
       id: invitations.id,
       workspaceId: invitations.workspaceId,
@@ -48,6 +52,7 @@ export async function findOpenInvitation(db: Pick<Database, "select">, token: st
         gt(invitations.expiresAt, sql`now()`),
       ),
     );
+  const [row] = await (lock ? query.for("update", { of: invitations }) : query);
   return row;
 }
 
