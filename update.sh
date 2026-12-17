@@ -17,7 +17,8 @@ set -eu
 
 cd "$(dirname "$0")"
 KEEP_BACKUPS="${KEEP_BACKUPS:-14}"
-mkdir -p data/backups
+mkdir -p -m 700 data/backups
+chmod 700 data/backups
 
 # The images of this project that compose runs (not PostgreSQL), and what their tags point to now,
 # so a refused pull can put the tags back.
@@ -72,7 +73,12 @@ verify_images
 if [ -n "$(docker compose ps --status running -q db)" ]; then
   backup="data/backups/app-$(date -u +%Y-%m-%dT%H-%M-%S-000Z).sql.gz"
   echo "→ Backing up database to $backup"
-  docker compose exec -T db pg_dump -U app -d app | gzip > "$backup"
+  (
+    umask 077
+    set -C
+    docker compose exec -T db pg_dump -U app -d app | gzip > "$backup"
+    chmod 600 "$backup"
+  )
   # Keep only the newest $KEEP_BACKUPS backups.
   ls -1t data/backups/*.sql.gz | tail -n +"$((KEEP_BACKUPS + 1))" | xargs -r rm --
 fi

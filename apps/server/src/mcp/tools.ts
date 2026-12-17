@@ -489,7 +489,9 @@ const updateInput = z.object({
     .optional()
     .describe("Label names or ids to add; they must exist"),
   removeLabels: z.array(z.string()).max(100).optional().describe("Label names or ids to remove"),
-  parent: nullableString.describe("Identifier or id of the parent work item; null removes"),
+  parent: nullableString.describe(
+    "Parent identifier or id, null clears. Both current and new parents must be in scope.",
+  ),
 });
 
 const updateWorkItem: Tool = {
@@ -612,7 +614,7 @@ const removeRelation: Tool = {
 const deleteWorkItem: Tool = {
   name: "delete_work_item",
   description:
-    "Delete a work item permanently; there is no undo and no archive. Its children lose their parent, its relations disappear. " +
+    "Delete a work item permanently; there is no undo and no archive. All children must be in scope. They lose their parent and the deleted item loses its relations. " +
     "Meant for items created by mistake; for work that was decided against, set a status of the cancelled group with update_work_item instead. " +
     "Returns what was deleted and the identifiers of the children that lost their parent.",
   input: z.object({ item: z.string().describe("Identifier (like HL-42) or id") }),
@@ -656,7 +658,7 @@ const createLabelInput = z.object({
 const createLabel: Tool = {
   name: "create_label",
   description:
-    "Create a label. A name that exists already (case-insensitive) is an error naming the existing label. Renaming, recolouring and deleting labels is done in the UI.",
+    "Create a label with a whole-workspace token. A name that exists already (case-insensitive) is an error naming the existing label. Renaming, recolouring and deleting labels is done in the UI.",
   input: createLabelInput,
   readOnly: false,
   routes: ["POST /workspaces/:workspaceId/labels"],

@@ -87,7 +87,7 @@ than the app's own is refused (403): browsers can't use the endpoint from a fore
 | `remove_relation`  | Remove the relation between two work items                                                                                                                                                                                     | `work_items:write`   |
 | `delete_work_item` | Delete a work item for good (no undo): children lose their parent, relations disappear; answers with what was deleted and the children that were detached                                                                      | `work_items:delete`  |
 | `list_labels`      | The workspace's labels (name, id, colour, number of work items)                                                                                                                                                                | `work_items:read`    |
-| `create_label`     | Create a label (name, optional colour); an existing name (case-insensitive) is an error naming it                                                                                                                              | `work_items:write`   |
+| `create_label`     | Create a label (whole workspace required, name and optional colour); an existing name (case-insensitive) is an error naming it                                                                                                 | `work_items:write`   |
 | `list_comments`    | The comments of a work item, oldest first: id, author (with "via API token …" or the system marker), `createdAt`, `editedAt`, Markdown body (system comments: message key and parameters)                                      | `work_items:read`    |
 | `add_comment`      | Comment on a work item (Markdown), as the token's member, shown "via API token …"; answers with the created comment                                                                                                            | `work_items:write`   |
 | `get_activity`     | The history of a work item, changes and comments mixed: who, when, what ("status: Backlog → Ready"); newest `limit` entries (50, max 200) oldest first, `nextBefore` goes into `before` for older ones                         | `work_items:read`    |
@@ -105,7 +105,9 @@ mistake. It needs the `work_items:delete` claim (and an owner or editor role) on
 `work_items:read`, because the item is read first to answer what was deleted: a token without both
 doesn't see the tool. A token limited to areas deletes only in its areas; elsewhere the answer is
 `not_found`, as is a second delete. The tool is marked `destructiveHint` in `tools/list`, so clients
-can ask before running it. An item in an archived area is refused (the route's `409`).
+can ask before running it. An archived area or children outside scope prevent deletion (409).
+Changing or clearing a parent requires the current parent in scope (404). Area tokens can
+use `addLabels` and `removeLabels` with existing labels on visible items.
 
 **What answers contain.** `find_work_items`, `create_work_item` and `update_work_item` return the
 compact item (identifier, title, type, status, area, sub-area, project, priority, assignee, weight,

@@ -635,6 +635,36 @@ describe("the tools", () => {
 });
 
 describe("area scope", () => {
+  it("limits label assignment and parent changes to visible items", async () => {
+    const { world, mint, mustCall, callTool, hl, di, hlItem, diItem, post } = await setup();
+    await post("/labels", { name: "Shared" });
+    const child = await post<{ id: string }>("/work-items", {
+      areaId: hl.id,
+      title: "Child",
+      parentId: diItem.id,
+    });
+    await post("/work-items", { areaId: di.id, title: "Hidden", parentId: hlItem.id });
+    const secret = await mint(
+      world.owner,
+      ["work_items:read", "work_items:write", "work_items:delete", "structure:read"],
+      [hl.id],
+    );
+    expect(
+      await mustCall(secret, "update_work_item", { item: child.id, addLabels: ["Shared"] }),
+    ).toMatchObject({ labels: [{ name: "Shared" }] });
+    for (const [tool, args, error] of [
+      ["create_label", { name: "New" }, "scope_too_narrow"],
+      ["update_work_item", { item: diItem.id, addLabels: ["Shared"] }, "not_found"],
+      ["update_work_item", { item: child.id, parent: null }, "not_found"],
+      ["delete_work_item", { item: hlItem.id }, "children_out_of_scope"],
+    ] as const) {
+      expect(await callTool(secret, tool, args)).toMatchObject({
+        ok: false,
+        text: expect.stringContaining(error),
+      });
+    }
+  });
+
   it("shows and changes nothing outside the token's areas, names and messages included", async () => {
     const { world, mint, mustCall, callTool, hl, di, hlItem, diItem, post } = await setup();
     await post("/labels", { name: "secret-label" });

@@ -83,6 +83,11 @@ even if used concurrently. Opening a link lets a new person sign up (it is the o
 an account after the first) or lets a logged-in user join. Already being a member keeps the higher
 role.
 
+Invitation sign-up locks the open invitation row with `SELECT … FOR UPDATE` before creating a
+user. The account, session, invitation claim and membership commit together. If another request
+consumes the invitation after the initial lookup, sign-up returns 409 without a session cookie.
+Links already unavailable at lookup return 404.
+
 An invitation is only as good as its creator: it works only while the person who created it is an
 enabled owner of the workspace. Removing a member, a member leaving, or demoting an owner deletes
 the open invitations they created in that workspace in the same transaction, and accepting

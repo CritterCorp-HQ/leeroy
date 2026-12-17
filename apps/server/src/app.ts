@@ -11,7 +11,7 @@ import { activityRoutes } from "./activity/routes.ts";
 import { type AiClient, createAiClient } from "./ai/client.ts";
 import { aiRoutes } from "./ai/routes.ts";
 import { apiTokenRoutes } from "./api-tokens/routes.ts";
-import { type Auth, withInvitation } from "./auth/auth.ts";
+import type { Auth } from "./auth/auth.ts";
 import { acceptInvitation, findOpenInvitation } from "./auth/invitations.ts";
 import { type ApiAccess, authMiddleware, type SessionEnv } from "./auth/middleware.ts";
 import { sessionRoutes, userAdminRoutes } from "./auth/routes.ts";
@@ -176,21 +176,19 @@ export function createApi({
       if (!(await findOpenInvitation(db, token)))
         return c.json({ error: "not_found" as const }, 404);
       try {
-        const { headers, response } = await withInvitation(token, () =>
-          auth.api.signUpEmail({ body, headers: c.req.raw.headers, returnHeaders: true }),
+        const { headers, workspaceId } = await auth.signUpWithInvitation(
+          token,
+          body,
+          c.req.raw.headers,
         );
-        const accepted = await acceptInvitation(db, response.user, token);
-        const res = c.json(
-          { workspaceId: accepted.ok ? accepted.workspaceId : null },
-          accepted.ok ? 201 : 409,
-        );
+        const res = c.json({ workspaceId }, 201);
         for (const cookie of headers.getSetCookie()) res.headers.append("set-cookie", cookie);
         return res;
       } catch (error) {
         if (error instanceof APIError) {
           return c.json(
             { error: error.body?.code ?? "sign_up_failed", message: error.message },
-            error.statusCode as 400 | 403 | 422,
+            error.statusCode as 400 | 403 | 409 | 422,
           );
         }
         throw error;

@@ -359,11 +359,19 @@ limit and the sessions list shows the proxy's address.
 
 ## Backups
 
+Treat backups and `.env` as secrets. Dumps include live session tokens and password hashes.
+Keep the project directory private (`0700`) and `.env` owner-only (`0600`). Protect copies
+and their destination directories the same way, including off-host copies.
+
+Both update paths create backups with mode `0600` in `data/backups/` (`0700`). On startup
+the updater also tries to tighten existing dumps and logs a warning on failure.
+With a root-owned backup directory, run `update.sh` and restore commands as root.
+
 All state is in PostgreSQL. Every update (admin page or `update.sh`) backs up first, into
 `data/backups/`; for regular backups use the same command:
 
 ```sh
-docker compose exec -T db pg_dump -U app -d app | gzip > backup.sql.gz
+(umask 077 && set -C && docker compose exec -T db pg_dump -U app -d app | gzip > backup.sql.gz)
 ```
 
 Keep `APP_SECRET` with the backups — without it, stored credentials and second factors can't be decrypted.

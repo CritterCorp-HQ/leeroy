@@ -1,4 +1,13 @@
-import { mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  type FileHandle,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -125,9 +134,9 @@ class FakeDocker implements DockerOps {
       repoDigests: this.digests.get(id) ?? [digestRef(id)],
     };
   }
-  async dumpDatabase(_service: string, _user: string, _db: string, file: string) {
+  async dumpDatabase(_service: string, _user: string, _db: string, file: FileHandle) {
     this.calls.push("dump");
-    await writeFile(file, "dump");
+    await file.writeFile("dump");
   }
   async recreate() {
     this.calls.push("recreate");
@@ -234,6 +243,37 @@ describe("Updater", () => {
       "handoff updater sha256:new",
     ]);
     expect(await readdir(join(options.dataDir, "backups"))).toHaveLength(1);
+  });
+
+  it("creates private backups", async () => {
+    docker.publish("sha256:new", "main@new");
+    await new Updater(docker, options).startUpdate();
+    const dir = join(options.dataDir, "backups");
+    const files = await readdir(dir);
+    expect(files).toHaveLength(1);
+    expect((await stat(dir)).mode & 0o777).toBe(0o700);
+    for (const file of files) {
+      expect((await stat(join(dir, file))).mode & 0o777).toBe(0o600);
+    }
+  });
+
+  it("warns and continues startup when backup permissions cannot be tightened", async () => {
+    await writeFile(join(options.dataDir, "backups"), "not a directory");
+    const updater = new Updater(docker, options);
+    await expect(updater.restore()).resolves.toBeUndefined();
+    expect(updater.status().log.join("\n")).toContain("Warning: Could not secure backup directory");
+  });
+
+  it("tightens existing backups on startup", async () => {
+    const dir = join(options.dataDir, "backups");
+    const file = join(dir, "old.sql.gz");
+    await mkdir(dir);
+    await chmod(dir, 0o755);
+    await writeFile(file, "dump");
+    await chmod(file, 0o644);
+    await new Updater(docker, options).restore();
+    expect((await stat(dir)).mode & 0o777).toBe(0o700);
+    expect((await stat(file)).mode & 0o777).toBe(0o600);
   });
 
   it("keeps only the newest backups", async () => {

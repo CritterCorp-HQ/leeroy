@@ -15,6 +15,7 @@ const base = (workspaceId: string) => `/workspaces/${workspaceId}`;
 const ALL = [...API_CLAIMS];
 
 interface Created {
+  userId: string;
   id: string;
   token: string;
 }
@@ -57,6 +58,45 @@ async function setup(options?: Parameters<typeof createWorld>[1]) {
 }
 
 describe("managing tokens", () => {
+  it.each(["owner removal", "self-removal"])(
+    "revokes only this membership's tokens across rejoining after %s",
+    async (action) => {
+      const { world, home, mint, hl } = await setup();
+      const old = await mint(world.editor, ["structure:read"], [hl.id]);
+      const otherMember = await mint(world.viewer, ["structure:read"]);
+      const other = base(world.other);
+      async function join(path: string) {
+        const invite = await json<{ url: string }>(
+          await world.owner.post(`${path}/invitations`, { role: "editor" }),
+        );
+        expect(
+          (await world.editor.post(`/invitations/${invite.url.split("/").pop()}/accept`)).status,
+        ).toBe(200);
+      }
+      await join(other);
+      const second = await json<Created>(
+        await world.editor.post(`${other}/api-tokens`, {
+          name: "Other",
+          claims: ["structure:read"],
+          areaIds: null,
+          expiresInDays: null,
+        }),
+      );
+      const read = async (token: Created, path = home) =>
+        (await world.token(token.token).get(`${path}/areas`)).status;
+      expect(await read(old)).toBe(200);
+      const actor = action === "owner removal" ? world.owner : world.editor;
+      expect((await actor.delete(`${home}/members/${old.userId}`)).status).toBe(204);
+      expect(await json(await world.owner.get(`${home}/api-tokens`))).toContainEqual(
+        expect.objectContaining({ id: old.id, revokedAt: expect.any(String) }),
+      );
+      await join(home);
+      expect(await read(old)).toBe(401);
+      expect(await read(second, other)).toBe(200);
+      expect(await read(otherMember)).toBe(200);
+    },
+  );
+
   it("shows the secret once and stores only a hash", async () => {
     const { world, home, mint } = await setup();
     const created = await mint(world.editor, ["work_items:read"]);
@@ -668,6 +708,20 @@ describe("the API description", () => {
     const create = doc.paths["/workspaces/{workspaceId}/areas"]?.post;
     expect(create?.["x-required-claim"]).toBe("structure:write");
     expect(create?.["x-whole-workspace"]).toBe(true);
+    const labels = doc.paths["/workspaces/{workspaceId}/labels"];
+    const label = doc.paths["/workspaces/{workspaceId}/labels/{labelId}"];
+    expect(labels?.get?.["x-whole-workspace"]).toBeFalsy();
+    for (const operation of [labels?.post, label?.patch, label?.delete]) {
+      expect(operation?.["x-whole-workspace"]).toBe(true);
+    }
+    expect(doc.paths["/workspaces/{workspaceId}/work-items/{workItemId}"]).toMatchObject({
+      patch: {
+        responses: { 404: { description: expect.stringContaining("current and new parent") } },
+      },
+      delete: {
+        responses: { 409: { description: expect.stringContaining("children_out_of_scope") } },
+      },
+    });
     expect(doc.paths["/workspaces/{workspaceId}/work-items"]?.get?.["x-required-claim"]).toBe(
       "work_items:read",
     );

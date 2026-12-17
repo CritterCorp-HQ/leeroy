@@ -14,8 +14,10 @@ users could not change their password in the UI, so a leaked password stayed val
 - **Minimum length 12** (`MIN_PASSWORD_LENGTH` in `packages/core`, used by server and web). It is
   better-auth's `minPasswordLength`, so sign-up, invitation sign-up and password change all enforce
   it. Existing shorter passwords keep working until they are changed.
-- **Breached passwords are rejected** on sign-up and `/change-password`, in a better-auth `before`
-  hook (`auth/auth.ts`) that calls Have I Been Pwned's range API (`auth/pwned-passwords.ts`). Only
+- **Breached passwords are rejected** on sign-up and `/change-password`, using Have I Been Pwned's
+  range API (`auth/pwned-passwords.ts`). Invitation sign-up checks before opening the transaction
+  to avoid holding a row lock during HTTP (LR-34). Other flows call the same check in a better-auth
+  `before` hook (`auth/auth.ts`). Only
   the first five hex characters of the password's SHA-1 are sent (k-anonymity, `Add-Padding`); the
   suffix is matched locally. The error code is `PASSWORD_COMPROMISED`, shown in German in the UI.
 - **Own implementation instead of better-auth's `haveIBeenPwned` plugin**, because the plugin uses

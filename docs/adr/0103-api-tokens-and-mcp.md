@@ -20,7 +20,10 @@ more thing to run (vision principle 5), and nothing keeps it in step with the AP
 **API tokens:**
 
 - A member creates a token in a workspace. The token **acts as that member** and never exceeds the
-  member's role; if the member leaves, is disabled or loses a role, the token loses it too.
+  member's current role. Leaving or being removed permanently revokes all of that member's tokens
+  in that workspace in the same transaction. Rejoining starts a new membership and cannot restore
+  those grants. Disabling an account preserves membership, so it only suspends token access until
+  the account is enabled again.
 - **Scope:** the whole workspace or a chosen set of its areas. A token limited to areas sees only
   work items of those areas, and only those areas' sub-areas; projects are visible, but only with
   the work items in scope.
@@ -48,10 +51,14 @@ needs the claims its REST counterpart needs.
   request. Labels belong to the work item claims; types, statuses and weight scales to `config`.
 - **Area scope:** out-of-scope areas and work items don't exist for the token (404). A token
   limited to areas can't create, change or delete areas, manages only their sub-areas, and has no
-  `config:*` (types and scales apply to every area and their counts span them). Projects need the
-  whole workspace to be changed; their counts, and the parents, children and relations of work
-  items, include only what is in scope, while `blocked`/`blocking` are derived from all relations
-  without naming the other work item.
+  `config:*` (types and scales apply to every area and their counts span them).
+- **Projects and labels** require whole-workspace tokens to create, change or delete because
+  they are shared across areas. Area tokens can list labels and assign or remove existing labels
+  on visible work items. Counts include only visible work items.
+- **Parents, children and relations** show only visible work items. A token must cover the current
+  parent to detach or replace it (404) and any new parent (404). Deleting an item with children
+  outside scope would detach those children, so it fails with 409 `children_out_of_scope`.
+  `blocked` and `blocking` are derived from all relations without naming the other work item.
 - **Same routes, versioned prefix:** the app's workspace routes are also mounted under `/api/v1`,
   where (and only where) a bearer token is accepted. No second set of handlers means no second set
   of rules; the routes are versioned and documented from now on. A route reachable by tokens

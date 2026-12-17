@@ -181,7 +181,7 @@ workspace (`400 invalid_reference` with the field).
 | `GET/POST /labels`, `PATCH/DELETE /labels/:labelId` | labels (with work item counts)                                                                  |
 
 Claim names for tokens (ADR 0103): `work_items:read/write/delete`; types with `config:read` (a token limited to areas reads only its areas' types);
-scales with `config:read`/`config:write`; the work item conversions they cause need no additional `work_items:write`; an area's allowed types and default type go through `structure:write`; labels readable with `work_items:read`, created/changed/deleted with `config:write`.
+scales with `config:read`/`config:write`; the work item conversions they cause need no additional `work_items:write`; an area's allowed types and default type go through `structure:write`; labels readable with `work_items:read`, created or changed with `work_items:write` and deleted with `work_items:delete` (all three require whole-workspace scope).
 
 ## Not yet
 

@@ -28,6 +28,18 @@ export interface NewToken {
 export async function createToken(db: Database, input: NewToken) {
   const secret = `${TOKEN_PREFIX}${randomBytes(32).toString("base64url")}`;
   const id = await db.transaction(async (tx) => {
+    // Serialize issuance with membership deletion, which revokes tokens after deleting the row.
+    const [member] = await tx
+      .select({ userId: workspaceMembers.userId })
+      .from(workspaceMembers)
+      .where(
+        and(
+          eq(workspaceMembers.workspaceId, input.workspaceId),
+          eq(workspaceMembers.userId, input.userId),
+        ),
+      )
+      .for("key share");
+    if (!member) return null;
     const [row] = await tx
       .insert(apiTokens)
       .values({
@@ -53,7 +65,7 @@ export async function createToken(db: Database, input: NewToken) {
     }
     return row.id;
   });
-  return { id, secret };
+  return id === null ? null : { id, secret };
 }
 
 export interface TokenSummary {

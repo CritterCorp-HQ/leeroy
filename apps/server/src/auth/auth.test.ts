@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { count, eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { users } from "../db/schema.ts";
+import { authAccounts, sessions, users, workspaceMembers } from "../db/schema.ts";
 import { createTestApp, createTestDatabase } from "../test/harness.ts";
 import { clearSignInAttempts } from "./sign-in-lockout.ts";
 
@@ -116,6 +116,35 @@ describe("sign-up after the first user", () => {
       password: "correct horse battery",
     });
     expect(again.status).toBe(404);
+  });
+
+  it("creates only one account, session and membership for parallel invitation sign-ups", async () => {
+    const client = setup();
+    const owner = client();
+    await owner.signUp("owner@example.com");
+    const workspace = await json<{ id: string }>(await owner.post("/workspaces", { name: "Home" }));
+    const invite = await json<{ url: string }>(
+      await owner.post(`/workspaces/${workspace.id}/invitations`, {}),
+    );
+    const path = `/invitations/${invite.url.split("/").pop()}/sign-up`;
+    const results = await Promise.all(
+      ["a", "b", "c"].map((name) =>
+        client().post(path, {
+          name,
+          email: `${name}@example.com`,
+          password: "correct horse battery",
+        }),
+      ),
+    );
+    expect(results.map((r) => r.status).sort()).toEqual([201, 409, 409]);
+    for (const result of results.filter((r) => r.status === 409)) {
+      expect(result.headers.getSetCookie()).toEqual([]);
+      expect(await json(result)).toMatchObject({ error: "INVITATION_UNAVAILABLE" });
+    }
+    // Only the owner and the winner.
+    for (const table of [users, sessions, authAccounts, workspaceMembers]) {
+      expect(await database.db.select().from(table)).toHaveLength(2);
+    }
   });
 
   it("rejects unknown, expired and wrongly addressed invitations", async () => {
@@ -408,6 +437,25 @@ describe("password rules and change", () => {
     expect(await json(change)).toMatchObject({ code: "PASSWORD_COMPROMISED" });
     // Still the old one.
     expect((await client().signIn("owner@example.com")).status).toBe(200);
+  });
+
+  it("checks each invitation password once and leaves the link open after a breach rejection", async () => {
+    const owner = setup()();
+    await owner.signUp("owner@example.com");
+    const workspace = await json<{ id: string }>(await owner.post("/workspaces", { name: "Home" }));
+    const invite = await json<{ url: string }>(
+      await owner.post(`/workspaces/${workspace.id}/invitations`, {}),
+    );
+    const path = `/invitations/${invite.url.split("/").pop()}/sign-up`;
+    const { fetch, calls } = pwnedFetch([NEW]);
+    const guest = createTestApp(database.db, { breachCheck: { fetch } }).client();
+    const body = { name: "Guest", email: "guest@example.com" };
+    const rejected = await guest.post(path, { ...body, password: NEW });
+    expect(rejected.status).toBe(400);
+    expect(await json(rejected)).toMatchObject({ error: "PASSWORD_COMPROMISED" });
+    expect(calls).toHaveLength(1);
+    expect((await guest.post(path, { ...body, password: OLD })).status).toBe(201);
+    expect(calls).toHaveLength(2);
   });
 
   it("accepts the password when the breach service is unreachable (fails open)", async () => {
