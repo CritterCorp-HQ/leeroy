@@ -66,6 +66,17 @@ const NEW_PASSWORD_FIELD: Record<string, string> = {
   "/change-password": "newPassword",
 };
 
+async function checkPasswordBreach(password: unknown, breachCheck: AuthOptions["breachCheck"]) {
+  if (!breachCheck || typeof password !== "string") return;
+  if (password.length < MIN_PASSWORD_LENGTH) return; // better-auth rejects it with its own error
+  if (await isBreachedPassword(password, breachCheck.fetch, breachCheck.onError)) {
+    throw new APIError("BAD_REQUEST", {
+      code: PASSWORD_COMPROMISED,
+      message: "This password appears in known data breaches. Choose a different one.",
+    });
+  }
+}
+
 export function createAuth(options: AuthOptions) {
   const auth = buildAuth(options);
   return Object.assign(auth, {
@@ -74,11 +85,13 @@ export function createAuth(options: AuthOptions) {
       body: { name: string; email: string; password: string },
       headers: Headers,
     ) {
+      // Run the external lookup once, before taking a connection or locking the invitation.
+      await checkPasswordBreach(body.password, options.breachCheck);
       return options.db.transaction(async (tx) => {
         // Serialize with both other sign-ups and the conditional UPDATE in acceptInvitation.
         // Bind the adapter and all hooks to this transaction so failures roll back sessions too.
         if (!(await findOpenInvitation(tx, token, true))) throw invitationConflict();
-        const scoped = buildAuth({ ...options, db: tx }, token);
+        const scoped = buildAuth({ ...options, db: tx, breachCheck: undefined }, token);
         const result = await scoped.api.signUpEmail({ body, headers, returnHeaders: true });
         const accepted = await acceptInvitation(tx, result.response.user, token);
         if (!accepted.ok) throw invitationConflict();
@@ -161,14 +174,7 @@ function buildAuth(
         }
         const field = NEW_PASSWORD_FIELD[ctx.path];
         const password = field && (ctx.body as Record<string, unknown> | undefined)?.[field];
-        if (!breachCheck || typeof password !== "string") return;
-        if (password.length < MIN_PASSWORD_LENGTH) return; // better-auth rejects it with its own error
-        if (await isBreachedPassword(password, breachCheck.fetch, breachCheck.onError)) {
-          throw new APIError("BAD_REQUEST", {
-            code: PASSWORD_COMPROMISED,
-            message: "This password appears in known data breaches. Choose a different one.",
-          });
-        }
+        await checkPasswordBreach(password, breachCheck);
       }),
       after: createAuthMiddleware(async (ctx) => {
         const email = signInEmail(ctx);

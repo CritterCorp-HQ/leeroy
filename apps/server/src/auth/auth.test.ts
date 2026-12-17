@@ -439,6 +439,25 @@ describe("password rules and change", () => {
     expect((await client().signIn("owner@example.com")).status).toBe(200);
   });
 
+  it("checks each invitation password once and leaves the link open after a breach rejection", async () => {
+    const owner = setup()();
+    await owner.signUp("owner@example.com");
+    const workspace = await json<{ id: string }>(await owner.post("/workspaces", { name: "Home" }));
+    const invite = await json<{ url: string }>(
+      await owner.post(`/workspaces/${workspace.id}/invitations`, {}),
+    );
+    const path = `/invitations/${invite.url.split("/").pop()}/sign-up`;
+    const { fetch, calls } = pwnedFetch([NEW]);
+    const guest = createTestApp(database.db, { breachCheck: { fetch } }).client();
+    const body = { name: "Guest", email: "guest@example.com" };
+    const rejected = await guest.post(path, { ...body, password: NEW });
+    expect(rejected.status).toBe(400);
+    expect(await json(rejected)).toMatchObject({ error: "PASSWORD_COMPROMISED" });
+    expect(calls).toHaveLength(1);
+    expect((await guest.post(path, { ...body, password: OLD })).status).toBe(201);
+    expect(calls).toHaveLength(2);
+  });
+
   it("accepts the password when the breach service is unreachable (fails open)", async () => {
     const errors: unknown[] = [];
     const fetch: typeof globalThis.fetch = async () => {
