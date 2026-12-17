@@ -459,19 +459,26 @@ export function TypeIcon({
   return <Icon size={size} stroke={1.75} color={colorVar(type.color)} style={{ flexShrink: 0 }} />;
 }
 
+/** A status' colored dot. */
+export function StatusDot({ status }: { status: Pick<Status, "color"> }) {
+  return (
+    <span
+      style={{
+        width: 10,
+        height: 10,
+        borderRadius: "50%",
+        background: colorVar(status.color, 5),
+        flexShrink: 0,
+      }}
+    />
+  );
+}
+
 /** A status as a colored dot with its name. */
 export function StatusLabel({ status }: { status: Pick<Status, "name" | "color"> }) {
   return (
     <Group gap={6} wrap="nowrap">
-      <span
-        style={{
-          width: 10,
-          height: 10,
-          borderRadius: "50%",
-          background: colorVar(status.color, 5),
-          flexShrink: 0,
-        }}
-      />
+      <StatusDot status={status} />
       <Text span size="sm" lineClamp={1}>
         {status.name}
       </Text>

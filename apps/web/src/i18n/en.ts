@@ -792,7 +792,7 @@ export const en: Translation = {
     add: "Relation",
     remove: "Remove relation",
     archived: "archived",
-    blockedBy: "Blocked by {{items}}",
+    blockedBy: "Blocked by",
     blockedIcon: "Blocked",
     searchPlaceholder: "Identifier (HL-42) or title",
     noResults: "No work items found.",

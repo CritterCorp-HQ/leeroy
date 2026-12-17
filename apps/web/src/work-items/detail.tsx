@@ -24,6 +24,7 @@ import {
   Textarea,
   TextInput,
   Title,
+  Tooltip,
 } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { IconAlertTriangle, IconCopy, IconDots, IconLink, IconTrash } from "@tabler/icons-react";
@@ -32,7 +33,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
 import { useFormat } from "../i18n/format.ts";
-import { useProjects } from "../projects/shared.tsx";
+import { ProjectIcon, useProjects } from "../projects/shared.tsx";
 import { useWorkspaceId } from "../routes/workspaces.tsx";
 import { MarkdownEditor } from "../structure/markdown.tsx";
 import { LabelPicker } from "../structure/pickers.tsx";
@@ -43,6 +44,7 @@ import {
   effectiveScale,
   ok,
   queryKeys,
+  StatusDot,
   TypeIcon,
   useAccess,
   useAreas,
@@ -141,6 +143,9 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
   };
 
   const type = types.data?.find((x) => x.id === item.typeId);
+  const status = type?.statuses.find((x) => x.id === item.statusId);
+  const allProjects = [...(projects.data ?? []), ...(archivedProjects.data ?? [])];
+  const project = allProjects.find((x) => x.id === item.projectId);
   const allAreas: Area[] = [...(areas.data ?? []), ...(archivedAreas.data ?? [])];
   const area = allAreas.find((a) => a.id === item.areaId);
   const scale = effectiveScale(area, type, scales.data);
@@ -195,6 +200,17 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
           <Badge variant="light" color="gray" size="lg">
             {item.identifier}
           </Badge>
+          <Tooltip label={t("workItems.copyIdentifier")}>
+            <ActionIcon
+              variant="subtle"
+              color="gray"
+              size="sm"
+              aria-label={t("workItems.copyIdentifier")}
+              onClick={() => copy(item.identifier)}
+            >
+              <IconCopy size={14} />
+            </ActionIcon>
+          </Tooltip>
         </Group>
         <Menu position="bottom-end" withinPortal>
           <Menu.Target>
@@ -313,6 +329,16 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
               <Select
                 allowDeselect={false}
                 disabled={readOnly}
+                leftSection={status && <StatusDot status={status} />}
+                renderOption={({ option }) => {
+                  const s = type?.statuses.find((x) => x.id === option.value);
+                  return (
+                    <Group gap="xs" wrap="nowrap">
+                      {s && <StatusDot status={s} />}
+                      <span>{option.label}</span>
+                    </Group>
+                  );
+                }}
                 data={(type?.statuses ?? []).map((s) => ({ value: s.id, label: s.name }))}
                 value={item.statusId}
                 onChange={(statusId) =>
@@ -324,6 +350,16 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
               <Select
                 allowDeselect={false}
                 disabled={readOnly}
+                leftSection={type && <TypeIcon type={type} />}
+                renderOption={({ option }) => {
+                  const x = types.data?.find((y) => y.id === option.value);
+                  return (
+                    <Group gap="xs" wrap="nowrap">
+                      {x && <TypeIcon type={x} />}
+                      <span>{option.label}</span>
+                    </Group>
+                  );
+                }}
                 data={allowedTypesOf(area, types.data).map((x) => ({ value: x.id, label: x.name }))}
                 value={item.typeId}
                 onChange={(typeId) =>
@@ -378,7 +414,17 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
               <Select
                 clearable
                 disabled={readOnly}
-                data={[...(projects.data ?? []), ...(archivedProjects.data ?? [])]
+                leftSection={project && <ProjectIcon area={project} size={16} />}
+                renderOption={({ option }) => {
+                  const p = allProjects.find((x) => x.id === option.value);
+                  return (
+                    <Group gap="xs" wrap="nowrap">
+                      {p && <ProjectIcon area={p} size={16} />}
+                      <span>{option.label}</span>
+                    </Group>
+                  );
+                }}
+                data={allProjects
                   .filter((p) => !p.archivedAt || p.id === item.projectId)
                   .map((p) => ({
                     value: p.id,

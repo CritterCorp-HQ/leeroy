@@ -190,24 +190,29 @@ export function AssigneeMenu({
   const current = members.find((m) => m.userId === value);
   const assignable = members.filter((m) => m.role !== "viewer");
   const display = (
-    <Group gap={6} wrap="nowrap">
-      <MemberAvatar member={current} />
-      {withName && (
-        <Text size="sm" {...(!current && { c: "dimmed" })}>
-          {current
-            ? current.role === "viewer"
-              ? `${current.name} (${t("roles.viewer")})`
-              : current.name
-            : t("workItems.unassigned")}
-        </Text>
-      )}
+    <Group gap={6} wrap="nowrap" justify={withName ? "space-between" : undefined}>
+      <Group gap={6} wrap="nowrap">
+        <MemberAvatar member={current} />
+        {withName && (
+          <Text size="sm" {...(!current && { c: "dimmed" })}>
+            {current
+              ? current.role === "viewer"
+                ? `${current.name} (${t("roles.viewer")})`
+                : current.name
+              : t("workItems.unassigned")}
+          </Text>
+        )}
+      </Group>
+      {withName && !disabled && <IconChevronDown size={14} />}
     </Group>
   );
   if (disabled) return display;
   return (
     <Menu withinPortal position="bottom-start">
       <Menu.Target>
-        <Trigger label={t("workItems.assignee")}>{display}</Trigger>
+        <Trigger label={t("workItems.assignee")} field={withName === true}>
+          {display}
+        </Trigger>
       </Menu.Target>
       <Menu.Dropdown onClick={(e) => e.stopPropagation()}>
         <Menu.Item

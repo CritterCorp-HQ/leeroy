@@ -797,7 +797,7 @@ export const de = {
     add: "Beziehung",
     remove: "Beziehung entfernen",
     archived: "archiviert",
-    blockedBy: "Blockiert von {{items}}",
+    blockedBy: "Blockiert von",
     blockedIcon: "Blockiert",
     searchPlaceholder: "Kennung (HL-42) oder Titel",
     noResults: "Keine Work Items gefunden.",
