@@ -78,6 +78,21 @@ export const SUMMARIES: Record<string, string> = {
   "DELETE /workspaces/:workspaceId/weight-scales/:weightScaleId": "Delete a weight scale",
 };
 
+const RESPONSES: Record<string, Record<string, { description: string }>> = {
+  "PATCH /workspaces/:workspaceId/work-items/:workItemId": {
+    "404": {
+      description:
+        "Unknown or outside scope. Changing parentId requires both the current and new parent in scope, including when clearing the current parent.",
+    },
+  },
+  "DELETE /workspaces/:workspaceId/work-items/:workItemId": {
+    "409": {
+      description:
+        "Archived area or children_out_of_scope (deleting would detach children outside the token's scope)",
+    },
+  },
+};
+
 interface RouteLike {
   method: string;
   path: string;
@@ -118,11 +133,12 @@ export function openApiDocument(
       required: true,
       schema: { type: "string", format: "uuid" },
     }));
+    const key = `${method} ${path}`;
     const hasBody = method === "POST" || method === "PUT" || method === "PATCH";
     const operationsOfPath = paths[openApiPath] ?? {};
     paths[openApiPath] = operationsOfPath;
     operationsOfPath[method.toLowerCase()] = {
-      summary: SUMMARIES[`${method} ${path}`] ?? `${method} ${path}`,
+      summary: SUMMARIES[key] ?? key,
       description:
         `Needs the claim \`${claim}\`` +
         (wholeWorkspace ? " and a token for the whole workspace" : "") +
@@ -138,25 +154,14 @@ export function openApiDocument(
         },
       }),
       responses: {
-        ...(path === "/workspaces/:workspaceId/work-items/:workItemId" &&
-          method === "DELETE" && {
-            "409": {
-              description:
-                "Archived area or children_out_of_scope (deleting would detach children outside the token’s scope)",
-            },
-          }),
         "200": { description: "OK" },
         "204": { description: "Done, no content" },
         "400": { description: "Invalid request" },
         "401": { description: "Unknown, revoked or expired token" },
         "403": { description: "The token lacks the claim or the scope, or the member's role" },
-        "404": {
-          description:
-            path === "/workspaces/:workspaceId/work-items/:workItemId" && method === "PATCH"
-              ? "Unknown or outside scope. Changing parentId requires both the current and new parent in scope, including when clearing the current parent."
-              : "Doesn't exist, or outside the token's scope",
-        },
+        "404": { description: "Doesn't exist, or outside the token's scope" },
         "429": { description: "Too many requests; wait `Retry-After` seconds" },
+        ...RESPONSES[key],
       },
     };
   }
