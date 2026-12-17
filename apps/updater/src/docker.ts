@@ -1,4 +1,4 @@
-import { createWriteStream } from "node:fs";
+import type { FileHandle } from "node:fs/promises";
 import { hostname } from "node:os";
 import { join, relative } from "node:path";
 import { pipeline } from "node:stream/promises";
@@ -48,7 +48,7 @@ export interface DockerOps {
   self(): Promise<ContainerInfo>;
   /** Inspects an image by tag, digest reference or id. Never runs anything from it. */
   image(ref: string): Promise<ImageDetails>;
-  dumpDatabase(service: string, user: string, database: string, file: string): Promise<void>;
+  dumpDatabase(service: string, user: string, database: string, file: FileHandle): Promise<void>;
   recreate(service: string): Promise<void>;
   pruneImages(): Promise<void>;
   /** Recreates the updater container itself from a helper container running `imageId`. */
@@ -180,9 +180,9 @@ export class DockerCli implements DockerOps {
     };
   }
 
-  async dumpDatabase(service: string, user: string, database: string, file: string) {
+  async dumpDatabase(service: string, user: string, database: string, file: FileHandle) {
     const gzip = createGzip();
-    const written = pipeline(gzip, createWriteStream(file, { flags: "wx" }));
+    const written = pipeline(gzip, file.createWriteStream());
     const args = [...(await this.#composeBase()), "exec", "-T", service];
     const result = await this.#exec(
       "docker",

@@ -100,8 +100,11 @@ wait_for "updater is back and remembers the update" \
 api GET /me | jq -e '.user.email == "owner@example.com"' > /dev/null
 echo "✓ session and account survived the update"
 
-ls data/backups/*.sql.gz > /dev/null
-gunzip -c data/backups/*.sql.gz | grep -q "PostgreSQL database dump"
+docker compose exec -T updater sh -ec '
+  [ "$(stat -c %a /data/backups)" = 700 ]
+  [ "$(stat -c %a /data/backups/*.sql.gz)" = 600 ]
+  gunzip -c /data/backups/*.sql.gz
+' | grep -q "PostgreSQL database dump"
 echo "✓ database backup written"
 
 # Update channels: the dev channel follows the moving tag :edge and pins the exact build.

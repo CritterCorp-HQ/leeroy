@@ -1,5 +1,15 @@
 import { constants } from "node:fs";
-import { access, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  access,
+  chmod,
+  lstat,
+  mkdir,
+  open,
+  readdir,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { join } from "node:path";
 import type { ContainerInfo, DockerOps, ImageDetails } from "./docker.ts";
 import {
@@ -130,6 +140,13 @@ export class Updater {
 
   /** Restores the last update record and log after the updater itself was replaced. */
   async restore(): Promise<void> {
+    const dir = await this.#backupDirectory();
+    for (const entry of await readdir(dir, { withFileTypes: true })) {
+      if (entry.isFile() && entry.name.endsWith(".sql.gz")) {
+        await chmod(join(dir, entry.name), 0o600);
+      }
+    }
+
     try {
       const saved = JSON.parse(await readFile(join(this.#options.dataDir, STATE_FILE), "utf8"));
       this.#lastUpdate = saved.lastUpdate ?? null;
@@ -465,14 +482,27 @@ export class Updater {
     return this.#releaseInfos.get(imageId) ?? null;
   }
 
+  async #backupDirectory(): Promise<string> {
+    const dir = join(this.#options.dataDir, "backups");
+    await mkdir(dir, { recursive: true, mode: 0o700 });
+    if (!(await lstat(dir)).isDirectory()) throw new Error("Expected a backup directory");
+    await chmod(dir, 0o700);
+    return dir;
+  }
+
   async #backup(version: string): Promise<string> {
-    const { dataDir, dbService, dbUser, dbName, keepBackups } = this.#options;
-    const backupDir = join(dataDir, "backups");
-    await mkdir(backupDir, { recursive: true });
+    const { dbService, dbUser, dbName, keepBackups } = this.#options;
+    const backupDir = await this.#backupDirectory();
     const stamp = this.#now().toISOString().replace(/[:.]/g, "-");
     const file = `app-${stamp}-before-${version.replace(/[^\w.-]+/g, "_")}.sql.gz`;
     this.#info(`Backing up database to data/backups/${file}`);
-    await this.#docker.dumpDatabase(dbService, dbUser, dbName, join(backupDir, file));
+    const handle = await open(join(backupDir, file), "wx", 0o600);
+    try {
+      await handle.chmod(0o600);
+      await this.#docker.dumpDatabase(dbService, dbUser, dbName, handle);
+    } finally {
+      await handle.close();
+    }
 
     const backups = (await readdir(backupDir)).filter((f) => f.endsWith(".sql.gz")).sort();
     for (const old of backups.slice(0, Math.max(0, backups.length - keepBackups))) {
