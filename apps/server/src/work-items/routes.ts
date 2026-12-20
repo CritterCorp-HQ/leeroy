@@ -44,6 +44,7 @@ import {
 } from "../db/schema.ts";
 import { localToday, type Today } from "../lib/clock.ts";
 import { uniqueViolation } from "../lib/db-errors.ts";
+import { revalidate } from "../lib/revalidate.ts";
 import { calendarDate } from "../lib/schemas.ts";
 import { areaCondition } from "../lib/scope.ts";
 import { isUuid } from "../lib/uuid.ts";
@@ -439,6 +440,7 @@ export function workItemRoutes({
       .get(
         "/:workspaceId/work-items",
         requireWorkspaceRole("viewer", "work_items:read"),
+        revalidate,
         queryParams(listQuery),
         async (c) => {
           const workspaceId = c.get("workspace").id;

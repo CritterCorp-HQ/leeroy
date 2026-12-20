@@ -18,6 +18,7 @@ import { z } from "zod";
 import type { ApiEnv, authMiddleware } from "../auth/middleware.ts";
 import type { Database } from "../db/client.ts";
 import { activityEntries, areas, comments, workItems } from "../db/schema.ts";
+import { revalidate } from "../lib/revalidate.ts";
 import { areaCondition } from "../lib/scope.ts";
 import { isUuid } from "../lib/uuid.ts";
 import { jsonBody, queryParams } from "../lib/validate.ts";
@@ -276,6 +277,7 @@ export function activityRoutes({
     .get(
       "/:workspaceId/work-items/:workItemId/timeline",
       requireWorkspaceRole("viewer", "work_items:read"),
+      revalidate,
       queryParams(timelineQuery),
       async (c) => {
         const workspaceId = c.get("workspace").id;

@@ -269,12 +269,12 @@ function ViewContent({
           }
         />
         <DisplayMenu display={display} onChange={setDisplay} />
-        {items.isFetching && <Loader size="xs" />}
+        {items.isPlaceholderData && items.isFetching && <Loader size="xs" />}
       </Group>
 
       <FilterChips filter={filter} onChange={setFilter} data={data} />
 
-      {items.isError ? (
+      {items.isLoadingError ? (
         <Alert color="red">{t("errors.generic")}</Alert>
       ) : !data.ready || items.isPending ? (
         <Group justify="center" p="xl">

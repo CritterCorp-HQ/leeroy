@@ -29,7 +29,7 @@ import {
 import { notifications } from "@mantine/notifications";
 import { IconAlertTriangle, IconCopy, IconDots, IconLink, IconTrash } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
 import { useFormat } from "../i18n/format.ts";
@@ -56,6 +56,7 @@ import {
 import { ActivitySection } from "./activity.tsx";
 import { ConversionDialog, type Target, useConversionPlan } from "./conversion.tsx";
 import { CreateWorkItemModal } from "./create-modal.tsx";
+import { useFieldDraft } from "./field-draft.ts";
 import { AssigneeMenu, PriorityMenu } from "./inline.tsx";
 import { useDeleteWorkItem, useUpdateWorkItem } from "./mutations.ts";
 import {
@@ -92,8 +93,8 @@ export function WorkItemDetailView({
       </Group>
     );
   }
-  if (item.isError) return <Alert color="red">{t("workItems.notFound")}</Alert>;
-  return <Loaded item={item.data} onDeleted={onDeleted} />;
+  if (item.isLoadingError) return <Alert color="red">{t("workItems.notFound")}</Alert>;
+  return <Loaded key={workItemId} item={item.data} onDeleted={onDeleted} />;
 }
 
 function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => void }) {
@@ -119,23 +120,25 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
   const patch = (fields: Record<string, unknown>) => update.mutate({ id: item.id, patch: fields });
 
   // Title and description are edited locally and saved on blur or "Save".
-  const [title, setTitle] = useState(item.title);
-  const [description, setDescription] = useState(item.description);
-  useEffect(() => setTitle(item.title), [item.title]);
-  useEffect(() => setDescription(item.description), [item.description]);
-  const titleValid = normalizeTitle(title) !== null;
+  const [title, setTitle] = useFieldDraft(item.title);
+  const [description, setDescription] = useFieldDraft(item.description);
+  const normalizedTitle = normalizeTitle(title);
+  const titleValid = normalizedTitle !== null;
   const saveTitle = () => {
-    if (!readOnly && titleValid && title.trim() !== item.title) patch({ title });
-    else if (!titleValid) setTitle(item.title);
+    if (readOnly) return;
+    if (normalizedTitle === null || normalizedTitle === item.title) {
+      setTitle(null);
+    } else {
+      setTitle(normalizedTitle);
+      patch({ title: normalizedTitle });
+    }
   };
   const saveDescription = () => {
     if (!readOnly && description !== item.description) patch({ description });
   };
 
-  const [startDate, setStartDate] = useState(item.startDate ?? "");
-  const [dueDate, setDueDate] = useState(item.dueDate ?? "");
-  useEffect(() => setStartDate(item.startDate ?? ""), [item.startDate]);
-  useEffect(() => setDueDate(item.dueDate ?? ""), [item.dueDate]);
+  const [startDate, setStartDate] = useFieldDraft(item.startDate ?? "");
+  const [dueDate, setDueDate] = useFieldDraft(item.dueDate ?? "");
   const datesOk = isDateOrderValid(startDate || null, dueDate || null);
   const saveDate = (field: "startDate" | "dueDate", value: string) => {
     if (!datesOk || value === (item[field] ?? "")) return;

@@ -68,8 +68,13 @@ export class TestClient {
     this.#headers = headers;
   }
 
-  async request(method: string, path: string, body?: unknown): Promise<Response> {
-    const headers: Record<string, string> = { ...this.#headers, origin: APP_URL };
+  async request(
+    method: string,
+    path: string,
+    body?: unknown,
+    extraHeaders?: Record<string, string>,
+  ): Promise<Response> {
+    const headers: Record<string, string> = { ...this.#headers, ...extraHeaders, origin: APP_URL };
     const hasBody = body !== undefined && method !== "GET" && method !== "HEAD";
     if (hasBody) headers["content-type"] = "application/json";
     if (this.#cookies.size > 0) {
@@ -95,7 +100,8 @@ export class TestClient {
     return res;
   }
 
-  get = (path: string) => this.request("GET", path);
+  get = (path: string, headers?: Record<string, string>) =>
+    this.request("GET", path, undefined, headers);
   post = (path: string, body?: unknown) => this.request("POST", path, body ?? {});
   patch = (path: string, body: unknown) => this.request("PATCH", path, body);
   put = (path: string, body: unknown) => this.request("PUT", path, body);

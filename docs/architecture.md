@@ -174,3 +174,15 @@ From the template ([ADR 0007](adr/0007-authentication-with-better-auth.md)):
 - **Tests** exercise the real app through `app.request(...)` against PGlite with the real
   migrations (`src/test/harness.ts`), so SQL, constraints and the auth flow are covered without
   Docker.
+
+## Background refresh
+
+The work item lists in areas and filtered views, the board that shares the filtered query,
+and the detail timeline (activity and comments together) refresh
+every 30 seconds, including while the tab is hidden or the window is unfocused. They also
+refresh when the tab becomes visible or the window regains focus. Browsers can throttle
+background timers to about once a minute after a tab has been hidden for a while.
+
+The authenticated list and timeline GET routes send an ETag with `Cache-Control: private, no-cache`.
+The browser revalidates its HTTP cache and exposes the cached 200 response body to Fetch when
+the server returns a bodyless 304. TanStack Query structurally shares unchanged data.
