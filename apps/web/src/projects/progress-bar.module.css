@@ -1,5 +1,4 @@
-/* Segments follow the status icons' shapes (dashed, outline, half filled, solid) and are
-   separated by gaps, so the groups differ without their colors. */
+/* Segments are solid in their status group's color; the gaps tell them apart. */
 .bar {
   display: flex;
   gap: 2px;
@@ -9,30 +8,7 @@
 }
 
 .segment {
-  --segment: var(--mantine-color-gray-7);
   min-width: 4px;
-  box-sizing: border-box;
-  border: 1.5px solid var(--segment);
   border-radius: 2px;
-}
-
-.segment[data-group="backlog"] {
-  border-style: dashed;
-  background: repeating-linear-gradient(
-    135deg,
-    transparent 0 2px,
-    color-mix(in srgb, var(--segment) 35%, transparent) 2px 3px
-  );
-}
-
-.segment[data-group="started"] {
-  background: linear-gradient(90deg, var(--segment) 50%, transparent 50%);
-}
-
-.segment[data-group="completed"] {
-  background: var(--segment);
-}
-
-.segment[data-group="cancelled"] {
-  background: repeating-linear-gradient(45deg, transparent 0 2px, var(--segment) 2px 3px);
+  background: var(--segment, var(--mantine-color-gray-7));
 }

@@ -48,7 +48,7 @@ variant resolver would otherwise replace them with the app accent.
 
 Colour never carries meaning alone: a status shows its group as a shape (dashed circle,
 circle, half circle, check, x; `StatusIcon`) in the status' data colour, and progress bars
-mirror those shapes (dashed hatch, outline, half filled, solid) with gaps between segments.
+use solid segments in the group colours, told apart by gaps between them.
 Sub-area and weight in rows carry an icon and an accessible name; unassigned avatar
 placeholders have no ring anywhere.
 
