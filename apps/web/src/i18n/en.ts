@@ -687,6 +687,7 @@ export const en: Translation = {
     startDate: "Start",
     dueDate: "Due",
     labels: "Labels",
+    moreLabels: "More labels: {{names}}",
     new: "New work item",
     create: "Create",
     createTitle: "New work item in “{{area}}”",

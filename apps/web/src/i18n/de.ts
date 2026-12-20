@@ -692,6 +692,7 @@ export const de = {
     startDate: "Beginn",
     dueDate: "Fällig",
     labels: "Labels",
+    moreLabels: "Weitere Labels: {{names}}",
     new: "Neues Work Item",
     create: "Anlegen",
     createTitle: "Neues Work Item in „{{area}}“",

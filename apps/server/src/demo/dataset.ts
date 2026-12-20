@@ -334,7 +334,7 @@ export function demoDataset({ today }: { today: string }): DemoDataset {
           status: "Bestellt",
           assignee: "partner",
           priority: "high",
-          labels: ["Hardware", "Einkauf"],
+          labels: ["Hardware", "Einkauf", "Familie"],
           due: day(14),
         },
         {

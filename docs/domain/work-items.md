@@ -189,7 +189,10 @@ icon.
 
 - **Area and sub-area page:** the description (expanded while there are no work items), then the
   list grouped by status group (completed and cancelled collapsed), within a group by priority and
-  then number descending. Status, priority and assignee change in the row.
+  then number descending. Status, priority and assignee change in the row. Below the `sm` breakpoint (48em, phones) a row
+  has two lines: the title (at most two lines), then type icon, identifier, status as icon (name as
+  tooltip), priority icon, up to two labels with a "+n" badge for the rest, and the assignee
+  avatar on the right; the desktop row is unchanged.
 - **Quick create:** "+ New work item" at the end of each group (Enter creates, Esc closes).
   **C** opens the create dialog (Ctrl/Cmd+Enter saves, "Create more" keeps it open).
 - **Detail:** `/workspaces/:workspaceId/work-items/:workItemId` — a drawer over the list when
