@@ -58,6 +58,7 @@ import {
   ok,
   queryKeys,
   type Status,
+  StatusIcon,
   useAccess,
   useAreas,
   useWeightScales,
@@ -66,7 +67,6 @@ import {
 } from "../structure/shared.tsx";
 import {
   ConfirmDialog,
-  GroupIcon,
   IconPicker,
   MappingDialog,
   type Raw,
@@ -387,7 +387,7 @@ function StatusSection({ type, usage }: { type: WorkItemType; usage: Usage | und
               <Stack key={group} gap={4}>
                 <Group justify="space-between">
                   <Group gap={6}>
-                    <GroupIcon group={group} color={STATUS_GROUP_COLORS[group]} />
+                    <StatusIcon status={{ group, color: STATUS_GROUP_COLORS[group] }} />
                     <Text fw={600} size="sm">
                       {t(`statusGroups.${group}`)}
                     </Text>
@@ -443,7 +443,7 @@ function StatusSection({ type, usage }: { type: WorkItemType; usage: Usage | und
                                     <IconGripVertical size={14} />
                                   </span>
                                 )}
-                                <GroupIcon group={status.group} color={status.color} />
+                                <StatusIcon status={status} />
                                 {isOwner ? (
                                   <InlineName
                                     value={status.name}

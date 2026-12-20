@@ -52,7 +52,7 @@ import {
   effectiveScale,
   ok,
   queryKeys,
-  StatusDot,
+  StatusIcon,
   TypeIcon,
   useAccess,
   useAreas,
@@ -408,12 +408,12 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
                 variant="quiet"
                 allowDeselect={false}
                 disabled={readOnly}
-                leftSection={status && <StatusDot status={status} />}
+                leftSection={status && <StatusIcon status={status} />}
                 renderOption={({ option }) => {
                   const s = type?.statuses.find((x) => x.id === option.value);
                   return (
                     <Group gap="xs" wrap="nowrap">
-                      {s && <StatusDot status={s} />}
+                      {s && <StatusIcon status={s} />}
                       <span>{option.label}</span>
                     </Group>
                   );

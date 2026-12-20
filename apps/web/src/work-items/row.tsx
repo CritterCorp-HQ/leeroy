@@ -24,7 +24,7 @@ import {
   type WorkItem,
 } from "../structure/shared.tsx";
 import { Identifier } from "./identifier.tsx";
-import { AssigneeMenu, PriorityMenu, StatusMenu, WeightBadge } from "./inline.tsx";
+import { AssigneeMenu, PriorityMenu, StatusMenu, SubAreaBadge, WeightBadge } from "./inline.tsx";
 import { MobileRowContent } from "./mobile-row.tsx";
 import { useArchiveWorkItem, useUpdateWorkItem } from "./mutations.ts";
 import classes from "./row.module.css";
@@ -166,19 +166,15 @@ export function WorkItemRow({
             </Group>
           )}
           {sub && (
-            <Text
-              size="xs"
-              {...(sub.archivedAt && { c: "dimmed" })}
-              visibleFrom="md"
-              truncate
-              maw={120}
-            >
-              {sub.name}
-              {sub.archivedAt ? ` (${t("areas.archived")})` : ""}
-            </Text>
+            <Box visibleFrom="md" style={{ minWidth: 0 }}>
+              <SubAreaBadge
+                name={sub.archivedAt ? `${sub.name} (${t("areas.archived")})` : sub.name}
+                archived={sub.archivedAt !== null}
+              />
+            </Box>
           )}
-          <Box visibleFrom="md" miw={48}>
-            {weight && <WeightBadge label={weight.label} />}
+          <Box visibleFrom="md" miw={60}>
+            {weight && scale && <WeightBadge label={weight.label} scale={scale.name} />}
           </Box>
           <Box w={108} style={{ flexShrink: 0 }}>
             {item.dueDate && (

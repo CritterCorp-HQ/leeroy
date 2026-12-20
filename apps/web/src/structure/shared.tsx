@@ -461,26 +461,70 @@ export function TypeIcon({
   );
 }
 
-/** A status' colored dot. */
-export function StatusDot({ status }: { status: Pick<Status, "color"> }) {
+/**
+ * A status as an icon: the shape follows the status group (Plane: dashed circle, circle, half
+ * circle, check, x), the color is the status' own. Color never carries the meaning alone.
+ */
+export function StatusIcon({
+  status,
+  size = 12,
+}: {
+  status: Pick<Status, "color" | "group">;
+  size?: number;
+}) {
+  const color = colorVar(status.color, 7);
+  const ring = { cx: 6, cy: 6, r: 5, fill: "none", stroke: color, strokeWidth: 1.5 };
   return (
-    <span
-      style={{
-        width: 10,
-        height: 10,
-        borderRadius: "50%",
-        background: colorVar(status.color, 7),
-        flexShrink: 0,
-      }}
-    />
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 12 12"
+      aria-hidden="true"
+      focusable="false"
+      style={{ flexShrink: 0, display: "block" }}
+    >
+      {status.group === "backlog" && <circle {...ring} strokeDasharray="2 1.75" />}
+      {status.group === "unstarted" && <circle {...ring} />}
+      {status.group === "started" && (
+        <>
+          <circle {...ring} />
+          <path d="M6 3 A3 3 0 0 1 6 9 Z" fill={color} />
+        </>
+      )}
+      {status.group === "completed" && (
+        <>
+          <circle cx="6" cy="6" r="6" fill={color} />
+          <path
+            d="M3.4 6.2 5.2 8 8.6 4.2"
+            fill="none"
+            stroke="var(--cc-paper, #fff)"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </>
+      )}
+      {status.group === "cancelled" && (
+        <>
+          <circle {...ring} />
+          <path
+            d="M4.1 4.1 7.9 7.9M7.9 4.1 4.1 7.9"
+            fill="none"
+            stroke={color}
+            strokeWidth="1.5"
+            strokeLinecap="round"
+          />
+        </>
+      )}
+    </svg>
   );
 }
 
 /** A status as a colored dot with its name. */
-export function StatusLabel({ status }: { status: Pick<Status, "name" | "color"> }) {
+export function StatusLabel({ status }: { status: Pick<Status, "name" | "color" | "group"> }) {
   return (
     <Group gap={6} wrap="nowrap">
-      <StatusDot status={status} />
+      <StatusIcon status={status} />
       <Text span size="sm" lineClamp={1}>
         {status.name}
       </Text>

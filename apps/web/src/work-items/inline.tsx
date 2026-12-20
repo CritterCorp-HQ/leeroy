@@ -1,7 +1,13 @@
 /** Pickers that change one property of a work item in place (status, priority, assignee). */
 import { PRIORITIES, type Priority } from "@leeroy/core";
-import { Group, Menu, Text, UnstyledButton } from "@mantine/core";
-import { IconChevronDown, IconFlag, IconUserOff } from "@tabler/icons-react";
+import { Group, Menu, Text, Tooltip, UnstyledButton } from "@mantine/core";
+import {
+  IconChevronDown,
+  IconFlag,
+  IconSitemap,
+  IconUserOff,
+  IconWeight,
+} from "@tabler/icons-react";
 import type { ComponentPropsWithRef, MouseEvent, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { MemberAvatar } from "../account/member-avatar.tsx";
@@ -176,7 +182,7 @@ export function AssigneeMenu({
   const display = (
     <Group gap={6} wrap="nowrap" justify={withName ? "space-between" : undefined}>
       <Group gap={6} wrap="nowrap">
-        <MemberAvatar compact={!withName} member={current} />
+        <MemberAvatar member={current} />
         {withName && (
           <Text size="sm" {...(!current && { c: "dimmed" })}>
             {current
@@ -220,10 +226,39 @@ export function AssigneeMenu({
   );
 }
 
-export function WeightBadge({ label }: { label: string }) {
+/** The weight of a row: icon and value, right-aligned so numbers line up. */
+export function WeightBadge({ label, scale }: { label: string; scale: string }) {
+  const { t } = useTranslation();
+  const name = t("workItems.weightOf", { scale, value: label });
   return (
-    <Text size="xs" fw={500} ta="right" style={{ fontVariantNumeric: "tabular-nums" }}>
-      {label}
-    </Text>
+    <Tooltip label={name} events={{ hover: true, focus: false, touch: true }}>
+      <Group gap={3} wrap="nowrap" justify="flex-end" role="img" aria-label={name} c="dimmed">
+        <IconWeight size={14} stroke={1.75} style={{ flexShrink: 0 }} />
+        <Text c="var(--cc-ink)" size="xs" fw={500} style={{ fontVariantNumeric: "tabular-nums" }}>
+          {label}
+        </Text>
+      </Group>
+    </Tooltip>
+  );
+}
+
+/** The sub-area of a row: icon and name, dimmed when archived. */
+export function SubAreaBadge({ name, archived }: { name: string; archived: boolean }) {
+  const { t } = useTranslation();
+  const label = t("workItems.subAreaOf", { name });
+  return (
+    <Tooltip label={label} events={{ hover: true, focus: false, touch: true }}>
+      <Group gap={3} wrap="nowrap" role="img" aria-label={label} style={{ minWidth: 0 }} maw={120}>
+        <IconSitemap
+          size={12}
+          stroke={1.75}
+          color="var(--mantine-color-dimmed)"
+          style={{ flexShrink: 0 }}
+        />
+        <Text size="xs" {...(archived && { c: "dimmed" })} truncate>
+          {name}
+        </Text>
+      </Group>
+    </Tooltip>
   );
 }

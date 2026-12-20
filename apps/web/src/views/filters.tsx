@@ -8,7 +8,9 @@ import {
   type FilterKey,
   ME,
   PRIORITIES,
+  STATUS_GROUP_COLORS,
   STATUS_GROUPS,
+  type StatusGroup,
   type WorkItemFilter,
 } from "@leeroy/core";
 import {
@@ -28,12 +30,12 @@ import {
 import { IconPlus } from "@tabler/icons-react";
 import { useQueries } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
 import { useFormat } from "../i18n/format.ts";
 import { useWorkspaceId } from "../routes/workspaces.tsx";
-import { ok, queryKeys } from "../structure/shared.tsx";
+import { ok, queryKeys, StatusIcon } from "../structure/shared.tsx";
 import { quietBorder } from "../theme.ts";
 import { WorkItemSearch } from "../work-items/relations.tsx";
 import classes from "./filters.module.css";
@@ -182,9 +184,18 @@ export function FilterDrawer({
       | "intakeIds",
     label: string,
     data: (Option | OptionGroup)[],
+    icon?: (value: string) => ReactNode,
   ) => (
     <MultiSelect
       variant="quiet"
+      {...(icon && {
+        renderOption: ({ option }: { option: { value: string; label: string } }) => (
+          <Group gap={6} wrap="nowrap">
+            {icon(option.value)}
+            <span>{option.label}</span>
+          </Group>
+        ),
+      })}
       label={label}
       data={data}
       value={toSelect(filter[key])}
@@ -231,8 +242,18 @@ export function FilterDrawer({
         {multi("subAreaIds", t("workItems.subArea"), options.subAreas)}
         {multi("projectIds", t("workItems.project"), options.projects)}
         {multi("typeIds", t("workItems.type"), options.types)}
-        {multi("statusGroups", t("views.statusGroup"), options.statusGroups)}
-        {multi("statusIds", t("workItems.status"), options.statuses)}
+        {multi("statusGroups", t("views.statusGroup"), options.statusGroups, (group) => (
+          <StatusIcon
+            status={{
+              group: group as StatusGroup,
+              color: STATUS_GROUP_COLORS[group as StatusGroup],
+            }}
+          />
+        ))}
+        {multi("statusIds", t("workItems.status"), options.statuses, (id) => {
+          const status = data.types.flatMap((x) => x.statuses).find((x) => x.id === id);
+          return status ? <StatusIcon status={status} /> : null;
+        })}
         {multi("assigneeIds", t("workItems.assignee"), options.assignees)}
         {multi("priorities", t("workItems.priority"), options.priorities)}
         {multi("labelIds", t("workItems.labels"), options.labels)}

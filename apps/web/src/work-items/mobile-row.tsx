@@ -7,7 +7,7 @@ import {
   type Label,
   type Member,
   type Status,
-  StatusDot,
+  StatusIcon,
   TypeIcon,
   type WorkItem,
   type WorkItemType,
@@ -47,7 +47,7 @@ export function MobileRowContent({
             aria-label={status.name}
             style={{ display: "inline-flex", flexShrink: 0 }}
           >
-            <StatusDot status={status} />
+            <StatusIcon status={status} />
           </span>
         </Tooltip>
         {item.priority !== "none" && (
@@ -85,7 +85,7 @@ export function MobileRowContent({
           </Tooltip>
         )}
         <Box ml="auto" style={{ flexShrink: 0 }}>
-          <MemberAvatar compact member={assignee} size={20} />
+          <MemberAvatar member={assignee} size={20} />
         </Box>
       </Group>
     </Box>

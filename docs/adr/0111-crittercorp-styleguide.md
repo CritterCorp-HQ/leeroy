@@ -46,6 +46,12 @@ Area, label, type, status, status group, priority, project status and avatar col
 encode data. Preserve their hues, using pale fills with ink text where the shared
 variant resolver would otherwise replace them with the app accent.
 
+Colour never carries meaning alone: a status shows its group as a shape (dashed circle,
+circle, half circle, check, x; `StatusIcon`) in the status' data colour, and progress bars
+mirror those shapes (dashed hatch, outline, half filled, solid) with gaps between segments.
+Sub-area and weight in rows carry an icon and an accessible name; unassigned avatar
+placeholders have no ring anywhere.
+
 ## Consequences
 
 System dark mode no longer changes the app. Review package bumps on desktop and phone,

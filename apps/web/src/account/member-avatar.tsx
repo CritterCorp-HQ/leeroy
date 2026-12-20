@@ -9,15 +9,14 @@ const initials = (name: string) =>
     .slice(0, 2)
     .toUpperCase();
 
+/** An unassigned placeholder has no ring or fill anywhere: just the quiet silhouette. */
 export function MemberAvatar({
-  compact,
   member,
   size = 24,
 }: {
   member:
     | { name: string; userId?: string | null | undefined; image?: string | null | undefined }
     | undefined;
-  compact?: boolean;
   size?: number;
 }) {
   if (!member)
@@ -26,7 +25,7 @@ export function MemberAvatar({
         size={size}
         radius="xl"
         variant="default"
-        styles={compact ? { placeholder: { border: "none", background: "transparent" } } : {}}
+        styles={{ placeholder: { border: "none", background: "transparent" } }}
       />
     );
   const image = member.image;

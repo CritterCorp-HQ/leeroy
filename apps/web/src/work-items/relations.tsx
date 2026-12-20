@@ -1,6 +1,6 @@
 /** Parent, sub-work items and relations in the work item detail, and the work item search. */
 
-import type { RelationKind, RelationView } from "@leeroy/core";
+import { emptyGroupCounts, type RelationKind, type RelationView } from "@leeroy/core";
 import {
   ActionIcon,
   Alert,
@@ -11,7 +11,6 @@ import {
   Loader,
   Menu,
   Modal,
-  Progress,
   Stack,
   Text,
   TextInput,
@@ -24,6 +23,7 @@ import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
+import { ProgressBar } from "../projects/shared.tsx";
 import { useWorkspaceId } from "../routes/workspaces.tsx";
 import {
   type Area,
@@ -341,6 +341,12 @@ export function ChildrenSection({
   if (item.children.length === 0 && readOnly) return null;
   const total = item.childCount;
   const done = item.childCompletedCount;
+  const childCounts = emptyGroupCounts();
+  for (const child of item.children) {
+    const type = types.data?.find((x) => x.id === child.typeId);
+    const group = type?.statuses.find((x) => x.id === child.statusId)?.group ?? "unstarted";
+    childCounts[group] += 1;
+  }
   return (
     <Stack gap="xs">
       <Group justify="space-between">
@@ -351,7 +357,7 @@ export function ChildrenSection({
           </Text>
         )}
       </Group>
-      {total > 0 && <Progress value={(done / total) * 100} size="sm" color="success" />}
+      {total > 0 && <ProgressBar counts={childCounts} withText={false} />}
       {item.children.length > 0 && (
         <Stack
           gap={0}
