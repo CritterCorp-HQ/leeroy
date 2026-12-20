@@ -267,13 +267,12 @@ function AreaForm({
                     label={type.name}
                     checked={isAllowed}
                     disabled={isAllowed && allowed.length === 1}
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      const checked = e.currentTarget.checked;
                       setAllowed((list) =>
-                        e.currentTarget.checked
-                          ? [...list, type.id]
-                          : list.filter((id) => id !== type.id),
-                      )
-                    }
+                        checked ? [...list, type.id] : list.filter((id) => id !== type.id),
+                      );
+                    }}
                     style={{ minWidth: 140 }}
                   />
                   {isAllowed && type.weightScale && (
