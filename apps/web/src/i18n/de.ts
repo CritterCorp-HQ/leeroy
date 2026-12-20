@@ -685,6 +685,8 @@ export const de = {
     unassigned: "Niemand",
     area: "Bereich",
     subArea: "Unterbereich",
+    subAreaOf: "Unterbereich: {{name}}",
+    weightOf: "Gewicht ({{scale}}): {{value}}",
     project: "Projekt",
     chooseArea: "Bereich wählen",
     createTitleProject: "Neues Work Item in „{{project}}“",

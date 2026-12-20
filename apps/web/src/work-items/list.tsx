@@ -42,6 +42,7 @@ import {
   type WorkItemType,
 } from "../structure/shared.tsx";
 import { CreateWorkItemModal } from "./create-modal.tsx";
+import listClasses from "./list.module.css";
 import { useCreateWorkItem } from "./mutations.ts";
 import { backgroundRefresh, useRefreshOnWindowFocus } from "./refresh.ts";
 import { WorkItemRow } from "./row.tsx";
@@ -169,10 +170,10 @@ export function WorkItemList({ area, subAreaId }: { area: Area; subAreaId?: stri
       </Group>
     );
   }
-  if (items.isLoadingError || types.isError) return <Text c="red">{t("errors.generic")}</Text>;
+  if (items.isLoadingError || types.isError) return <Text>{t("errors.generic")}</Text>;
 
   return (
-    <Stack gap="md">
+    <Stack className={listClasses.groups} gap="xs">
       {STATUS_GROUPS.map((group) => {
         const list = grouped.get(group) ?? [];
         const expanded = open[group] ?? !COLLAPSED_BY_DEFAULT.includes(group);
@@ -188,7 +189,7 @@ export function WorkItemList({ area, subAreaId }: { area: Area; subAreaId?: stri
                   <Text fw={600} size="sm">
                     {t(`statusGroups.${group}`)}
                   </Text>
-                  <Text size="sm" c="dimmed">
+                  <Text size="sm" c="dimmed" style={{ fontVariantNumeric: "tabular-nums" }}>
                     {list.length}
                   </Text>
                 </Group>
@@ -200,7 +201,7 @@ export function WorkItemList({ area, subAreaId }: { area: Area; subAreaId?: stri
                   </Text>
                   {sumsOf(list).map((sum, index) => (
                     <Tooltip key={sum.scaleId} label={sum.title}>
-                      <Text size="sm" c="dimmed">
+                      <Text size="sm" c="dimmed" style={{ fontVariantNumeric: "tabular-nums" }}>
                         {index > 0 && "· "}
                         {sum.text}
                       </Text>
@@ -211,33 +212,25 @@ export function WorkItemList({ area, subAreaId }: { area: Area; subAreaId?: stri
             </Group>
             <Collapse expanded={expanded}>
               <Paper withBorder radius="md">
-                {list.map((item, index) => (
+                {list.map((item) => (
                   <WorkItemRow
                     key={item.id}
                     item={item}
-                    first={index === 0}
                     subAreas={area.subAreas}
                     writable={writable}
                     onOpen={() => openItem(item)}
                   />
                 ))}
                 {list.length === 0 && !(writable && quick === group) && (
-                  <Text size="sm" c="dimmed" p="sm">
+                  <Text size="sm" c="dimmed" px="sm" py={4}>
                     {t("workItems.emptyGroup")}
                   </Text>
                 )}
                 {writable && (
-                  <Box
-                    px="sm"
-                    py={6}
-                    style={{
-                      borderTop: list.length
-                        ? "1px solid var(--mantine-color-default-border)"
-                        : undefined,
-                    }}
-                  >
+                  <Box px="sm" py={2} className={list.length ? listClasses.separator : undefined}>
                     {quick === group ? (
                       <TextInput
+                        variant="quiet"
                         size="sm"
                         data-autofocus
                         autoFocus

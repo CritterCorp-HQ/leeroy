@@ -25,8 +25,8 @@ import { useFormat } from "../i18n/format.ts";
 import { ProjectIcon } from "../projects/shared.tsx";
 import {
   AreaIcon,
-  colorVar,
   effectiveScale,
+  StatusIcon,
   StatusLabel,
   TypeIcon,
   type WorkItem,
@@ -264,15 +264,7 @@ function candidates(
 }
 
 const dot = (group: StatusGroup) => (
-  <span
-    style={{
-      width: 10,
-      height: 10,
-      borderRadius: "50%",
-      background: colorVar(STATUS_GROUP_COLORS[group], 5),
-      flexShrink: 0,
-    }}
-  />
+  <StatusIcon status={{ group, color: STATUS_GROUP_COLORS[group] }} />
 );
 
 /** The groups of `items` for a display, sorted and arranged; empty ones only where wanted. */
@@ -375,7 +367,11 @@ export function GroupSums({
             key={sum.scaleId}
             label={t("scales.sumTitle", { scale: scale?.name ?? "", count: sum.count, total })}
           >
-            <Text size="sm" c="dimmed" style={{ whiteSpace: "nowrap" }}>
+            <Text
+              size="sm"
+              c="dimmed"
+              style={{ whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}
+            >
               {index > 0 && "· "}
               {number}
               {scale?.unit ? ` ${scale.unit}` : ""}

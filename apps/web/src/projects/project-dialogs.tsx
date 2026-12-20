@@ -167,7 +167,7 @@ function ProjectForm({
           onChange={(e) => setDescription(e.currentTarget.value)}
         />
         {save.isError && (
-          <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+          <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
             {save.error.message}
           </Alert>
         )}
@@ -243,7 +243,7 @@ function DeleteForm({
         </Text>
       )}
       {remove.isError && (
-        <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+        <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
           {remove.error.message}
         </Alert>
       )}
@@ -252,7 +252,7 @@ function DeleteForm({
           {t("common.cancel")}
         </Button>
         <Button
-          color="red"
+          color="danger"
           loading={remove.isPending}
           disabled={detail.isPending}
           onClick={() => remove.mutate()}

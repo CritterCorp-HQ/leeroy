@@ -23,13 +23,12 @@ export function ProjectNav({ workspaceId }: { workspaceId: string }) {
   return (
     <Box>
       <Group justify="space-between" px="sm" mb={2}>
-        <Text size="xs" fw={600} c="dimmed" tt="uppercase">
+        <Text size="xs" fw={700} c="gray.8" tt="uppercase">
           {t("workspace.projects")}
         </Text>
         {canWrite && (
           <ActionIcon
             variant="subtle"
-            color="gray"
             size="sm"
             aria-label={t("projects.new")}
             onClick={() => setCreating(true)}

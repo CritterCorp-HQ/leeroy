@@ -13,6 +13,7 @@ import {
   Button,
   Checkbox,
   Group,
+  Input,
   Modal,
   Select,
   SimpleGrid,
@@ -20,10 +21,10 @@ import {
   Text,
   TextInput,
 } from "@mantine/core";
-import { notifications } from "@mantine/notifications";
 import { IconAlertTriangle } from "@tabler/icons-react";
 import { type KeyboardEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { notify } from "../notify.tsx";
 import { useProjects } from "../projects/shared.tsx";
 import { MarkdownEditor } from "../structure/markdown.tsx";
 import { LabelPicker } from "../structure/pickers.tsx";
@@ -206,8 +207,8 @@ function CreateForm({
       {
         onSuccess: (item) => {
           if (createMore) {
-            notifications.show({
-              color: "teal",
+            notify({
+              color: "success",
               message: t("workItems.created", { identifier: item.identifier }),
             });
             setTitle("");
@@ -369,9 +370,22 @@ function CreateForm({
               {t("relations.parent")}
             </Text>
             <Group gap="xs">
-              <Button size="compact-sm" variant="default" onClick={() => setPickingParent(true)}>
+              <Input
+                component="button"
+                type="button"
+                w="100%"
+                styles={{
+                  input: {
+                    textAlign: "left",
+                    height: "auto",
+                    whiteSpace: "normal",
+                    overflowWrap: "anywhere",
+                  },
+                }}
+                onClick={() => setPickingParent(true)}
+              >
                 {parent ? `${parent.identifier} ${parent.title}` : t("relations.setParent")}
-              </Button>
+              </Input>
               {parent && (
                 <Button size="compact-sm" variant="subtle" onClick={() => setParent(null)}>
                   {t("relations.removeParent")}
@@ -396,14 +410,14 @@ function CreateForm({
               </Text>
               <LabelPicker value={labelIds} onChange={setLabelIds} />
               {mark("labels") && (
-                <Text size="xs" c="red" mt={4}>
+                <Text size="xs" mt={4}>
                   {mark("labels")}
                 </Text>
               )}
             </div>
           )}
           {create.isError && (
-            <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+            <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
               {create.error.message}
             </Alert>
           )}

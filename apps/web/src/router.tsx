@@ -5,6 +5,7 @@ import {
   Burger,
   Container,
   Drawer,
+  FocusTrap,
   Group,
   Image,
   Indicator,
@@ -127,7 +128,7 @@ function PublicLayout() {
       </Group>
       <Container size={460} pb="xl">
         <Image src="/logo.png" alt="" w={180} h={180} mx="auto" mb="lg" />
-        <Paper withBorder p="xl" radius="md">
+        <Paper withBorder p={{ base: "md", sm: "xl" }} radius="md">
           <Outlet />
         </Paper>
       </Container>
@@ -225,12 +226,12 @@ function AppLayout() {
                   <Anchor
                     component="button"
                     type="button"
-                    c="dimmed"
+                    c="black"
                     aria-label={
                       available ? `${user.name} – ${t("system.updates.indicator")}` : user.name
                     }
                   >
-                    <Indicator color="teal" size={8} offset={2} disabled={!available}>
+                    <Indicator color="success" size={8} offset={2} disabled={!available}>
                       <IconUser size={20} stroke={1.5} style={{ display: "block" }} />
                     </Indicator>
                   </Anchor>
@@ -306,7 +307,7 @@ function AppLayout() {
                       leftSection={<IconSettings size={14} />}
                       rightSection={
                         available ? (
-                          <Box w={8} h={8} bg="teal" style={{ borderRadius: "50%" }} />
+                          <Box w={8} h={8} bg="success" style={{ borderRadius: "50%" }} />
                         ) : null
                       }
                     >
@@ -339,6 +340,7 @@ function AppLayout() {
           withCloseButton={false}
           title={null}
         >
+          <FocusTrap.InitialFocus />
           <WorkspaceNav workspaceId={currentWorkspace.id} name={currentWorkspace.name} />
         </Drawer>
       )}

@@ -62,15 +62,15 @@ export function WorkspaceNav({ workspaceId, name }: { workspaceId: string; name:
         {name}
       </Title>
       {link(t("workspace.overview"), icon(IconHome), "/workspaces/$workspaceId", overviewActive)}
-      <Divider my="xs" />
+      <Divider size={1} color="gray.4" my="xs" />
       <ViewNav workspaceId={workspaceId} />
-      <Divider my="xs" />
+      <Divider size={1} color="gray.4" my="xs" />
       <AreaNav workspaceId={workspaceId} />
-      <Divider my="xs" />
+      <Divider size={1} color="gray.4" my="xs" />
       <ProjectNav workspaceId={workspaceId} />
-      <Divider my="xs" />
+      <Divider size={1} color="gray.4" my="xs" />
       <Box>
-        <Text size="xs" fw={600} c="dimmed" tt="uppercase" px="sm" mb={2}>
+        <Text size="xs" fw={700} c="gray.8" tt="uppercase" px="sm" mb={2}>
           {t("workspace.manage")}
         </Text>
         {link(

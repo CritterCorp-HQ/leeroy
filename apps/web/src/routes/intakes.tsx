@@ -1,4 +1,5 @@
 /** Manage → Intakes: the workspace's intakes, their links and submission logs (ADR 0110). */
+
 import {
   DEFAULT_DAILY_LIMIT,
   DUPLICATE_MODES,
@@ -27,8 +28,13 @@ import {
   TextInput,
   Title,
 } from "@mantine/core";
-import { notifications } from "@mantine/notifications";
-import { IconAlertTriangle, IconDots, IconPlus } from "@tabler/icons-react";
+import {
+  IconAlertTriangle,
+  IconCheck,
+  IconDots,
+  IconInfoCircle,
+  IconPlus,
+} from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { QRCodeSVG } from "qrcode.react";
@@ -36,8 +42,10 @@ import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
 import { useFormat } from "../i18n/format.ts";
+import { notify } from "../notify.tsx";
 import { allowedTypesOf, ok, okEmpty, useAreas, useWorkItemTypes } from "../structure/shared.tsx";
 import { IntakeForm } from "./intake-form.tsx";
+import classes from "./intakes.module.css";
 import { useCurrentWorkspace, useWorkspaceId } from "./workspaces.tsx";
 
 const linkOf = (token: string) => `${window.location.origin}/intake/${token}`;
@@ -181,7 +189,7 @@ export function EditDialog({ intake, onClose }: { intake: Intake | null; onClose
         t,
       );
     },
-    onError: (error) => notifications.show({ color: "red", message: error.message }),
+    onError: (error) => notify({ color: "danger", message: error.message }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["workspaces", workspaceId, "intakes"] });
       onClose();
@@ -274,7 +282,7 @@ export function EditDialog({ intake, onClose }: { intake: Intake | null; onClose
               {t("intakes.ai.intro")}
             </Text>
             {!aiAvailable.data?.available && (
-              <Alert color="orange" icon={<IconAlertTriangle size={16} />}>
+              <Alert color="warning" icon={<IconAlertTriangle size={16} />}>
                 {t("intakes.ai.unavailable")}{" "}
                 <Anchor
                   component="button"
@@ -397,7 +405,7 @@ function LinkDialog({ intake, onClose }: { intake: Intake; onClose: () => void }
       setConfirm(false);
       await queryClient.invalidateQueries({ queryKey: ["workspaces", workspaceId, "intakes"] });
     },
-    onError: (error) => notifications.show({ color: "red", message: error.message }),
+    onError: (error) => notify({ color: "danger", message: error.message }),
   });
   const token = link.data?.token ?? null;
   const url = token ? linkOf(token) : null;
@@ -470,17 +478,17 @@ function LinkDialog({ intake, onClose }: { intake: Intake; onClose: () => void }
             </Group>
           </>
         ) : (
-          <Alert color="orange" icon={<IconAlertTriangle size={16} />}>
+          <Alert color="warning" icon={<IconAlertTriangle size={16} />}>
             {t("intakes.linkUnreadable")}
           </Alert>
         )}
         {confirm ? (
-          <Alert color="red">
+          <Alert color="danger" icon={<IconAlertTriangle size={14} />}>
             <Stack gap="xs">
               <Text size="sm">{t("intakes.regenerateConfirm")}</Text>
               <Group>
                 <Button
-                  color="red"
+                  color="danger"
                   loading={regenerate.isPending}
                   onClick={() => regenerate.mutate()}
                 >
@@ -494,7 +502,7 @@ function LinkDialog({ intake, onClose }: { intake: Intake; onClose: () => void }
           </Alert>
         ) : (
           <Group>
-            <Button variant="subtle" color="red" onClick={() => setConfirm(true)}>
+            <Button variant="subtle" onClick={() => setConfirm(true)}>
               {t("intakes.regenerate")}
             </Button>
           </Group>
@@ -548,7 +556,7 @@ function LogDialog({ intake, onClose }: { intake: Intake; onClose: () => void })
       <Text size="sm" c="dimmed" mb="sm">
         {t("intakes.logHint")}
       </Text>
-      <Table>
+      <Table className={classes.intakes} verticalSpacing="sm">
         <Table.Thead>
           <Table.Tr>
             <Table.Th>{t("intakes.logTime")}</Table.Th>
@@ -563,7 +571,11 @@ function LogDialog({ intake, onClose }: { intake: Intake; onClose: () => void })
               <Table.Td>{dateTime(row.createdAt)}</Table.Td>
               <Table.Td>{row.title}</Table.Td>
               <Table.Td>
-                {row.status === "pending" && <Badge color="gray">{t("intakes.pending")}</Badge>}
+                {row.status === "pending" && (
+                  <Badge color="info" leftSection={<IconInfoCircle size={14} />}>
+                    {t("intakes.pending")}
+                  </Badge>
+                )}
                 {row.status === "processed" && row.workItemId && (
                   <Anchor
                     component="button"
@@ -582,14 +594,14 @@ function LogDialog({ intake, onClose }: { intake: Intake; onClose: () => void })
                 )}
                 {row.status === "processed" && !row.workItemId && t("intakes.processed")}
                 {row.status === "failed" && (
-                  <Text size="sm" c="red">
+                  <Alert color="danger" icon={<IconAlertTriangle size={14} />}>
                     {t("intakes.failed", { error: row.error ?? "" })}
-                  </Text>
+                  </Alert>
                 )}
               </Table.Td>
               <Table.Td>
                 {row.status === "failed" && (
-                  <Group gap="xs" wrap="nowrap">
+                  <Group gap="xs">
                     <Button
                       size="compact-xs"
                       variant="default"
@@ -600,7 +612,7 @@ function LogDialog({ intake, onClose }: { intake: Intake; onClose: () => void })
                     <Button
                       size="compact-xs"
                       variant="subtle"
-                      color="red"
+                      color="danger"
                       onClick={() => discard.mutate(row.id)}
                     >
                       {t("intakes.discard")}
@@ -636,7 +648,7 @@ export function IntakesPage() {
         }),
         t,
       ),
-    onError: (error) => notifications.show({ color: "red", message: error.message }),
+    onError: (error) => notify({ color: "danger", message: error.message }),
     onSettled: () =>
       queryClient.invalidateQueries({ queryKey: ["workspaces", workspaceId, "intakes"] }),
   });
@@ -650,7 +662,7 @@ export function IntakesPage() {
   return (
     <Stack gap="md">
       <Group justify="space-between">
-        <Title order={3}>{t("intakes.title")}</Title>
+        <Title order={2}>{t("intakes.title")}</Title>
         {isOwner && (
           <Button leftSection={<IconPlus size={16} />} onClick={() => setEditing("new")}>
             {t("intakes.new")}
@@ -660,7 +672,7 @@ export function IntakesPage() {
       <Text size="sm" c="dimmed">
         {t("intakes.intro")}
       </Text>
-      <Table>
+      <Table className={classes.intakes} verticalSpacing="sm">
         <Table.Thead>
           <Table.Tr>
             <Table.Th>{t("intakes.name")}</Table.Th>
@@ -676,41 +688,52 @@ export function IntakesPage() {
               <Table.Td>
                 <Text fw={500}>{intake.name}</Text>
                 <Group gap={4} mt={2}>
-                  <Badge size="xs" color={intake.enabled ? "teal" : "gray"}>
+                  <Badge
+                    size="xs"
+                    color={intake.enabled ? "success" : "info"}
+                    leftSection={
+                      intake.enabled ? <IconCheck size={14} /> : <IconInfoCircle size={14} />
+                    }
+                  >
                     {intake.enabled ? t("intakes.on") : t("intakes.off")}
                   </Badge>
                   {intake.dailyLimitReachedUntil && (
-                    <Badge size="xs" color="orange">
+                    <Badge size="xs" color="warning" leftSection={<IconAlertTriangle size={14} />}>
                       {t("intakes.dailyLimitReached")}
                     </Badge>
                   )}
                   {intake.failedCount > 0 && (
-                    <Badge size="xs" color="red">
+                    <Badge size="xs" color="danger" leftSection={<IconAlertTriangle size={14} />}>
                       {t("intakes.failedCount", { count: intake.failedCount })}
                     </Badge>
                   )}
                   {"proxyWarning" in intake && intake.proxyWarning && (
-                    <Badge size="xs" color="orange" title={t("intakes.proxyWarningHint")}>
+                    <Badge
+                      size="xs"
+                      color="warning"
+                      title={t("intakes.proxyWarningHint")}
+                      leftSection={<IconAlertTriangle size={14} />}
+                    >
                       {t("intakes.proxyWarning")}
                     </Badge>
                   )}
                   {"linkRetrievable" in intake && !intake.linkRetrievable && (
-                    <Badge size="xs" color="orange">
+                    <Badge size="xs" color="warning" leftSection={<IconAlertTriangle size={14} />}>
                       {t("intakes.linkUnreadableBadge")}
                     </Badge>
                   )}
                 </Group>
               </Table.Td>
-              <Table.Td>{targetName(intake)}</Table.Td>
-              <Table.Td>{t("intakes.kinds.form")}</Table.Td>
-              <Table.Td>
+              <Table.Td data-label={t("intakes.target")}>{targetName(intake)}</Table.Td>
+              <Table.Td data-label={t("intakes.kind")}>{t("intakes.kinds.form")}</Table.Td>
+              <Table.Td data-label={t("intakes.lastSubmission")}>
                 {intake.lastSubmissionAt ? relativeTime(intake.lastSubmissionAt) : "–"}
               </Table.Td>
-              <Table.Td>
+              <Table.Td className={classes.actions}>
                 {isOwner && (
                   <Menu position="bottom-end">
                     <Menu.Target>
-                      <ActionIcon variant="subtle" color="gray" aria-label={t("intakes.actions")}>
+                      <ActionIcon variant="subtle" aria-label={t("intakes.actions")}>
                         <IconDots size={16} />
                       </ActionIcon>
                     </Menu.Target>
@@ -718,7 +741,7 @@ export function IntakesPage() {
                       <Menu.Item onClick={() => setEditing(intake)}>{t("common.edit")}</Menu.Item>
                       <Menu.Item onClick={() => setLink(intake)}>{t("intakes.showLink")}</Menu.Item>
                       <Menu.Item onClick={() => setLog(intake)}>{t("intakes.showLog")}</Menu.Item>
-                      <Menu.Item color="red" onClick={() => remove.mutate(intake)}>
+                      <Menu.Item onClick={() => remove.mutate(intake)}>
                         {t("common.delete")}
                       </Menu.Item>
                     </Menu.Dropdown>

@@ -22,13 +22,12 @@ export function ViewNav({ workspaceId }: { workspaceId: string }) {
   return (
     <Box>
       <Group justify="space-between" px="sm" mb={2}>
-        <Text size="xs" fw={600} c="dimmed" tt="uppercase">
+        <Text size="xs" fw={700} c="gray.8" tt="uppercase">
           {t("views.section")}
         </Text>
         {canWrite && (
           <ActionIcon
             variant="subtle"
-            color="gray"
             size="sm"
             aria-label={t("views.new")}
             onClick={() => setCreating(true)}
@@ -48,7 +47,7 @@ export function ViewNav({ workspaceId }: { workspaceId: string }) {
         )}
         label={t("views.allTitle")}
         leftSection={<IconStack2 size={18} stroke={1.5} />}
-        active={pathname === `${base}/work-items`}
+        active={pathname === `${base}/work-items` || pathname.startsWith(`${base}/work-items/`)}
         style={style}
       />
       {(views.data ?? []).map((view) => (

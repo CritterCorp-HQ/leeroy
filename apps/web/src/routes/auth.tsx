@@ -72,7 +72,7 @@ export function CredentialsForm({
           onChange={(e) => setPassword(e.currentTarget.value)}
         />
         {submit.isError && (
-          <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+          <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
             {submit.error.message}
           </Alert>
         )}
@@ -139,7 +139,7 @@ export function TwoFactorStep({
       }}
     >
       <Stack gap="sm">
-        <Title order={3}>{t("auth.twoFactorTitle")}</Title>
+        <Title order={2}>{t("auth.twoFactorTitle")}</Title>
         <Text c="dimmed" size="sm">
           {backup ? t("auth.backupIntro") : t("auth.twoFactorIntro")}
         </Text>
@@ -177,7 +177,7 @@ export function TwoFactorStep({
           onChange={(e) => setTrustDevice(e.currentTarget.checked)}
         />
         {verify.isError && (
-          <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+          <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
             {verify.error.message}
           </Alert>
         )}

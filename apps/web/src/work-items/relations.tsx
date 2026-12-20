@@ -1,5 +1,6 @@
 /** Parent, sub-work items and relations in the work item detail, and the work item search. */
-import type { RelationKind, RelationView } from "@leeroy/core";
+
+import { emptyGroupCounts, type RelationKind, type RelationView } from "@leeroy/core";
 import {
   ActionIcon,
   Alert,
@@ -10,19 +11,19 @@ import {
   Loader,
   Menu,
   Modal,
-  Progress,
   Stack,
   Text,
   TextInput,
   UnstyledButton,
 } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
-import { IconBan, IconPlus, IconX } from "@tabler/icons-react";
+import { IconAlertTriangle, IconBan, IconPlus, IconX } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
+import { ProgressBar } from "../projects/shared.tsx";
 import { useWorkspaceId } from "../routes/workspaces.tsx";
 import {
   type Area,
@@ -36,6 +37,8 @@ import {
   useWorkItemTypes,
   type WorkItemDetail,
 } from "../structure/shared.tsx";
+import classes from "../theme.module.css";
+import { quietBorder } from "../theme.ts";
 import { AssigneeMenu, StatusMenu } from "./inline.tsx";
 import { useRemoveRelation, useSetRelation, useUpdateWorkItem } from "./mutations.ts";
 
@@ -64,10 +67,12 @@ function useAllAreas() {
 function ItemLine({
   item,
   onOpen,
+  statusControl,
   children,
 }: {
   item: Summary;
   onOpen: () => void;
+  statusControl?: React.ReactNode;
   children?: React.ReactNode;
 }) {
   const { t } = useTranslation();
@@ -77,30 +82,28 @@ function ItemLine({
   const status = type?.statuses.find((s) => s.id === item.statusId);
   const area = areas.find((a) => a.id === item.areaId);
   return (
-    <Group gap="sm" wrap="nowrap" px="sm" py={8}>
-      <UnstyledButton onClick={onOpen} style={{ flex: 1, minWidth: 0 }}>
+    <Group gap={6} px="sm" py={8}>
+      <UnstyledButton onClick={onOpen} style={{ flex: "1 1 330px", minWidth: 0 }}>
         <Group gap="sm" wrap="nowrap">
           {type && <TypeIcon type={type} />}
           <Text size="xs" c="dimmed" style={{ flexShrink: 0, fontVariantNumeric: "tabular-nums" }}>
             {item.identifier}
           </Text>
-          <Text size="sm" truncate style={{ flex: 1, minWidth: 0 }}>
+          <Text size="sm" style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>
             {item.title}
           </Text>
         </Group>
       </UnstyledButton>
-      {status && (
-        <Box visibleFrom="xs" style={{ flexShrink: 0 }}>
-          <StatusLabel status={status} />
-        </Box>
-      )}
-      {area && <KeyBadge areaKey={area.key} color={area.color} />}
-      {(item.areaArchived || item.archived) && (
-        <Text size="xs" c="dimmed" style={{ flexShrink: 0 }}>
-          {t("relations.archived")}
-        </Text>
-      )}
-      {children}
+      <Group gap={8} ml="auto">
+        {statusControl ?? (status && <StatusLabel status={status} />)}
+        {area && <KeyBadge areaKey={area.key} color={area.color} />}
+        {(item.areaArchived || item.archived) && (
+          <Text size="xs" c="dimmed" style={{ flexShrink: 0 }}>
+            {t("relations.archived")}
+          </Text>
+        )}
+        {children}
+      </Group>
     </Group>
   );
 }
@@ -148,7 +151,11 @@ export function WorkItemSearch({
           value={text}
           onChange={(e) => setText(e.currentTarget.value)}
         />
-        {error && <Alert color="red">{error}</Alert>}
+        {error && (
+          <Alert color="danger" icon={<IconAlertTriangle size={14} />}>
+            {error}
+          </Alert>
+        )}
         {results.isFetching && <Loader size="xs" />}
         {q !== "" && results.data?.length === 0 && !results.isFetching && (
           <Text size="sm" c="dimmed">
@@ -222,7 +229,7 @@ export function BlockedNotice({ item }: { item: WorkItemDetail }) {
   const open = (summary: Summary) => !["completed", "cancelled"].includes(summary.statusGroup);
   const blockers = item.relations.filter((r) => r.kind === "blocked_by" && open(r.item));
   return (
-    <Alert color="orange" icon={<IconBan size={16} />}>
+    <Alert color="warning" icon={<IconBan size={16} />}>
       {t("relations.blockedBy")}{" "}
       {blockers.map((r, index) => (
         <span key={r.item.id}>
@@ -275,7 +282,6 @@ export function ParentProperty({ item, readOnly }: { item: WorkItemDetail; readO
               <ActionIcon
                 size="sm"
                 variant="subtle"
-                color="gray"
                 aria-label={t("relations.removeParent")}
                 onClick={() => setParent(null)}
               >
@@ -287,7 +293,14 @@ export function ParentProperty({ item, readOnly }: { item: WorkItemDetail; readO
       ) : readOnly ? (
         <Text size="sm">–</Text>
       ) : (
-        <Button size="compact-sm" variant="default" onClick={() => setSearching(true)}>
+        <Button
+          size="sm"
+          variant="default"
+          fullWidth
+          className={classes.quiet}
+          style={{ border: quietBorder, fontWeight: 500, fontFamily: "inherit" }}
+          onClick={() => setSearching(true)}
+        >
           {t("relations.setParent")}
         </Button>
       )}
@@ -328,6 +341,12 @@ export function ChildrenSection({
   if (item.children.length === 0 && readOnly) return null;
   const total = item.childCount;
   const done = item.childCompletedCount;
+  const childCounts = emptyGroupCounts();
+  for (const child of item.children) {
+    const type = types.data?.find((x) => x.id === child.typeId);
+    const group = type?.statuses.find((x) => x.id === child.statusId)?.group ?? "unstarted";
+    childCounts[group] += 1;
+  }
   return (
     <Stack gap="xs">
       <Group justify="space-between">
@@ -338,7 +357,7 @@ export function ChildrenSection({
           </Text>
         )}
       </Group>
-      {total > 0 && <Progress value={(done / total) * 100} size="sm" color="green" />}
+      {total > 0 && <ProgressBar counts={childCounts} withText={false} />}
       {item.children.length > 0 && (
         <Stack
           gap={0}
@@ -355,14 +374,21 @@ export function ChildrenSection({
                     index === 0 ? undefined : "1px solid var(--mantine-color-default-border)",
                 }}
               >
-                <ItemLine item={child} onOpen={() => open(child.id)}>
-                  {type && rowWritable && (
-                    <StatusMenu
-                      statuses={type.statuses}
-                      value={child.statusId}
-                      onChange={(statusId) => update.mutate({ id: child.id, patch: { statusId } })}
-                    />
-                  )}
+                <ItemLine
+                  item={child}
+                  onOpen={() => open(child.id)}
+                  statusControl={
+                    type && rowWritable ? (
+                      <StatusMenu
+                        statuses={type.statuses}
+                        value={child.statusId}
+                        onChange={(statusId) =>
+                          update.mutate({ id: child.id, patch: { statusId } })
+                        }
+                      />
+                    ) : null
+                  }
+                >
                   <AssigneeMenu
                     members={members.data ?? []}
                     value={child.assigneeId}
@@ -374,7 +400,6 @@ export function ChildrenSection({
                   {rowWritable && (
                     <ActionIcon
                       variant="subtle"
-                      color="gray"
                       size="sm"
                       aria-label={t("relations.removeParent")}
                       title={t("relations.removeParent")}
@@ -488,7 +513,6 @@ export function RelationsSection({ item, readOnly }: { item: WorkItemDetail; rea
                     {!readOnly && !other.areaArchived && !other.archived && (
                       <ActionIcon
                         variant="subtle"
-                        color="gray"
                         size="sm"
                         aria-label={t("relations.remove")}
                         title={t("relations.remove")}

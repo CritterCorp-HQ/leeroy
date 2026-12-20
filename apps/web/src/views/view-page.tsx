@@ -11,7 +11,6 @@ import {
 import {
   ActionIcon,
   Alert,
-  Badge,
   Button,
   Group,
   Loader,
@@ -24,6 +23,7 @@ import {
 } from "@mantine/core";
 import { useDebouncedCallback } from "@mantine/hooks";
 import {
+  IconAlertTriangle,
   IconChevronDown,
   IconDeviceFloppy,
   IconDots,
@@ -40,6 +40,8 @@ import { useTranslation } from "react-i18next";
 import { useFormat } from "../i18n/format.ts";
 import { useWorkspaceId } from "../routes/workspaces.tsx";
 import { useAccess, type WorkItem } from "../structure/shared.tsx";
+import controls from "../theme.module.css";
+import { quietBorder } from "../theme.ts";
 import { useUpdateWorkItem } from "../work-items/mutations.ts";
 import { DisplayMenu, LayoutSwitch } from "./display.tsx";
 import { FilterChips, FilterDrawer, setFilterKey } from "./filters.tsx";
@@ -57,6 +59,7 @@ import {
 } from "./shared.ts";
 import { ViewBoard } from "./view-board.tsx";
 import { ViewList } from "./view-list.tsx";
+import classes from "./view-page.module.css";
 
 export function ViewPage({
   viewId,
@@ -79,7 +82,12 @@ export function ViewPage({
     );
   }
   const view = views.data?.find((v) => v.id === viewId);
-  if (!view) return <Alert color="red">{t("views.notFound")}</Alert>;
+  if (!view)
+    return (
+      <Alert color="danger" icon={<IconAlertTriangle size={14} />}>
+        {t("views.notFound")}
+      </Alert>
+    );
   return <ViewContent key={view.id} view={view} search={search} onSearch={onSearch} />;
 }
 
@@ -151,7 +159,7 @@ function ViewContent({
 
   return (
     <Stack gap="md">
-      <Group justify="space-between" wrap="wrap" align="flex-start">
+      <Group className={classes.heading} justify="space-between" wrap="wrap" align="flex-start">
         <Group gap="xs" wrap="nowrap" style={{ minWidth: 0, flex: "1 1 240px" }}>
           <Title order={2} lineClamp={2}>
             {view ? view.name : t("views.allTitle")}
@@ -159,7 +167,7 @@ function ViewContent({
           {view && canWrite && (
             <Menu position="bottom-end" withinPortal>
               <Menu.Target>
-                <ActionIcon variant="subtle" color="gray" aria-label={t("views.actions")}>
+                <ActionIcon variant="subtle" aria-label={t("views.actions")}>
                   <IconDots size={18} />
                 </ActionIcon>
               </Menu.Target>
@@ -170,23 +178,18 @@ function ViewContent({
                 >
                   {t("views.rename")}
                 </Menu.Item>
-                <Menu.Item
-                  color="red"
-                  leftSection={<IconTrash size={14} />}
-                  onClick={() => setDeleting(true)}
-                >
+                <Menu.Item leftSection={<IconTrash size={14} />} onClick={() => setDeleting(true)}>
                   {t("views.delete")}
                 </Menu.Item>
               </Menu.Dropdown>
             </Menu>
           )}
         </Group>
-        <Group gap="xs" wrap="nowrap">
+        <Group gap="xs">
           {view && changed && (
             <Button
               variant="subtle"
-              color="gray"
-              size="xs"
+              size="sm"
               leftSection={<IconRestore size={14} />}
               onClick={() => onSearch({})}
             >
@@ -196,7 +199,7 @@ function ViewContent({
           {canWrite && view && changed && (
             <Button.Group>
               <Button
-                size="xs"
+                size="sm"
                 leftSection={<IconDeviceFloppy size={14} />}
                 loading={save.isPending}
                 onClick={saveChanges}
@@ -205,7 +208,7 @@ function ViewContent({
               </Button>
               <Menu position="bottom-end" withinPortal>
                 <Menu.Target>
-                  <Button size="xs" px={6} aria-label={t("views.moreSave")}>
+                  <Button size="sm" px={6} aria-label={t("views.moreSave")}>
                     <IconChevronDown size={14} />
                   </Button>
                 </Menu.Target>
@@ -217,7 +220,7 @@ function ViewContent({
           )}
           {canWrite && !view && (
             <Button
-              size="xs"
+              size="sm"
               variant="default"
               leftSection={<IconDeviceFloppy size={14} />}
               onClick={() => setNaming("new")}
@@ -228,8 +231,9 @@ function ViewContent({
         </Group>
       </Group>
 
-      <Group gap="xs" wrap="wrap">
+      <Group className={classes.tools} gap="xs" wrap="wrap">
         <TextInput
+          variant="quiet"
           size="xs"
           leftSection={<IconSearch size={14} />}
           placeholder={t("views.searchPlaceholder")}
@@ -244,13 +248,13 @@ function ViewContent({
         />
         <Button
           size="xs"
-          variant={count > 0 ? "light" : "default"}
+          variant="default"
+          className={controls.quiet}
+          style={{ border: quietBorder }}
           leftSection={<IconFilter size={14} />}
           rightSection={
             count > 0 ? (
-              <Badge size="xs" circle>
-                {count}
-              </Badge>
+              <span style={{ fontVariantNumeric: "tabular-nums" }}>{count}</span>
             ) : undefined
           }
           onClick={() => setFiltersOpen(true)}
@@ -275,7 +279,9 @@ function ViewContent({
       <FilterChips filter={filter} onChange={setFilter} data={data} />
 
       {items.isLoadingError ? (
-        <Alert color="red">{t("errors.generic")}</Alert>
+        <Alert color="danger" icon={<IconAlertTriangle size={14} />}>
+          {t("errors.generic")}
+        </Alert>
       ) : !data.ready || items.isPending ? (
         <Group justify="center" p="xl">
           <Loader size="sm" />
@@ -352,7 +358,7 @@ function ViewContent({
                 {t("common.cancel")}
               </Button>
               <Button
-                color="red"
+                color="danger"
                 loading={remove.isPending}
                 onClick={() =>
                   remove.mutate(view.id, {

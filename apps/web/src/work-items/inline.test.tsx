@@ -4,6 +4,7 @@ import { MantineProvider } from "@mantine/core";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { providerProps } from "../theme.ts";
 import "../i18n/index.ts";
 import { PriorityMenu } from "./inline.tsx";
 
@@ -15,7 +16,7 @@ describe("PriorityMenu", () => {
     const onChange = vi.fn();
     const onRowClick = vi.fn();
     render(
-      <MantineProvider>
+      <MantineProvider {...providerProps}>
         {/* biome-ignore lint/a11y/noStaticElementInteractions: stands in for a clickable row */}
         {/* biome-ignore lint/a11y/useKeyWithClickEvents: stands in for a clickable row */}
         <div onClick={onRowClick}>

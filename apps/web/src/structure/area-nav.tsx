@@ -83,13 +83,12 @@ export function AreaNav({ workspaceId }: { workspaceId: string }) {
   return (
     <Box>
       <Group justify="space-between" px="sm" mb={2}>
-        <Text size="xs" fw={600} c="dimmed" tt="uppercase">
+        <Text size="xs" fw={700} c="gray.8" tt="uppercase">
           {t("workspace.areas")}
         </Text>
         {canWrite && (
           <ActionIcon
             variant="subtle"
-            color="gray"
             size="sm"
             aria-label={t("areas.new")}
             onClick={() => setCreating(true)}
@@ -140,6 +139,7 @@ export function AreaNav({ workspaceId }: { workspaceId: string }) {
                           <NavLink
                             renderRoot={(props) => (
                               <Link
+                                activeOptions={{ exact: true }}
                                 to="/workspaces/$workspaceId/areas/$areaId"
                                 params={{ workspaceId, areaId: area.id }}
                                 {...props}

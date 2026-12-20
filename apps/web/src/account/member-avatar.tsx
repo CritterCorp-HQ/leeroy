@@ -9,6 +9,7 @@ const initials = (name: string) =>
     .slice(0, 2)
     .toUpperCase();
 
+/** An unassigned placeholder has no ring or fill anywhere: just the quiet silhouette. */
 export function MemberAvatar({
   member,
   size = 24,
@@ -18,7 +19,15 @@ export function MemberAvatar({
     | undefined;
   size?: number;
 }) {
-  if (!member) return <Avatar size={size} radius="xl" variant="default" />;
+  if (!member)
+    return (
+      <Avatar
+        size={size}
+        radius="xl"
+        variant="default"
+        styles={{ placeholder: { border: "none", background: "transparent" } }}
+      />
+    );
   const image = member.image;
   const prefix = `/api/users/${encodeURIComponent(member.userId ?? "")}/avatar?v=`;
   const src =
@@ -28,7 +37,12 @@ export function MemberAvatar({
       size={size}
       radius="xl"
       src={src ?? null}
-      color={avatarColor(member.userId ?? member.name)}
+      styles={{
+        placeholder: {
+          background: `var(--mantine-color-${avatarColor(member.userId ?? member.name)}-2)`,
+          color: "var(--cc-ink)",
+        },
+      }}
       title={member.name}
     >
       {initials(member.name)}

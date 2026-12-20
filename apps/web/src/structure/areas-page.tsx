@@ -19,6 +19,7 @@ import {
   IconChevronDown,
   IconChevronRight,
   IconDots,
+  IconInfoCircle,
   IconPencil,
   IconPlus,
   IconTrash,
@@ -108,7 +109,7 @@ export function AreasPage() {
         )}
       </Group>
       {error && (
-        <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+        <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
           {error.message}
         </Alert>
       )}
@@ -132,7 +133,7 @@ export function AreasPage() {
               {canWrite && (
                 <Menu position="bottom-end" withinPortal>
                   <Menu.Target>
-                    <ActionIcon variant="subtle" color="gray" aria-label={t("areas.actions")}>
+                    <ActionIcon variant="subtle" aria-label={t("areas.actions")}>
                       <IconDots size={18} />
                     </ActionIcon>
                   </Menu.Target>
@@ -157,7 +158,6 @@ export function AreasPage() {
                     </Menu.Item>
                     {isOwner && (
                       <Menu.Item
-                        color="red"
                         leftSection={<IconTrash size={14} />}
                         onClick={() => setDeleting(area)}
                       >
@@ -191,7 +191,6 @@ export function AreasPage() {
         <Stack gap="xs">
           <Button
             variant="subtle"
-            color="gray"
             justify="flex-start"
             leftSection={
               showArchive ? <IconChevronDown size={16} /> : <IconChevronRight size={16} />
@@ -212,7 +211,11 @@ export function AreasPage() {
                         <Text truncate>{area.name}</Text>
                       </AreaLink>
                       <KeyBadge areaKey={area.key} color={area.color} />
-                      <Badge variant="light" color="gray">
+                      <Badge
+                        variant="light"
+                        color="info"
+                        leftSection={<IconInfoCircle size={14} />}
+                      >
                         {t("areas.archived")}
                       </Badge>
                     </Group>
@@ -229,7 +232,6 @@ export function AreasPage() {
                         {isOwner && (
                           <ActionIcon
                             variant="subtle"
-                            color="red"
                             aria-label={t("areas.delete")}
                             onClick={() => setDeleting(area)}
                           >
@@ -289,7 +291,7 @@ function SubAreaRow({
           {subArea.name}
         </Text>
         {archived && (
-          <Badge size="sm" variant="light" color="gray">
+          <Badge size="sm" variant="light" color="info" leftSection={<IconInfoCircle size={14} />}>
             {t("areas.archived")}
           </Badge>
         )}
@@ -300,7 +302,7 @@ function SubAreaRow({
       {canWrite && (
         <Menu position="bottom-end" withinPortal>
           <Menu.Target>
-            <ActionIcon variant="subtle" color="gray" size="sm" aria-label={t("areas.actions")}>
+            <ActionIcon variant="subtle" size="sm" aria-label={t("areas.actions")}>
               <IconDots size={16} />
             </ActionIcon>
           </Menu.Target>
@@ -314,7 +316,7 @@ function SubAreaRow({
             >
               {archived ? t("areas.restore") : t("areas.archive")}
             </Menu.Item>
-            <Menu.Item color="red" leftSection={<IconTrash size={14} />} onClick={onDelete}>
+            <Menu.Item leftSection={<IconTrash size={14} />} onClick={onDelete}>
               {t("subAreas.delete")}
             </Menu.Item>
           </Menu.Dropdown>

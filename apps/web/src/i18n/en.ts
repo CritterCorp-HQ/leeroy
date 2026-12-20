@@ -680,6 +680,8 @@ export const en: Translation = {
     unassigned: "Nobody",
     area: "Area",
     subArea: "Sub-area",
+    subAreaOf: "Sub-area: {{name}}",
+    weightOf: "Weight ({{scale}}): {{value}}",
     project: "Project",
     chooseArea: "Choose an area",
     createTitleProject: "New work item in “{{project}}”",

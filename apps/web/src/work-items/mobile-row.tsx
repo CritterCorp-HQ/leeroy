@@ -7,11 +7,12 @@ import {
   type Label,
   type Member,
   type Status,
-  StatusDot,
+  StatusIcon,
   TypeIcon,
   type WorkItem,
   type WorkItemType,
 } from "../structure/shared.tsx";
+import { Identifier } from "./identifier.tsx";
 import { MemberAvatar, PriorityIcon } from "./inline.tsx";
 import { splitVisibleLabels } from "./visible-labels.ts";
 
@@ -37,8 +38,8 @@ export function MobileRowContent({
       </Text>
       <Group gap={8} wrap="nowrap" mt={4}>
         <TypeIcon type={type} />
-        <Text size="xs" c="dimmed" style={{ flexShrink: 0, fontVariantNumeric: "tabular-nums" }}>
-          {item.identifier}
+        <Text size="xs" c="dimmed" style={{ flexShrink: 0 }}>
+          <Identifier value={item.identifier} />
         </Text>
         <Tooltip label={status.name} events={{ hover: true, focus: false, touch: true }}>
           <span
@@ -46,7 +47,7 @@ export function MobileRowContent({
             aria-label={status.name}
             style={{ display: "inline-flex", flexShrink: 0 }}
           >
-            <StatusDot status={status} />
+            <StatusIcon status={status} />
           </span>
         </Tooltip>
         {item.priority !== "none" && (
@@ -57,14 +58,14 @@ export function MobileRowContent({
         {item.blocked && (
           <IconBan
             size={14}
-            color="var(--mantine-color-orange-6)"
+            color="var(--cc-ink)"
             aria-label={t("relations.blockedIcon")}
             style={{ flexShrink: 0 }}
           />
         )}
         <Group gap={4} wrap="nowrap" style={{ minWidth: 0, overflow: "hidden" }}>
           {visible.map((label) => (
-            <LabelBadge key={label.id} label={label} />
+            <LabelBadge compact key={label.id} label={label} />
           ))}
         </Group>
         {rest.length > 0 && (
@@ -72,7 +73,13 @@ export function MobileRowContent({
             label={t("workItems.moreLabels", { names: rest.map((l) => l.name).join(", ") })}
             events={{ hover: true, focus: false, touch: true }}
           >
-            <Badge variant="light" color="gray" tt="none" fw={500} style={{ flexShrink: 0 }}>
+            <Badge
+              bg="gray.1"
+              variant="compact"
+              tt="none"
+              fw={500}
+              style={{ flexShrink: 0, fontVariantNumeric: "tabular-nums" }}
+            >
               +{rest.length}
             </Badge>
           </Tooltip>

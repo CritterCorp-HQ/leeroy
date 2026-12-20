@@ -15,7 +15,6 @@ import {
   Textarea,
   Tooltip,
 } from "@mantine/core";
-import { notifications } from "@mantine/notifications";
 import {
   IconDots,
   IconInbox,
@@ -31,6 +30,7 @@ import { useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { api } from "../api.ts";
 import { useFormat } from "../i18n/format.ts";
+import { notify } from "../notify.tsx";
 import { useWorkspaceId } from "../routes/workspaces.tsx";
 import { MarkdownText } from "../structure/markdown.tsx";
 import { ok, okEmpty, useAccess } from "../structure/shared.tsx";
@@ -124,7 +124,7 @@ function ActorAvatar({ actor }: { actor: Actor }) {
         size={24}
       />
     ) : (
-      <Avatar size={24} radius="xl" variant="light" color="gray">
+      <Avatar size={24} radius="xl" variant="light">
         {icon[actor.kind]}
       </Avatar>
     );
@@ -349,7 +349,7 @@ function EntryRow({ entry }: { entry: Entry }) {
           </Tooltip>
           {entry.cascaded && (
             <Tooltip label={cause || t("activity.cascadedHint")}>
-              <Badge size="xs" variant="light" color="gray" leftSection={<IconStack2 size={10} />}>
+              <Badge size="xs" variant="light" leftSection={<IconStack2 size={10} />}>
                 {t("activity.cascaded")}
               </Badge>
             </Tooltip>
@@ -368,7 +368,7 @@ function useCommentMutations(workItemId: string) {
     queryClient.invalidateQueries({
       queryKey: ["workspaces", workspaceId, "work-items", "timeline", workItemId],
     });
-  const onError = (error: Error) => notifications.show({ color: "red", message: error.message });
+  const onError = (error: Error) => notify({ color: "danger", message: error.message });
   return {
     create: useMutation({
       mutationFn: async (body: string) =>
@@ -526,7 +526,7 @@ function CommentRow({
               </Tooltip>
             )}
             {system && (
-              <Badge ml="xs" size="xs" variant="light" color="gray">
+              <Badge ml="xs" size="xs" variant="light">
                 {t("activity.systemComment")}
               </Badge>
             )}
@@ -534,12 +534,7 @@ function CommentRow({
           {(canEdit || canDelete) && (
             <Menu position="bottom-end">
               <Menu.Target>
-                <ActionIcon
-                  variant="subtle"
-                  color="gray"
-                  size="sm"
-                  aria-label={t("activity.actions")}
-                >
+                <ActionIcon variant="subtle" size="sm" aria-label={t("activity.actions")}>
                   <IconDots size={14} />
                 </ActionIcon>
               </Menu.Target>
@@ -555,7 +550,7 @@ function CommentRow({
                   </Menu.Item>
                 )}
                 {canDelete && (
-                  <Menu.Item color="red" onClick={() => mutations.remove.mutate(entry.id)}>
+                  <Menu.Item onClick={() => mutations.remove.mutate(entry.id)}>
                     {t("common.delete")}
                   </Menu.Item>
                 )}
@@ -566,6 +561,7 @@ function CommentRow({
         {editing ? (
           <>
             <Textarea
+              variant="quiet"
               autosize
               minRows={2}
               maxLength={MAX_COMMENT}
@@ -608,6 +604,7 @@ function CommentForm({ workItemId }: { workItemId: string }) {
   return (
     <Stack gap="xs">
       <Textarea
+        variant="quiet"
         autosize
         minRows={2}
         maxLength={MAX_COMMENT}
@@ -617,7 +614,7 @@ function CommentForm({ workItemId }: { workItemId: string }) {
       />
       <Group>
         <Button
-          size="compact-md"
+          size="compact-sm"
           loading={mutations.create.isPending}
           disabled={body.trim() === ""}
           onClick={() => mutations.create.mutate(body, { onSuccess: () => setBody("") })}
@@ -661,6 +658,10 @@ export function ActivitySection({
       <Group justify="space-between">
         <Text fw={600}>{t("activity.title")}</Text>
         <SegmentedControl
+          styles={{
+            root: { border: "1px solid var(--mantine-color-gray-4)" },
+            indicator: { border: "none" },
+          }}
           size="xs"
           value={filter}
           onChange={choose}

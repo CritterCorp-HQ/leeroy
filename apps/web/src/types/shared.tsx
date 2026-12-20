@@ -13,14 +13,7 @@ import {
   Text,
   UnstyledButton,
 } from "@mantine/core";
-import {
-  IconAlertTriangle,
-  IconCircle,
-  IconCircleCheck,
-  IconCircleDashed,
-  IconCircleHalf2,
-  IconCircleX,
-} from "@tabler/icons-react";
+import { IconAlertTriangle } from "@tabler/icons-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useFormat } from "../i18n/format.ts";
@@ -37,28 +30,6 @@ export async function raw(res: { ok: boolean; status: number; json(): Promise<un
   return { ok: res.ok, status: res.status, body: body ?? {} };
 }
 export type Raw = Awaited<ReturnType<typeof raw>>;
-
-/** Plane's group icons: dashed circle, empty circle, half circle, check, x. */
-const GROUP_ICONS = {
-  backlog: IconCircleDashed,
-  unstarted: IconCircle,
-  started: IconCircleHalf2,
-  completed: IconCircleCheck,
-  cancelled: IconCircleX,
-} as const;
-
-export function GroupIcon({
-  group,
-  color,
-  size = 16,
-}: {
-  group: keyof typeof GROUP_ICONS;
-  color: string;
-  size?: number;
-}) {
-  const Icon = GROUP_ICONS[group];
-  return <Icon size={size} stroke={1.75} color={colorVar(color, 5)} style={{ flexShrink: 0 }} />;
-}
 
 /** One of the curated type icons. */
 export function IconPicker({
@@ -258,7 +229,7 @@ function MappingForm({
         );
       })}
       {error && (
-        <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+        <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
           {error}
         </Alert>
       )}
@@ -280,7 +251,7 @@ export function ConfirmDialog({
   title,
   children,
   confirmLabel,
-  color = "red",
+  color = "danger",
   pending,
   error,
   onClose,
@@ -302,7 +273,7 @@ export function ConfirmDialog({
       <Stack gap="md">
         {children}
         {error && (
-          <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+          <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
             {error}
           </Alert>
         )}

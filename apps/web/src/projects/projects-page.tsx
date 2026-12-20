@@ -22,6 +22,7 @@ import {
   IconChevronDown,
   IconChevronRight,
   IconDots,
+  IconInfoCircle,
   IconPencil,
   IconPlus,
   IconTrash,
@@ -86,7 +87,7 @@ export function ProjectsPage() {
         )}
       </Group>
       {archive.error && (
-        <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+        <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
           {archive.error.message}
         </Alert>
       )}
@@ -125,7 +126,6 @@ export function ProjectsPage() {
         <Stack gap="xs">
           <Button
             variant="subtle"
-            color="gray"
             justify="flex-start"
             leftSection={
               showArchive ? <IconChevronDown size={16} /> : <IconChevronRight size={16} />
@@ -193,7 +193,7 @@ function ProjectRow({
                 </Text>
               </Link>
               {archived && (
-                <Badge variant="light" color="gray">
+                <Badge variant="light" color="info" leftSection={<IconInfoCircle size={14} />}>
                   {t("projects.archived")}
                 </Badge>
               )}
@@ -207,7 +207,7 @@ function ProjectRow({
         {canWrite && (
           <Menu position="bottom-end" withinPortal>
             <Menu.Target>
-              <ActionIcon variant="subtle" color="gray" aria-label={t("projects.actions")}>
+              <ActionIcon variant="subtle" aria-label={t("projects.actions")}>
                 <IconDots size={18} />
               </ActionIcon>
             </Menu.Target>
@@ -221,7 +221,7 @@ function ProjectRow({
               >
                 {archived ? t("projects.restore") : t("projects.archive")}
               </Menu.Item>
-              <Menu.Item color="red" leftSection={<IconTrash size={14} />} onClick={onDelete}>
+              <Menu.Item leftSection={<IconTrash size={14} />} onClick={onDelete}>
                 {t("projects.delete")}
               </Menu.Item>
             </Menu.Dropdown>

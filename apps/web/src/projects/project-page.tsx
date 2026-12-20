@@ -26,11 +26,13 @@ import {
 } from "@mantine/core";
 import { useHotkeys } from "@mantine/hooks";
 import {
+  IconAlertTriangle,
   IconArchive,
   IconArchiveOff,
   IconChevronDown,
   IconChevronRight,
   IconDots,
+  IconInfoCircle,
   IconPencil,
   IconPlus,
   IconSearch,
@@ -56,6 +58,7 @@ import {
   type WorkItem,
 } from "../structure/shared.tsx";
 import { CreateWorkItemModal } from "../work-items/create-modal.tsx";
+import listClasses from "../work-items/list.module.css";
 import { useCreateWorkItem, useUpdateWorkItem } from "../work-items/mutations.ts";
 import { WorkItemRow } from "../work-items/row.tsx";
 import { AddExistingModal } from "./add-existing.tsx";
@@ -132,7 +135,12 @@ export function ProjectPage({ projectId }: { projectId: string }) {
       </Group>
     );
   }
-  if (project.isError) return <Alert color="red">{t("projects.notFound")}</Alert>;
+  if (project.isError)
+    return (
+      <Alert color="danger" icon={<IconAlertTriangle size={14} />}>
+        {t("projects.notFound")}
+      </Alert>
+    );
 
   const data = project.data;
   const expanded = showDescription ?? data.workItemCount === 0;
@@ -158,7 +166,7 @@ export function ProjectPage({ projectId }: { projectId: string }) {
   return (
     <Stack gap="md">
       {archived && (
-        <Alert color="gray" icon={<IconArchive size={16} />} title={t("projects.archivedBanner")}>
+        <Alert color="info" icon={<IconArchive size={16} />} title={t("projects.archivedBanner")}>
           <Group justify="space-between">
             <Text size="sm">{t("projects.archivedBannerBody")}</Text>
             {canWrite && (
@@ -184,7 +192,7 @@ export function ProjectPage({ projectId }: { projectId: string }) {
             </Title>
             <ProjectStatusBadge status={data.status} />
             {archived && (
-              <Badge variant="light" color="gray">
+              <Badge variant="light" color="info" leftSection={<IconInfoCircle size={14} />}>
                 {t("projects.archived")}
               </Badge>
             )}
@@ -194,17 +202,22 @@ export function ProjectPage({ projectId }: { projectId: string }) {
             <ProgressBar counts={data.counts} />
           </Box>
         </Stack>
-        <Group gap="xs" wrap="nowrap">
+        <Group className={listClasses.actions} gap={6}>
           {writable && (
             <>
               <Button
                 variant="default"
+                classNames={{ section: listClasses.actionIcon }}
                 leftSection={<IconSearch size={14} />}
                 onClick={() => setAdding(true)}
               >
                 {t("projects.addExisting")}
               </Button>
-              <Button leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)}>
+              <Button
+                classNames={{ section: listClasses.actionIcon }}
+                leftSection={<IconPlus size={16} />}
+                onClick={() => setCreating(true)}
+              >
                 {t("workItems.new")}
               </Button>
             </>
@@ -228,11 +241,7 @@ export function ProjectPage({ projectId }: { projectId: string }) {
                     {t("projects.archive")}
                   </Menu.Item>
                 )}
-                <Menu.Item
-                  color="red"
-                  leftSection={<IconTrash size={14} />}
-                  onClick={() => setDeleting(true)}
-                >
+                <Menu.Item leftSection={<IconTrash size={14} />} onClick={() => setDeleting(true)}>
                   {t("projects.delete")}
                 </Menu.Item>
               </Menu.Dropdown>
@@ -245,7 +254,6 @@ export function ProjectPage({ projectId }: { projectId: string }) {
         <Stack gap={4}>
           <Button
             variant="subtle"
-            color="gray"
             size="compact-sm"
             justify="flex-start"
             style={{ alignSelf: "flex-start" }}
@@ -265,7 +273,7 @@ export function ProjectPage({ projectId }: { projectId: string }) {
           <Loader size="sm" />
         </Group>
       )}
-      {items.isError && <Text c="red">{t("errors.generic")}</Text>}
+      {items.isError && <Text>{t("errors.generic")}</Text>}
       {items.data && groups.active.length === 0 && groups.archived.length === 0 && (
         <Text c="dimmed">{t("projects.noWorkItems")}</Text>
       )}
@@ -280,7 +288,6 @@ export function ProjectPage({ projectId }: { projectId: string }) {
             <Button
               size="compact-xs"
               variant="subtle"
-              color="gray"
               onClick={() => setShowArchivedAreas((s) => !s)}
             >
               {showArchivedAreas
@@ -371,11 +378,10 @@ function AreaGroup({
   };
 
   const rows = (list: WorkItem[]) =>
-    list.map((item, index) => (
+    list.map((item) => (
       <WorkItemRow
         key={item.id}
         item={item}
-        first={index === 0}
         subAreas={area.subAreas}
         writable={writable}
         showProject={false}
@@ -387,7 +393,7 @@ function AreaGroup({
     ));
 
   return (
-    <Box>
+    <Box className={listClasses.groups}>
       <Group justify="space-between" wrap="nowrap" mb={4} gap="md">
         <Group gap="xs" wrap="nowrap" style={{ minWidth: 0 }}>
           <AreaIcon area={area} />
@@ -397,7 +403,7 @@ function AreaGroup({
             </Text>
           </AreaLink>
           <KeyBadge areaKey={area.key} color={area.color} />
-          <Text size="sm" c="dimmed">
+          <Text size="sm" c="dimmed" style={{ fontVariantNumeric: "tabular-nums" }}>
             {items.length}
           </Text>
         </Group>
@@ -408,38 +414,31 @@ function AreaGroup({
       <Paper withBorder radius="md">
         {rows(open)}
         {done.length > 0 && (
-          <Box
-            style={{
-              borderTop: open.length ? "1px solid var(--mantine-color-default-border)" : undefined,
-            }}
-          >
+          <Box className={open.length ? listClasses.separator : undefined}>
             <UnstyledButton
               px="sm"
-              py={6}
+              py={2}
               c="dimmed"
               aria-expanded={showDone}
               onClick={() => setShowDone((s) => !s)}
             >
               <Group gap={4}>
                 {showDone ? <IconChevronDown size={14} /> : <IconChevronRight size={14} />}
-                <Text size="sm">{t("projects.doneCount", { count: done.length })}</Text>
+                <Text size="sm" style={{ fontVariantNumeric: "tabular-nums" }}>
+                  {t("projects.doneCount", { count: done.length })}
+                </Text>
               </Group>
             </UnstyledButton>
             <Collapse expanded={showDone}>
-              <Box style={{ borderTop: "1px solid var(--mantine-color-default-border)" }}>
-                {rows(done)}
-              </Box>
+              <Box className={listClasses.separator}>{rows(done)}</Box>
             </Collapse>
           </Box>
         )}
         {writable && (
-          <Box
-            px="sm"
-            py={6}
-            style={{ borderTop: "1px solid var(--mantine-color-default-border)" }}
-          >
+          <Box px="sm" py={2} className={listClasses.separator}>
             {quick ? (
               <TextInput
+                variant="quiet"
                 size="sm"
                 data-autofocus
                 autoFocus

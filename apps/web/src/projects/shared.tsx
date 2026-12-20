@@ -8,14 +8,16 @@ import {
   STATUS_GROUP_COLORS,
   STATUS_GROUPS,
 } from "@leeroy/core";
-import { Badge, Group, Progress, Text, Tooltip } from "@mantine/core";
+import { Badge, Group, Text, Tooltip } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import type { InferResponseType } from "hono/client";
+import type { CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
 import { useFormat } from "../i18n/format.ts";
 import { useWorkspaceId } from "../routes/workspaces.tsx";
 import { colorVar, ok, queryKeys } from "../structure/shared.tsx";
+import classes from "./progress-bar.module.css";
 
 type ListProjects = (typeof api.workspaces)[":workspaceId"]["projects"]["$get"];
 export type Project = Extract<InferResponseType<ListProjects>, unknown[]>[number];
@@ -69,7 +71,7 @@ export function useProject(projectId: string) {
 export function ProjectStatusBadge({ status }: { status: ProjectStatus }) {
   const { t } = useTranslation();
   return (
-    <Badge variant="light" color={projectStatusColor[status]}>
+    <Badge variant="light" bg={colorVar(projectStatusColor[status], 2)}>
       {t(`projectStatus.${status}`)}
     </Badge>
   );
@@ -91,25 +93,29 @@ export function ProgressBar({
   const sections = STATUS_GROUPS.filter((group) => group !== "cancelled" && counts[group] > 0);
   return (
     <Group gap="sm" wrap="nowrap" style={{ minWidth: 0 }}>
-      <Progress.Root
-        size="sm"
-        style={{ flex: 1, minWidth: 60 }}
+      <div
+        className={classes.bar}
+        role="img"
         aria-label={
           total === 0 ? t("projects.progressNone") : t("projects.progress", { done, total })
         }
       >
         {sections.map((group) => (
           <Tooltip key={group} label={`${t(`statusGroups.${group}`)}: ${counts[group]}`}>
-            <Progress.Section
-              value={(counts[group] / Math.max(total, 1)) * 100}
-              color={colorVar(
-                STATUS_GROUP_COLORS[group],
-                STATUS_GROUP_COLORS[group] === "dark" ? 3 : 6,
-              )}
+            <div
+              className={classes.segment}
+              data-group={group}
+              style={
+                {
+                  flexGrow: counts[group],
+                  flexBasis: 0,
+                  "--segment": colorVar(STATUS_GROUP_COLORS[group], 7),
+                } as CSSProperties
+              }
             />
           </Tooltip>
         ))}
-      </Progress.Root>
+      </div>
       {withText && (
         <Text size="xs" c="dimmed" style={{ flexShrink: 0 }}>
           {total === 0 ? t("projects.progressNone") : t("projects.progress", { done, total })}
@@ -142,7 +148,12 @@ export function ProjectDates({ project }: { project: Project }) {
       )}
       {project.targetDate && (
         <Tooltip label={t("projects.targetOverdue")} disabled={!overdue}>
-          <Text size="xs" c={overdue ? "red" : "dimmed"} fw={overdue ? 600 : undefined}>
+          <Text
+            size="xs"
+            c={overdue ? "black" : "dimmed"}
+            bg={overdue ? "warning" : "transparent"}
+            fw={overdue ? 600 : undefined}
+          >
             {calendarDate(project.targetDate)}
           </Text>
         </Tooltip>

@@ -6,13 +6,12 @@ import {
   Group,
   Loader,
   Paper,
-  ScrollArea,
   Stack,
   Table,
   Text,
   Title,
 } from "@mantine/core";
-import { IconArchiveOff, IconArrowLeft } from "@tabler/icons-react";
+import { IconAlertTriangle, IconArchiveOff, IconArrowLeft } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
@@ -29,6 +28,8 @@ import {
   useArea,
   useWorkItemTypes,
 } from "../structure/shared.tsx";
+import classes from "./archive-page.module.css";
+import { Identifier } from "./identifier.tsx";
 import { useArchiveWorkItem } from "./mutations.ts";
 
 export function WorkItemArchivePage({ areaId }: { areaId: string }) {
@@ -59,8 +60,18 @@ export function WorkItemArchivePage({ areaId }: { areaId: string }) {
       </Group>
     );
   }
-  if (area.isError) return <Alert color="red">{t("areas.notFound")}</Alert>;
-  if (items.isError || types.isError) return <Alert color="red">{t("errors.generic")}</Alert>;
+  if (area.isError)
+    return (
+      <Alert color="danger" icon={<IconAlertTriangle size={14} />}>
+        {t("areas.notFound")}
+      </Alert>
+    );
+  if (items.isError || types.isError)
+    return (
+      <Alert color="danger" icon={<IconAlertTriangle size={14} />}>
+        {t("errors.generic")}
+      </Alert>
+    );
 
   const writable = canWrite && area.data.archivedAt === null;
   const open = (workItemId: string) =>
@@ -76,6 +87,7 @@ export function WorkItemArchivePage({ areaId }: { areaId: string }) {
   return (
     <Stack gap="md">
       <Anchor
+        mih={{ base: 40, sm: 0 }}
         component="button"
         type="button"
         size="sm"
@@ -104,65 +116,71 @@ export function WorkItemArchivePage({ areaId }: { areaId: string }) {
         <Text c="dimmed">{t("areas.workItemArchiveEmpty")}</Text>
       ) : (
         <Paper withBorder radius="md">
-          <ScrollArea>
-            <Table verticalSpacing="xs" miw={560}>
-              <Table.Thead>
-                <Table.Tr>
-                  <Table.Th>{t("workItems.identifier")}</Table.Th>
-                  <Table.Th>{t("workItems.title")}</Table.Th>
-                  <Table.Th>{t("workItems.status")}</Table.Th>
-                  <Table.Th>{t("areas.archivedAt")}</Table.Th>
-                  {writable && <Table.Th />}
-                </Table.Tr>
-              </Table.Thead>
-              <Table.Tbody>
-                {rows.map((item) => {
-                  const type = types.data.find((x) => x.id === item.typeId);
-                  const status = type?.statuses.find((s) => s.id === item.statusId);
-                  return (
-                    <Table.Tr key={item.id}>
-                      <Table.Td style={{ whiteSpace: "nowrap" }}>
-                        <Group gap="xs" wrap="nowrap">
-                          {type && <TypeIcon type={type} />}
-                          <Text size="xs" c="dimmed" style={{ fontVariantNumeric: "tabular-nums" }}>
-                            {item.identifier}
-                          </Text>
-                        </Group>
-                      </Table.Td>
+          <Table
+            className={classes.archive}
+            styles={{ table: { fontVariantNumeric: "normal" } }}
+            verticalSpacing={5}
+          >
+            <Table.Thead>
+              <Table.Tr>
+                <Table.Th>{t("workItems.identifier")}</Table.Th>
+                <Table.Th>{t("workItems.title")}</Table.Th>
+                <Table.Th>{t("workItems.status")}</Table.Th>
+                <Table.Th>{t("areas.archivedAt")}</Table.Th>
+                {writable && <Table.Th />}
+              </Table.Tr>
+            </Table.Thead>
+            <Table.Tbody>
+              {rows.map((item) => {
+                const type = types.data.find((x) => x.id === item.typeId);
+                const status = type?.statuses.find((s) => s.id === item.statusId);
+                return (
+                  <Table.Tr key={item.id}>
+                    <Table.Td style={{ whiteSpace: "nowrap" }}>
+                      <Group gap="xs" wrap="nowrap">
+                        {type && <TypeIcon type={type} />}
+                        <Text size="xs" c="dimmed">
+                          <Identifier value={item.identifier} />
+                        </Text>
+                      </Group>
+                    </Table.Td>
+                    <Table.Td>
+                      <Anchor
+                        component="button"
+                        type="button"
+                        size="sm"
+                        ta="left"
+                        onClick={() => open(item.id)}
+                      >
+                        {item.title}
+                      </Anchor>
+                    </Table.Td>
+                    <Table.Td>{status && <StatusLabel status={status} />}</Table.Td>
+                    <Table.Td style={{ whiteSpace: "nowrap" }}>
+                      <Text size="sm" style={{ fontVariantNumeric: "tabular-nums" }}>
+                        {item.archivedAt ? dateTime(item.archivedAt) : "–"}
+                      </Text>
+                    </Table.Td>
+                    {writable && (
                       <Table.Td>
-                        <Anchor
-                          component="button"
-                          type="button"
-                          size="sm"
-                          ta="left"
-                          onClick={() => open(item.id)}
+                        <Button
+                          classNames={{ label: classes.restoreLabel, section: classes.restoreIcon }}
+                          aria-label={t("workItems.restore")}
+                          size="compact-sm"
+                          variant="default"
+                          leftSection={<IconArchiveOff size={14} />}
+                          loading={restore.isPending && restore.variables?.id === item.id}
+                          onClick={() => restore.mutate({ id: item.id, archive: false })}
                         >
-                          {item.title}
-                        </Anchor>
+                          {t("workItems.restore")}
+                        </Button>
                       </Table.Td>
-                      <Table.Td>{status && <StatusLabel status={status} />}</Table.Td>
-                      <Table.Td style={{ whiteSpace: "nowrap" }}>
-                        <Text size="sm">{item.archivedAt ? dateTime(item.archivedAt) : "–"}</Text>
-                      </Table.Td>
-                      {writable && (
-                        <Table.Td>
-                          <Button
-                            size="compact-sm"
-                            variant="default"
-                            leftSection={<IconArchiveOff size={14} />}
-                            loading={restore.isPending && restore.variables?.id === item.id}
-                            onClick={() => restore.mutate({ id: item.id, archive: false })}
-                          >
-                            {t("workItems.restore")}
-                          </Button>
-                        </Table.Td>
-                      )}
-                    </Table.Tr>
-                  );
-                })}
-              </Table.Tbody>
-            </Table>
-          </ScrollArea>
+                    )}
+                  </Table.Tr>
+                );
+              })}
+            </Table.Tbody>
+          </Table>
         </Paper>
       )}
     </Stack>

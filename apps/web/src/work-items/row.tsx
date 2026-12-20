@@ -1,7 +1,15 @@
 /** One work item as a row of a list (area page, project page). */
+import { addDays } from "@leeroy/core";
 import { ActionIcon, Box, Group, Menu, Text, useMantineTheme } from "@mantine/core";
 import { useMediaQuery } from "@mantine/hooks";
-import { IconArchive, IconBan, IconDots, IconX } from "@tabler/icons-react";
+import {
+  IconAlertTriangle,
+  IconArchive,
+  IconBan,
+  IconClock,
+  IconDots,
+  IconX,
+} from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { useFormat } from "../i18n/format.ts";
 import { ProjectIcon, todayDate, useProjects } from "../projects/shared.tsx";
@@ -15,13 +23,14 @@ import {
   useWorkItemTypes,
   type WorkItem,
 } from "../structure/shared.tsx";
-import { AssigneeMenu, PriorityMenu, StatusMenu, WeightBadge } from "./inline.tsx";
+import { Identifier } from "./identifier.tsx";
+import { AssigneeMenu, PriorityMenu, StatusMenu, SubAreaBadge, WeightBadge } from "./inline.tsx";
 import { MobileRowContent } from "./mobile-row.tsx";
 import { useArchiveWorkItem, useUpdateWorkItem } from "./mutations.ts";
+import classes from "./row.module.css";
 
 export function WorkItemRow({
   item,
-  first,
   subAreas = [],
   writable,
   showProject = true,
@@ -30,8 +39,6 @@ export function WorkItemRow({
   onRemoveFromProject,
 }: {
   item: WorkItem;
-  /** The first row of a list has no top border. */
-  first: boolean;
   subAreas?: SubArea[];
   writable: boolean;
   /** The project page leaves the project out: every row has it. */
@@ -69,32 +76,31 @@ export function WorkItemRow({
           (p) => p.id === item.projectId,
         )
       : undefined;
-  const overdue =
-    item.dueDate !== null &&
-    item.dueDate < todayDate() &&
-    !["completed", "cancelled"].includes(status.group);
   const archivable = status.group === "completed" || status.group === "cancelled";
+  const deadline = archivable ? null : item.dueDate;
+  const today = deadline && todayDate();
+  const overdue = deadline && today && deadline < today;
+  const dueSoon = deadline && today && deadline <= addDays(today, 1);
   const labelById = new Map((labels.data ?? []).map((l) => [l.id, l]));
 
   return (
     <Group
+      className={classes.row}
       role="button"
       tabIndex={0}
       gap="sm"
       wrap="nowrap"
       px="sm"
-      py={8}
-      {...(depth > 0 && { pl: `calc(var(--mantine-spacing-sm) + ${depth * 20}px)` })}
+      py={5}
+      {...(depth > 0 && {
+        pl: `calc(var(--mantine-spacing-sm) + ${Math.min(depth * 20, mobile ? 40 : 160)}px)`,
+      })}
       onClick={onOpen}
       onKeyDown={(e) => {
         if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
           e.preventDefault();
           onOpen();
         }
-      }}
-      style={{
-        cursor: "pointer",
-        borderTop: first ? undefined : "1px solid var(--mantine-color-default-border)",
       }}
     >
       {mobile ? (
@@ -108,13 +114,8 @@ export function WorkItemRow({
       ) : (
         <>
           <TypeIcon type={type} />
-          <Text
-            size="xs"
-            c="dimmed"
-            w={64}
-            style={{ flexShrink: 0, fontVariantNumeric: "tabular-nums" }}
-          >
-            {item.identifier}
+          <Text size="xs" c="dimmed" w={64} style={{ flexShrink: 0 }}>
+            <Identifier value={item.identifier} />
           </Text>
           <Text size="sm" style={{ flex: 1, minWidth: 0 }} truncate>
             {item.title}
@@ -123,7 +124,7 @@ export function WorkItemRow({
             <Text
               size="xs"
               c="dimmed"
-              style={{ flexShrink: 0 }}
+              style={{ flexShrink: 0, fontVariantNumeric: "tabular-nums" }}
               title={t("relations.progress", {
                 done: item.childCompletedCount,
                 total: item.childCount,
@@ -135,17 +136,23 @@ export function WorkItemRow({
           {item.blocked && (
             <IconBan
               size={14}
-              color="var(--mantine-color-orange-6)"
+              color="var(--cc-ink)"
               aria-label={t("relations.blockedIcon")}
               style={{ flexShrink: 0 }}
             >
               <title>{t("relations.blockedIcon")}</title>
             </IconBan>
           )}
-          <Group gap={6} wrap="nowrap" visibleFrom="md">
+          <Group
+            gap={6}
+            wrap="nowrap"
+            visibleFrom="md"
+            maw="20%"
+            style={{ minWidth: 0, overflow: "hidden" }}
+          >
             {item.labelIds.map((id) => {
               const label = labelById.get(id);
-              return label ? <LabelBadge key={id} label={label} /> : null;
+              return label ? <LabelBadge compact key={id} label={label} /> : null;
             })}
           </Group>
           {project && (
@@ -159,33 +166,35 @@ export function WorkItemRow({
             </Group>
           )}
           {sub && (
-            <Text
-              size="xs"
-              {...(sub.archivedAt && { c: "dimmed" })}
-              visibleFrom="md"
-              truncate
-              maw={120}
-            >
-              {sub.name}
-              {sub.archivedAt ? ` (${t("areas.archived")})` : ""}
-            </Text>
-          )}
-          {weight && (
-            <Box visibleFrom="md">
-              <WeightBadge label={weight.label} />
+            <Box visibleFrom="md" style={{ minWidth: 0 }}>
+              <SubAreaBadge
+                name={sub.archivedAt ? `${sub.name} (${t("areas.archived")})` : sub.name}
+                archived={sub.archivedAt !== null}
+              />
             </Box>
           )}
-          {item.dueDate && (
-            <Text
-              size="xs"
-              c={overdue ? "red" : "dimmed"}
-              fw={overdue ? 600 : undefined}
-              visibleFrom="sm"
-              style={{ flexShrink: 0 }}
-            >
-              {calendarDate(item.dueDate)}
-            </Text>
-          )}
+          <Box visibleFrom="md" miw={60}>
+            {weight && scale && <WeightBadge label={weight.label} scale={scale.name} />}
+          </Box>
+          <Box w={108} style={{ flexShrink: 0 }}>
+            {item.dueDate && (
+              <Text
+                size="xs"
+                c={overdue ? "black" : "dimmed"}
+                ta="right"
+                style={{ fontVariantNumeric: "tabular-nums" }}
+                fw={overdue ? 600 : undefined}
+                visibleFrom="sm"
+              >
+                {overdue ? (
+                  <IconAlertTriangle size={14} style={{ verticalAlign: "middle" }} />
+                ) : dueSoon ? (
+                  <IconClock size={14} style={{ verticalAlign: "middle" }} />
+                ) : null}{" "}
+                {calendarDate(item.dueDate)}
+              </Text>
+            )}
+          </Box>
           <Box visibleFrom="sm">
             <PriorityMenu
               value={item.priority}
@@ -193,12 +202,14 @@ export function WorkItemRow({
               onChange={(priority) => update.mutate({ id: item.id, patch: { priority } })}
             />
           </Box>
-          <StatusMenu
-            statuses={type.statuses}
-            value={item.statusId}
-            disabled={!writable}
-            onChange={(statusId) => update.mutate({ id: item.id, patch: { statusId } })}
-          />
+          <Box w={124} style={{ flexShrink: 0, minWidth: 0 }}>
+            <StatusMenu
+              statuses={type.statuses}
+              value={item.statusId}
+              disabled={!writable}
+              onChange={(statusId) => update.mutate({ id: item.id, patch: { statusId } })}
+            />
+          </Box>
           <AssigneeMenu
             members={members.data ?? []}
             value={item.assigneeId}
@@ -212,8 +223,7 @@ export function WorkItemRow({
           <Menu.Target>
             <ActionIcon
               variant="subtle"
-              color="gray"
-              size="sm"
+              size={mobile ? 40 : "sm"}
               aria-label={t("areas.actions")}
               onClick={(e) => e.stopPropagation()}
               onKeyDown={(e) => e.stopPropagation()}

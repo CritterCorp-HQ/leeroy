@@ -1,5 +1,6 @@
 /** The public intake form (docs/domain/intake.md): also the live preview in the owner's dialog. */
 import { Alert, Button, Stack, Text, Textarea, TextInput, Title } from "@mantine/core";
+import { IconAlertTriangle } from "@tabler/icons-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { MarkdownText } from "../structure/markdown.tsx";
@@ -52,7 +53,11 @@ export function IntakeForm({
       </Stack>
     );
   if (result?.kind === "unavailable")
-    return <Alert color="orange">{t("intakePublic.unavailable")}</Alert>;
+    return (
+      <Alert color="warning" icon={<IconAlertTriangle size={14} />}>
+        {t("intakePublic.unavailable")}
+      </Alert>
+    );
 
   const fieldError = (key: string) =>
     result?.kind === "invalid" && result.fields[key]
@@ -128,11 +133,15 @@ export function IntakeForm({
           />
         </div>
         {result?.kind === "rate_limited" && (
-          <Alert color="orange">
+          <Alert color="warning" icon={<IconAlertTriangle size={14} />}>
             {t("intakePublic.rateLimited", { time: formatWait(result.retryAfterSeconds, t) })}
           </Alert>
         )}
-        {result?.kind === "failed" && <Alert color="red">{t("intakePublic.failed")}</Alert>}
+        {result?.kind === "failed" && (
+          <Alert color="danger" icon={<IconAlertTriangle size={14} />}>
+            {t("intakePublic.failed")}
+          </Alert>
+        )}
         <Button type="submit" loading={busy} disabled={!onSubmit}>
           {t("intakePublic.send")}
         </Button>

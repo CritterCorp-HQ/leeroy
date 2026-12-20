@@ -72,9 +72,9 @@ export function IntakePage() {
   return (
     <Box mih="100vh" py="xl">
       <Container size={560}>
-        <Paper withBorder p="xl" radius="md">
+        <Paper withBorder p={{ base: "md", sm: "xl" }} radius="md">
           {form.isPending ? (
-            <Loader />
+            <Loader size="sm" />
           ) : config ? (
             <IntakeForm config={config} onSubmit={submit} />
           ) : (

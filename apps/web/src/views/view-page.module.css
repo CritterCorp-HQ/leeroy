@@ -1,0 +1,16 @@
+/* The icon sits in the middle of its segment, selected or not. */
+.layoutLabel {
+  display: grid;
+  place-items: center;
+  line-height: 1;
+}
+
+@media (width < 48em) {
+  .heading button,
+  .tools button,
+  .tools input,
+  .layoutLabel {
+    min-height: 40px;
+    min-width: 40px;
+  }
+}

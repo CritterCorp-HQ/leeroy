@@ -88,7 +88,6 @@ export function LabelsPage() {
                       <Group gap={4} justify="flex-end" wrap="nowrap">
                         <ActionIcon
                           variant="subtle"
-                          color="gray"
                           aria-label={t("labels.edit")}
                           onClick={() => setEditing(label)}
                         >
@@ -96,7 +95,6 @@ export function LabelsPage() {
                         </ActionIcon>
                         <ActionIcon
                           variant="subtle"
-                          color="red"
                           aria-label={t("labels.delete")}
                           onClick={() => setDeleting(label)}
                         >
@@ -127,7 +125,7 @@ export function LabelsPage() {
         <Stack gap="md">
           <Text size="sm">{t("labels.deleteBody", { count: deleting?.workItemCount ?? 0 })}</Text>
           {remove.isError && (
-            <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+            <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
               {remove.error.message}
             </Alert>
           )}
@@ -136,7 +134,7 @@ export function LabelsPage() {
               {t("common.cancel")}
             </Button>
             <Button
-              color="red"
+              color="danger"
               loading={remove.isPending}
               onClick={() => deleting && remove.mutate(deleting)}
             >
@@ -213,7 +211,7 @@ function LabelDialog({ label, onClose }: { label?: Label | undefined; onClose: (
             onChange={(e) => setDescription(e.currentTarget.value)}
           />
           {save.isError && (
-            <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+            <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
               {save.error.message}
             </Alert>
           )}

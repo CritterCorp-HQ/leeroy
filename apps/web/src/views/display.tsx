@@ -3,6 +3,9 @@ import { GROUP_BYS, ORDER_BYS, SUB_ITEM_MODES, type ViewDisplay } from "@leeroy/
 import { Button, Popover, SegmentedControl, Select, Stack, Switch, Text } from "@mantine/core";
 import { IconAdjustmentsHorizontal, IconLayoutKanban, IconList } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
+import controls from "../theme.module.css";
+import { quietBorder } from "../theme.ts";
+import classes from "./view-page.module.css";
 
 export function LayoutSwitch({
   value,
@@ -14,6 +17,8 @@ export function LayoutSwitch({
   const { t } = useTranslation();
   return (
     <SegmentedControl
+      styles={{ root: { border: quietBorder }, indicator: { borderWidth: 1 } }}
+      classNames={{ label: classes.layoutLabel }}
       size="xs"
       value={value}
       onChange={(next) => onChange(next as ViewDisplay["layout"])}
@@ -46,13 +51,20 @@ export function DisplayMenu({
   return (
     <Popover position="bottom-end" width={280} withinPortal shadow="md">
       <Popover.Target>
-        <Button variant="default" size="xs" leftSection={<IconAdjustmentsHorizontal size={14} />}>
+        <Button
+          className={controls.quiet}
+          style={{ border: quietBorder }}
+          variant="default"
+          size="xs"
+          leftSection={<IconAdjustmentsHorizontal size={14} />}
+        >
           {t("views.display")}
         </Button>
       </Popover.Target>
       <Popover.Dropdown>
         <Stack gap="sm">
           <Select
+            variant="quiet"
             label={t("views.groupBy")}
             value={display.groupBy}
             onChange={(value) => value && set("groupBy", value as ViewDisplay["groupBy"])}
@@ -61,6 +73,7 @@ export function DisplayMenu({
             comboboxProps={{ withinPortal: false }}
           />
           <Select
+            variant="quiet"
             label={t("views.orderBy")}
             value={display.orderBy}
             onChange={(value) => value && set("orderBy", value as ViewDisplay["orderBy"])}

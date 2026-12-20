@@ -29,6 +29,8 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
 import { useWorkspaceId } from "../routes/workspaces.tsx";
+import classes from "../theme.module.css";
+import { quietBorder } from "../theme.ts";
 import { colorVar, type Label, ok, queryKeys, useAccess, useLabels } from "./shared.tsx";
 
 /** One of the 12 colors, or none (gray). */
@@ -189,7 +191,6 @@ export function EmojiInput({
         {value && (
           <ActionIcon
             variant="subtle"
-            color="gray"
             aria-label={t("emoji.remove")}
             onClick={() => onChange(null)}
           >
@@ -202,16 +203,18 @@ export function EmojiInput({
 }
 
 export function LabelBadge({
+  compact,
   label,
   onRemove,
 }: {
+  compact?: boolean;
   label: Pick<Label, "name" | "color">;
   onRemove?: () => void;
 }) {
   return (
     <Badge
-      variant="light"
-      color={label.color ?? "gray"}
+      variant={compact ? "compact" : "light"}
+      bg={colorVar(label.color, 2)}
       tt="none"
       fw={500}
       rightSection={
@@ -235,10 +238,12 @@ export function LabelBadge({
 
 /** Choose labels of the workspace; editors can create a new one from what they typed. */
 export function LabelPicker({
+  quiet = false,
   value,
   onChange,
   disabled,
 }: {
+  quiet?: boolean;
   value: string[];
   onChange: (value: string[]) => void;
   disabled?: boolean;
@@ -281,15 +286,16 @@ export function LabelPicker({
     <Popover opened={opened} onChange={setOpened} withinPortal position="bottom-start" width={260}>
       <Popover.Target>
         <UnstyledButton
+          className={quiet ? classes.quiet : undefined}
           disabled={disabled}
           onClick={() => setOpened((o) => !o)}
           aria-label={t("labels.choose")}
           style={{
             width: "100%",
             minHeight: 36,
-            padding: "4px 8px",
-            border: "1px solid var(--mantine-color-default-border)",
-            borderRadius: "var(--mantine-radius-sm)",
+            padding: quiet ? "4px 8px" : "4px 12px",
+            border: quiet ? quietBorder : "var(--house-rule)",
+            borderRadius: quiet ? "var(--mantine-radius-sm)" : "var(--mantine-radius-default)",
           }}
         >
           {chosen.length === 0 ? (
@@ -299,7 +305,7 @@ export function LabelPicker({
           ) : (
             <Group gap={4}>
               {chosen.map((label) => (
-                <LabelBadge key={label.id} label={label} />
+                <LabelBadge compact={quiet} key={label.id} label={label} />
               ))}
             </Group>
           )}
@@ -366,11 +372,7 @@ export function LabelPicker({
               {t("labels.createNamed", { name: normalized })}
             </Button>
           )}
-          {create.isError && (
-            <Text c="red" size="xs">
-              {create.error.message}
-            </Text>
-          )}
+          {create.isError && <Text size="xs">{create.error.message}</Text>}
         </Stack>
       </Popover.Dropdown>
     </Popover>

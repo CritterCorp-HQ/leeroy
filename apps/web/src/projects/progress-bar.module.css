@@ -1,0 +1,14 @@
+/* Segments are solid in their status group's color; the gaps tell them apart. */
+.bar {
+  display: flex;
+  gap: 2px;
+  height: 8px;
+  flex: 1;
+  min-width: 60px;
+}
+
+.segment {
+  min-width: 4px;
+  border-radius: 2px;
+  background: var(--segment, var(--mantine-color-gray-7));
+}

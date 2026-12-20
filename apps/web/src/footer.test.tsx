@@ -1,14 +1,16 @@
 // @vitest-environment jsdom
+
 import { MantineProvider } from "@mantine/core";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { Footer } from "./footer.tsx";
+import { providerProps } from "./theme.ts";
 
 afterEach(cleanup);
 
 const renderFooter = (version?: string) =>
   render(
-    <MantineProvider env="test">
+    <MantineProvider {...providerProps} env="test">
       <Footer version={version} />
     </MantineProvider>,
   );

@@ -243,11 +243,8 @@ description) and list them for review instead of blocking on a question.
   fake `ImageVerifier`; the real policy and cosign only run in CI on `main`.
 - **Docs** are updated in the same change as the behaviour they describe. Hard-to-reverse
   decisions get an ADR in `docs/adr/`.
-- **Brand color: blue.** Blue is the primary color of Leeroy (`primaryColor: "blue"` in
-  `apps/web/src/theme.ts`, logo, favicon and apple-touch-icon in `apps/web/public/`,
-  [ADR 0104](adr/0104-primary-color-blue.md)). Each app of the suite has its own primary color, so
-  don't change it per app. Semantic colors (teal for available/enabled, red for errors, …) stay as
-  they are.
+- Follow the CritterCorp theme (ADR 0111). Ink on paper, light only, yellow accent. Use
+  success, warning, danger and info with icons and text. Preserve domain colours.
 - **UI language**: German first, English second. No hard-coded UI strings: add the key to
   `apps/web/src/i18n/de.ts` (grouped by screen, natural German, not a literal translation), the
   English text to `en.ts` (a missing key is a type error), and use `const { t } = useTranslation()`
