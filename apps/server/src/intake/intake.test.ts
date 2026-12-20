@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createAiClient } from "../ai/client.ts";
@@ -189,7 +190,11 @@ describe("managing intakes", () => {
 
 describe("the public surface", () => {
   it("shows only the form, with protective headers, and no workspace data", async () => {
-    const { create, visitor } = await setup();
+    const { create, visitor, world } = await setup();
+    const bytes = await readFile(new URL("../demo/avatars/fox.webp", import.meta.url));
+    const uploaded = await world.owner.put("/account/avatar", { image: bytes.toString("base64") });
+    expect(uploaded.status).toBe(200);
+    const { image } = await json<{ image: string }>(uploaded);
     const { intake } = await create({
       formEmoji: "🔥",
       formExplanation: "Beschreibe **kurz**.",
@@ -198,6 +203,7 @@ describe("the public surface", () => {
     });
     const res = await visitor().get(`/intake/${intake?.token}`);
     expect(res.status).toBe(200);
+    expect(await res.clone().text()).not.toContain(image);
     expect(await json(res)).toEqual({
       title: "Problem melden",
       emoji: "🔥",

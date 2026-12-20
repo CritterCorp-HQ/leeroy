@@ -128,29 +128,32 @@ export function workspaceRoutes({
               userId: users.id,
               name: users.name,
               email: users.email,
+              image: users.image,
               role: workspaceMembers.role,
             })
             .from(workspaceMembers)
             .innerJoin(users, eq(users.id, workspaceMembers.userId))
             .where(eq(workspaceMembers.workspaceId, c.get("workspace").id))
             .orderBy(asc(workspaceMembers.createdAt));
-          // E-mail addresses are for the UI only: a token gets the members without them.
-          type Member = Omit<(typeof rows)[number], "email"> & { email?: string };
+          // E-mail addresses and profile pictures are session UI fields.
+          type Member = Omit<(typeof rows)[number], "email" | "image"> & {
+            email?: string;
+            image?: string | null;
+          };
           const viaToken = c.get("token") !== undefined;
           const members: Member[] = viaToken
-            ? rows.map(({ email: _email, ...rest }) => rest)
+            ? rows.map(({ email: _email, image: _image, ...rest }) => rest)
             : rows;
           return c.json(members);
         },
       )
-      // Who can be assigned (owners and editors), for tokens too: names only, no email, no role
-      // (the MCP server resolves assignee names through it, LR-21).
+      // Who can be assigned (owners and editors). Tokens get IDs and names for MCP (LR-21).
       .get(
         "/:workspaceId/assignees",
         requireWorkspaceRole("viewer", "work_items:read"),
         async (c) => {
           const rows = await db
-            .select({ userId: users.id, name: users.name })
+            .select({ userId: users.id, name: users.name, image: users.image })
             .from(workspaceMembers)
             .innerJoin(users, eq(users.id, workspaceMembers.userId))
             .where(
@@ -160,7 +163,11 @@ export function workspaceRoutes({
               ),
             )
             .orderBy(asc(users.name), asc(users.id));
-          return c.json(rows);
+          type Assignee = Omit<(typeof rows)[number], "image"> & { image?: string | null };
+          const assignees: Assignee[] = c.get("token")
+            ? rows.map(({ image: _image, ...rest }) => rest)
+            : rows;
+          return c.json(assignees);
         },
       )
       .patch(

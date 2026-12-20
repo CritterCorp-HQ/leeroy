@@ -153,6 +153,13 @@ export const de = {
     },
   },
   account: {
+    avatar: {
+      title: "Profilbild",
+      upload: "Bild hochladen",
+      change: "Bild ändern",
+      remove: "Bild entfernen",
+      failed: "Das Profilbild konnte nicht gespeichert werden.",
+    },
     title: "Konto & Sicherheit",
     signedInAs: "Angemeldet als {{name}} ({{email}})",
     password: {

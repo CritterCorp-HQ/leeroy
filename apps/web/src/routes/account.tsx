@@ -21,6 +21,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { QRCodeSVG } from "qrcode.react";
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { AvatarSettings } from "../account/avatar-settings.tsx";
 import { api } from "../api.ts";
 import {
   changePassword,
@@ -73,6 +74,8 @@ export function AccountPage() {
           {t("account.signedInAs", { name: me.data.user.name, email: me.data.user.email })}
         </Text>
       )}
+
+      {me.data && <AvatarSettings user={me.data.user} />}
 
       <ChangePassword />
 

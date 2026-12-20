@@ -38,8 +38,13 @@ describe("seedDemo", () => {
     const main = workspaces[0];
     if (!main) throw new Error("no main workspace");
 
-    const members = (await (await owner.get(`/workspaces/${main.id}/members`)).json()) as unknown[];
-    expect(members).toHaveLength(2);
+    const members = (await (await owner.get(`/workspaces/${main.id}/members`)).json()) as {
+      name: string;
+      image: string | null;
+    }[];
+    expect(members).toHaveLength(4);
+    expect(members.filter(({ image }) => image?.includes("/avatar?v="))).toHaveLength(3);
+    expect(members).toContainEqual(expect.objectContaining({ name: "Jules", image: null }));
     const invitations = (await (
       await owner.get(`/workspaces/${main.id}/invitations`)
     ).json()) as unknown[];

@@ -12,6 +12,7 @@ import { type AiClient, createAiClient } from "./ai/client.ts";
 import { aiRoutes } from "./ai/routes.ts";
 import { apiTokenRoutes } from "./api-tokens/routes.ts";
 import type { Auth } from "./auth/auth.ts";
+import { avatarRoutes } from "./auth/avatars.ts";
 import { acceptInvitation, findOpenInvitation } from "./auth/invitations.ts";
 import { type ApiAccess, authMiddleware, type SessionEnv } from "./auth/middleware.ts";
 import { sessionRoutes, userAdminRoutes } from "./auth/routes.ts";
@@ -221,8 +222,17 @@ export function createApi({
         .innerJoin(workspaces, eq(workspaces.id, workspaceMembers.workspaceId))
         .where(eq(workspaceMembers.userId, user.id))
         .orderBy(workspaces.createdAt);
+      const [account] = await db
+        .select({ image: users.image })
+        .from(users)
+        .where(eq(users.id, user.id));
       // The version is only for signed-in users (the footer); the other routes here never carry it.
-      return c.json({ user, workspaces: memberships, singlePerson, version });
+      return c.json({
+        user: { ...user, image: account?.image ?? null },
+        workspaces: memberships,
+        singlePerson,
+        version,
+      });
     })
     // Security state of the signed-in user. Enabling, verifying and disabling 2FA go through
     // better-auth (`/api/auth/two-factor/*`, ADR 0021).
@@ -240,6 +250,7 @@ export function createApi({
     })
     // The user's own sessions (ADR 0024).
     .route("/account/sessions", sessionRoutes({ db, requireSession }))
+    .route("/", avatarRoutes({ db, requireSession }))
     // Public (ADR 0110): the intake form, reachable by anyone who has the link.
     .route("/intake", publicIntakeRoutes({ db, sourceLimiter }))
     .route("/admin", admin)

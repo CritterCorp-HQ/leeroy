@@ -151,6 +151,13 @@ export const en: Translation = {
     },
   },
   account: {
+    avatar: {
+      title: "Profile picture",
+      upload: "Upload picture",
+      change: "Change picture",
+      remove: "Remove picture",
+      failed: "The profile picture could not be saved.",
+    },
     title: "Account & security",
     signedInAs: "Signed in as {{name}} ({{email}})",
     password: {

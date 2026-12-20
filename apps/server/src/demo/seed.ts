@@ -3,6 +3,7 @@
  * so the data obeys the same rules as data a person enters. Only what the API cannot do (e.g.
  * state an import or a background job would leave) is written directly through `db`.
  */
+import { readFile } from "node:fs/promises";
 import { DEFAULT_DISPLAY, SINGLE_PERSON_MODE, STATUS_GROUP_COLORS } from "@leeroy/core";
 import { and, eq, sql } from "drizzle-orm";
 import type { Database } from "../db/client.ts";
@@ -41,7 +42,11 @@ export class InProcessClient implements ApiClient {
     }
     const res = await this.#app.request(
       `/api${path}`,
-      { method, headers, ...(body !== undefined && { body: JSON.stringify(body) }) },
+      {
+        method,
+        headers,
+        ...(body !== undefined && { body: JSON.stringify(body) }),
+      },
       { incoming: { socket: { remoteAddress: "127.0.0.1" } } },
     );
     for (const line of res.headers.getSetCookie()) {
@@ -94,6 +99,12 @@ export async function seedDemo({
     (await call<{ user: { id: string } }>(who, "GET", "/me")).user.id;
   await call(owner, "POST", "/auth/sign-up/email", dataset.owner);
 
+  const setAvatar = async (person: ApiClient, filename: string) => {
+    const bytes = await readFile(new URL(`./avatars/${filename}.webp`, import.meta.url));
+    await call(person, "PUT", "/account/avatar", { image: bytes.toString("base64") });
+  };
+  await setAvatar(owner, "fox");
+
   if (singlePerson) {
     // The account's workspace exists as soon as the app asks for it; the demo names it.
     const me = await call<{ workspaces: { id: string }[] }>(owner, "GET", "/me");
@@ -123,6 +134,22 @@ export async function seedDemo({
   await call(partner, "POST", `/invitations/${invite.url.split("/").pop()}/sign-up`, {
     ...dataset.partner,
   });
+  await setAvatar(partner, "otter");
+  for (const person of [
+    { name: "Mika", email: "mika@example.com", avatar: "rabbit" },
+    { name: "Jules", email: "jules@example.com" },
+  ]) {
+    const link = await call<{ url: string }>(owner, "POST", `/workspaces/${main.id}/invitations`, {
+      role: "viewer",
+    });
+    const member = client();
+    await call(member, "POST", `/invitations/${link.url.split("/").pop()}/sign-up`, {
+      name: person.name,
+      email: person.email,
+      password: dataset.partner.password,
+    });
+    if (person.avatar) await setAvatar(member, person.avatar);
+  }
   // The structure comes last: its work items are assigned to both members.
   await seedStructure({
     client: owner,

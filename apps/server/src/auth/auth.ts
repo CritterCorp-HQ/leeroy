@@ -147,6 +147,14 @@ function buildAuth(
     },
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
+        if (
+          ctx.path === "/update-user" &&
+          (ctx.body as { image?: unknown } | undefined)?.image !== undefined
+        ) {
+          throw new APIError("BAD_REQUEST", {
+            message: "Use account settings to change your profile picture.",
+          });
+        }
         // better-auth's own session list contains the secret tokens; ours (`/api/account/sessions`)
         // doesn't, so the built-in one is not reachable (ADR 0024).
         if (ctx.path === "/list-sessions") {
@@ -226,7 +234,7 @@ function buildAuth(
             if (n === 0) {
               // Two simultaneous first sign-ups both get here; the unique index
               // `users_one_instance_owner` lets only one of the inserts through.
-              return { data: { ...user, instanceRole: "owner" } };
+              return { data: { ...user, image: null, instanceRole: "owner" } };
             }
             const open = invitationToken && (await findOpenInvitation(db, invitationToken));
             if (!open || (open.email && open.email.toLowerCase() !== user.email.toLowerCase())) {
@@ -235,7 +243,7 @@ function buildAuth(
                 message: "Sign-up is closed. Ask for an invitation.",
               });
             }
-            return { data: { ...user, instanceRole: "member" } };
+            return { data: { ...user, image: null, instanceRole: "member" } };
           },
         },
       },

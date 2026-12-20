@@ -54,6 +54,20 @@ sent to the client; the list uses the row `id`. Idle for 7 days or older than 30
 
 **Sign-up is closed** once a user exists. The only way in is an invitation.
 
+### Profile pictures
+
+Account settings manage an instance-wide profile picture. The browser center-crops and
+encodes the upload as 256×256 WebP. The server checks PNG, JPEG or WebP signatures and limits
+uploads to 256 KiB after decoding the JSON base64 payload. PostgreSQL stores the bytes in
+`user_avatars`, which is account data under ADR 0027 and is deleted with the user. The account
+row carries the versioned URL.
+
+`GET /api/users/:userId/avatar?v=<updatedAt ms>` requires a session and either the same account
+or a shared workspace. An unavailable or inaccessible picture returns 404. Versioned responses
+use private immutable caching when the version matches. Older and unversioned URLs serve the
+current picture with private revalidation. API tokens and unauthenticated surfaces receive no
+picture URLs. The UI uses initials with a deterministic color when a picture is unavailable.
+
 ## Workspaces
 
 A workspace is the unit of sharing: the app's data lives in it, and people are members of it.

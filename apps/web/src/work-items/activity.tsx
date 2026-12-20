@@ -43,6 +43,7 @@ interface Actor {
   userId: string | null;
   viaToken: string | null;
   intakeId: string | null;
+  image?: string;
 }
 interface ItemValue {
   id: string;
@@ -118,7 +119,10 @@ function ActorAvatar({ actor }: { actor: Actor }) {
   } as const;
   const avatar =
     actor.kind === "member" ? (
-      <MemberAvatar member={{ name: actor.name }} size={24} />
+      <MemberAvatar
+        member={{ name: actor.name, userId: actor.userId, image: actor.image }}
+        size={24}
+      />
     ) : (
       <Avatar size={24} radius="xl" variant="light" color="gray">
         {icon[actor.kind]}

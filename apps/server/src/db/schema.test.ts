@@ -10,6 +10,7 @@ import * as schema from "./schema.ts";
  */
 const OUTSIDE_WORKSPACES = new Set([
   "users",
+  "user_avatars", // ADR 0027: profile pictures are account data.
   "sessions",
   "auth_accounts",
   "verifications",
