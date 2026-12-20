@@ -7,6 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
+import { Footer } from "../footer.tsx";
 import { type FormConfig, IntakeForm, type SubmitResult } from "./intake-form.tsx";
 
 export function IntakePage() {
@@ -81,6 +82,7 @@ export function IntakePage() {
           )}
         </Paper>
       </Container>
+      <Footer />
     </Box>
   );
 }

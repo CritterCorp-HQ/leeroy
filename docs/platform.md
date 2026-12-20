@@ -95,6 +95,17 @@ environment variable: it is a property of the app, not of an installation).
   true })`), so the platform's tests and isolation tests with several workspaces stay valid. The
   demo seeds only the owner and one workspace; `.github/e2e/app.sh` checks the mode the app has.
 
+## Footer
+
+Every page ends with a small, dimmed footer below the content (not fixed to the viewport):
+"Teil von CritterCorp" (link to `SUITE_URL`), "Quellcode" (link to `REPOSITORY_URL`) and, for
+signed-in users only, the running version (a link to the release on GitHub for `1.2.3`, plain
+text for builds like `main@abc1234`). It is on the app shell, the sign-in/setup/invitation pages
+and the public intake form (`apps/web/src/footer.tsx`, texts in `footer.*`). The two URLs are
+constants in `packages/core/src/app.ts`, so the component itself is app-neutral. The version
+comes with `GET /api/me` (session required); no other unauthenticated response carries it
+except `/api/health`, which the updater and the e2e test read.
+
 ## Invitations
 
 `invitations` are one-time links to join a workspace with a given role (and optionally restricted

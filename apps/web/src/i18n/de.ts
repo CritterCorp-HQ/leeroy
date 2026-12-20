@@ -97,6 +97,11 @@ export const de = {
     editor: "Inhalte bearbeiten",
     viewer: "Nur lesen",
   },
+  footer: {
+    suite: "Teil von CritterCorp",
+    source: "Quellcode",
+    version: "Version {{version}}",
+  },
   shell: {
     navigation: "Navigation",
     workspace: "Arbeitsbereich",

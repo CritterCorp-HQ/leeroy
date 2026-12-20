@@ -39,6 +39,7 @@ import {
 } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
+import { Footer } from "./footer.tsx";
 import { LanguageMenu, LanguageSubMenu } from "./language-menu.tsx";
 import { ProjectPage } from "./projects/project-page.tsx";
 import { ProjectsPage } from "./projects/projects-page.tsx";
@@ -129,6 +130,7 @@ function PublicLayout() {
           <Outlet />
         </Paper>
       </Container>
+      <Footer />
     </Box>
   );
 }
@@ -341,6 +343,7 @@ function AppLayout() {
       )}
       <AppShell.Main>
         <Outlet />
+        <Footer version={me.data?.version} />
       </AppShell.Main>
     </AppShell>
   );

@@ -11,3 +11,9 @@ export const SINGLE_PERSON_MODE: boolean = false;
 
 /** Name of the workspace created for an account in single-person mode (renamable). */
 export const SINGLE_PERSON_WORKSPACE_NAME = "Leeroy";
+
+/** The app suite this app belongs to (linked from the footer). */
+export const SUITE_URL = "https://crittercorp.app";
+
+/** Source code repository of this app (linked from the footer, release tags live under it). */
+export const REPOSITORY_URL = "https://github.com/CritterCorp-HQ/leeroy";

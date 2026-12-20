@@ -96,6 +96,11 @@ export const en: Translation = {
     editor: "Edit content",
     viewer: "Read only",
   },
+  footer: {
+    suite: "Part of CritterCorp",
+    source: "Source code",
+    version: "Version {{version}}",
+  },
   shell: {
     navigation: "Navigation",
     workspace: "Workspace",
