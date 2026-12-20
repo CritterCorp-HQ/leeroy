@@ -124,7 +124,7 @@ export function ApiTokensPage() {
     <Stack gap="lg">
       <Group justify="space-between" align="flex-start">
         <div>
-          <Title order={3}>{t("apiTokens.title")}</Title>
+          <Title order={2}>{t("apiTokens.title")}</Title>
           <Text size="sm" c="dimmed" maw={640}>
             {t("apiTokens.intro", { name: me?.name ?? "" })}
           </Text>

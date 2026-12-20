@@ -29,6 +29,8 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
 import { useWorkspaceId } from "../routes/workspaces.tsx";
+import classes from "../theme.module.css";
+import { quietBorder } from "../theme.ts";
 import { colorVar, type Label, ok, queryKeys, useAccess, useLabels } from "./shared.tsx";
 
 /** One of the 12 colors, or none (gray). */
@@ -236,10 +238,12 @@ export function LabelBadge({
 
 /** Choose labels of the workspace; editors can create a new one from what they typed. */
 export function LabelPicker({
+  quiet = false,
   value,
   onChange,
   disabled,
 }: {
+  quiet?: boolean;
   value: string[];
   onChange: (value: string[]) => void;
   disabled?: boolean;
@@ -282,6 +286,7 @@ export function LabelPicker({
     <Popover opened={opened} onChange={setOpened} withinPortal position="bottom-start" width={260}>
       <Popover.Target>
         <UnstyledButton
+          className={quiet ? classes.quiet : undefined}
           disabled={disabled}
           onClick={() => setOpened((o) => !o)}
           aria-label={t("labels.choose")}
@@ -289,7 +294,7 @@ export function LabelPicker({
             width: "100%",
             minHeight: 36,
             padding: "4px 8px",
-            border: "1px solid var(--mantine-color-default-border)",
+            border: quiet ? quietBorder : "1px solid var(--mantine-color-default-border)",
             borderRadius: "var(--mantine-radius-sm)",
           }}
         >
@@ -300,7 +305,7 @@ export function LabelPicker({
           ) : (
             <Group gap={4}>
               {chosen.map((label) => (
-                <LabelBadge key={label.id} label={label} />
+                <LabelBadge compact={quiet} key={label.id} label={label} />
               ))}
             </Group>
           )}

@@ -1,4 +1,5 @@
 /** Manage → Intakes: the workspace's intakes, their links and submission logs (ADR 0110). */
+
 import {
   DEFAULT_DAILY_LIMIT,
   DUPLICATE_MODES,
@@ -27,7 +28,6 @@ import {
   TextInput,
   Title,
 } from "@mantine/core";
-import { notifications } from "@mantine/notifications";
 import {
   IconAlertTriangle,
   IconCheck,
@@ -42,8 +42,10 @@ import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
 import { useFormat } from "../i18n/format.ts";
+import { notify } from "../notify.tsx";
 import { allowedTypesOf, ok, okEmpty, useAreas, useWorkItemTypes } from "../structure/shared.tsx";
 import { IntakeForm } from "./intake-form.tsx";
+import classes from "./intakes.module.css";
 import { useCurrentWorkspace, useWorkspaceId } from "./workspaces.tsx";
 
 const linkOf = (token: string) => `${window.location.origin}/intake/${token}`;
@@ -187,7 +189,7 @@ export function EditDialog({ intake, onClose }: { intake: Intake | null; onClose
         t,
       );
     },
-    onError: (error) => notifications.show({ color: "danger", message: error.message }),
+    onError: (error) => notify({ color: "danger", message: error.message }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["workspaces", workspaceId, "intakes"] });
       onClose();
@@ -403,7 +405,7 @@ function LinkDialog({ intake, onClose }: { intake: Intake; onClose: () => void }
       setConfirm(false);
       await queryClient.invalidateQueries({ queryKey: ["workspaces", workspaceId, "intakes"] });
     },
-    onError: (error) => notifications.show({ color: "danger", message: error.message }),
+    onError: (error) => notify({ color: "danger", message: error.message }),
   });
   const token = link.data?.token ?? null;
   const url = token ? linkOf(token) : null;
@@ -554,7 +556,7 @@ function LogDialog({ intake, onClose }: { intake: Intake; onClose: () => void })
       <Text size="sm" c="dimmed" mb="sm">
         {t("intakes.logHint")}
       </Text>
-      <Table>
+      <Table className={classes.intakes} verticalSpacing="sm">
         <Table.Thead>
           <Table.Tr>
             <Table.Th>{t("intakes.logTime")}</Table.Th>
@@ -592,12 +594,14 @@ function LogDialog({ intake, onClose }: { intake: Intake; onClose: () => void })
                 )}
                 {row.status === "processed" && !row.workItemId && t("intakes.processed")}
                 {row.status === "failed" && (
-                  <Text size="sm">{t("intakes.failed", { error: row.error ?? "" })}</Text>
+                  <Alert color="danger" icon={<IconAlertTriangle size={14} />}>
+                    {t("intakes.failed", { error: row.error ?? "" })}
+                  </Alert>
                 )}
               </Table.Td>
               <Table.Td>
                 {row.status === "failed" && (
-                  <Group gap="xs" wrap="nowrap">
+                  <Group gap="xs">
                     <Button
                       size="compact-xs"
                       variant="default"
@@ -644,7 +648,7 @@ export function IntakesPage() {
         }),
         t,
       ),
-    onError: (error) => notifications.show({ color: "danger", message: error.message }),
+    onError: (error) => notify({ color: "danger", message: error.message }),
     onSettled: () =>
       queryClient.invalidateQueries({ queryKey: ["workspaces", workspaceId, "intakes"] }),
   });
@@ -658,7 +662,7 @@ export function IntakesPage() {
   return (
     <Stack gap="md">
       <Group justify="space-between">
-        <Title order={3}>{t("intakes.title")}</Title>
+        <Title order={2}>{t("intakes.title")}</Title>
         {isOwner && (
           <Button leftSection={<IconPlus size={16} />} onClick={() => setEditing("new")}>
             {t("intakes.new")}
@@ -668,7 +672,7 @@ export function IntakesPage() {
       <Text size="sm" c="dimmed">
         {t("intakes.intro")}
       </Text>
-      <Table>
+      <Table className={classes.intakes} verticalSpacing="sm">
         <Table.Thead>
           <Table.Tr>
             <Table.Th>{t("intakes.name")}</Table.Th>
@@ -720,12 +724,12 @@ export function IntakesPage() {
                   )}
                 </Group>
               </Table.Td>
-              <Table.Td>{targetName(intake)}</Table.Td>
-              <Table.Td>{t("intakes.kinds.form")}</Table.Td>
-              <Table.Td>
+              <Table.Td data-label={t("intakes.target")}>{targetName(intake)}</Table.Td>
+              <Table.Td data-label={t("intakes.kind")}>{t("intakes.kinds.form")}</Table.Td>
+              <Table.Td data-label={t("intakes.lastSubmission")}>
                 {intake.lastSubmissionAt ? relativeTime(intake.lastSubmissionAt) : "–"}
               </Table.Td>
-              <Table.Td>
+              <Table.Td className={classes.actions}>
                 {isOwner && (
                   <Menu position="bottom-end">
                     <Menu.Target>

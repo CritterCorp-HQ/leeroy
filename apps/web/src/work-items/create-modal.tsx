@@ -20,10 +20,10 @@ import {
   Text,
   TextInput,
 } from "@mantine/core";
-import { notifications } from "@mantine/notifications";
 import { IconAlertTriangle } from "@tabler/icons-react";
 import { type KeyboardEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { notify } from "../notify.tsx";
 import { useProjects } from "../projects/shared.tsx";
 import { MarkdownEditor } from "../structure/markdown.tsx";
 import { LabelPicker } from "../structure/pickers.tsx";
@@ -206,7 +206,7 @@ function CreateForm({
       {
         onSuccess: (item) => {
           if (createMore) {
-            notifications.show({
+            notify({
               color: "success",
               message: t("workItems.created", { identifier: item.identifier }),
             });

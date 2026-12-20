@@ -140,10 +140,9 @@ function Column({
       role="region"
       style={{
         flexShrink: 0,
+        border: "1px solid var(--mantine-color-gray-4)",
         scrollSnapAlign: "start",
-        background: isOver
-          ? "var(--mantine-primary-color-light)"
-          : "var(--mantine-color-default-hover)",
+        background: isOver ? "var(--house-accent)" : "var(--mantine-color-gray-0)",
         opacity: dragging && !accepts ? 0.5 : 1,
         transition: "opacity 120ms, background 120ms",
       }}
@@ -151,7 +150,7 @@ function Column({
       <Stack gap={2} mb="xs" px={4}>
         <Group gap={6} wrap="nowrap" justify="space-between">
           <Box style={{ minWidth: 0 }}>{group.title}</Box>
-          <Text size="sm" c="dimmed">
+          <Text style={{ fontVariantNumeric: "tabular-nums" }} size="sm" c="dimmed">
             {group.count}
           </Text>
         </Group>
@@ -257,16 +256,17 @@ function CardBody({
         <Group gap={6} wrap="wrap" style={{ minWidth: 0 }}>
           <PriorityIcon priority={item.priority} size={14} />
           {labels.slice(0, 2).map((label) => (
-            <LabelBadge key={label.id} label={label} />
+            <LabelBadge compact key={label.id} label={label} />
           ))}
           {item.childCount > 0 && (
-            <Text size="xs" c="dimmed">
+            <Text style={{ fontVariantNumeric: "tabular-nums" }} size="xs" c="dimmed">
               {item.childCompletedCount}/{item.childCount}
             </Text>
           )}
           {item.dueDate && (
             <Text
               size="xs"
+              style={{ fontVariantNumeric: "tabular-nums" }}
               c={overdue ? "black" : "dimmed"}
               bg={overdue ? "warning" : "transparent"}
               fw={overdue ? 600 : undefined}

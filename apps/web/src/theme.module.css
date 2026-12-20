@@ -6,3 +6,12 @@
   outline: var(--house-rule);
   outline-offset: 2px;
 }
+
+.navigation[data-active] {
+  background: var(--house-accent);
+  color: var(--cc-ink);
+}
+.navigation:hover:not([data-active]) {
+  background: var(--mantine-color-gray-1);
+  color: var(--cc-ink);
+}

@@ -1,5 +1,15 @@
 import { cssVariablesResolver, themeFor } from "@crittercorp/brand";
-import { ActionIcon, Badge, CloseButton, Input, mergeThemeOverrides, Select } from "@mantine/core";
+import {
+  ActionIcon,
+  Badge,
+  Button,
+  CloseButton,
+  Input,
+  mergeThemeOverrides,
+  NavLink,
+  Select,
+  Table,
+} from "@mantine/core";
 import { IconChevronDown } from "@tabler/icons-react";
 import { createElement } from "react";
 import classes from "./theme.module.css";
@@ -11,6 +21,14 @@ export const quietBorder = "1px solid var(--quiet-stroke, var(--mantine-color-gr
 
 export const theme = mergeThemeOverrides(brand, {
   components: {
+    NavLink: NavLink.extend({
+      classNames: { root: classes.navigation },
+    }),
+    Table: Table.extend({ defaultProps: { borderColor: "gray.4" } }),
+    Button: Button.extend({
+      vars: (_, { variant, color }) =>
+        variant === "subtle" && !color ? { root: { "--button-bd": "none" } } : { root: {} },
+    }),
     // Repeated actions need hover and focus feedback without a permanent ring.
     ActionIcon: ActionIcon.extend({
       vars: (_, { variant }) =>

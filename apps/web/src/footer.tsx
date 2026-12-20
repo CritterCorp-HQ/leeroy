@@ -18,21 +18,21 @@ export function Footer({ version }: { version?: string | undefined }) {
   const { t } = useTranslation();
   const release = version ? releaseUrl(version) : null;
   return (
-    <Group component="footer" justify="center" gap="md" py="md" px="md">
+    <Group component="footer" justify="center" gap="xs" py="md" px="xs">
       <Text size="xs" c="dimmed">
-        <Anchor href={SUITE_URL} c="dimmed" {...external}>
+        <Anchor size="xs" href={SUITE_URL} c="dimmed" {...external}>
           {t("footer.suite")}
         </Anchor>
       </Text>
       <Text size="xs" c="dimmed">
-        <Anchor href={REPOSITORY_URL} c="dimmed" {...external}>
+        <Anchor size="xs" href={REPOSITORY_URL} c="dimmed" {...external}>
           {t("footer.source")}
         </Anchor>
       </Text>
       {version && (
         <Text size="xs" c="dimmed">
           {release ? (
-            <Anchor href={release} c="dimmed" {...external}>
+            <Anchor size="xs" href={release} c="dimmed" {...external}>
               {t("footer.version", { version })}
             </Anchor>
           ) : (

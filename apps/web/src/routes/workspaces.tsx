@@ -238,6 +238,7 @@ export function WorkspaceSettingsPage() {
   if (!workspace) return null;
   return (
     <Stack gap="lg">
+      <Title order={2}>{t("workspace.settings")}</Title>
       {!singlePerson && (
         <Text>{t("workspace.yourRole", { role: t(`roles.${workspace.role}`) })}</Text>
       )}
@@ -247,7 +248,7 @@ export function WorkspaceSettingsPage() {
       {workspace.role === "owner" && (
         <Card withBorder padding="lg">
           <Stack gap="md">
-            <Title order={4}>{t("workspace.settings")}</Title>
+            <Title order={4}>{workspace.name}</Title>
             <form
               onSubmit={(e) => {
                 e.preventDefault();

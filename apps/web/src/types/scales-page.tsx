@@ -132,7 +132,7 @@ export function ScalesPage() {
               {scale.steps.map((step) => {
                 const shown = formatStep(step, scale, locale);
                 return (
-                  <Badge key={step.id} variant="outline" tt="none">
+                  <Badge key={step.id} variant="compact" bg="gray.0" tt="none">
                     {shown.main}
                     {shown.detail && ` · ${shown.detail}`}
                   </Badge>

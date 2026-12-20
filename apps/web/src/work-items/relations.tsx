@@ -1,4 +1,5 @@
 /** Parent, sub-work items and relations in the work item detail, and the work item search. */
+
 import type { RelationKind, RelationView } from "@leeroy/core";
 import {
   ActionIcon,
@@ -36,6 +37,8 @@ import {
   useWorkItemTypes,
   type WorkItemDetail,
 } from "../structure/shared.tsx";
+import classes from "../theme.module.css";
+import { quietBorder } from "../theme.ts";
 import { AssigneeMenu, StatusMenu } from "./inline.tsx";
 import { useRemoveRelation, useSetRelation, useUpdateWorkItem } from "./mutations.ts";
 
@@ -290,7 +293,14 @@ export function ParentProperty({ item, readOnly }: { item: WorkItemDetail; readO
       ) : readOnly ? (
         <Text size="sm">–</Text>
       ) : (
-        <Button size="compact-sm" variant="default" onClick={() => setSearching(true)}>
+        <Button
+          size="sm"
+          variant="default"
+          fullWidth
+          className={classes.quiet}
+          style={{ border: quietBorder, fontWeight: 500, fontFamily: "inherit" }}
+          onClick={() => setSearching(true)}
+        >
           {t("relations.setParent")}
         </Button>
       )}

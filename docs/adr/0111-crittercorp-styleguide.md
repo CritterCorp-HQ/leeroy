@@ -27,10 +27,15 @@ matching adjacent inline pickers. Merge density overrides into the brand theme a
 
 - Subtle and transparent ActionIcons and CloseButtons lose the ink ring so repeated
   actions stay quiet. Keep accent hover and keyboard focus.
-- Use `variant="quiet"` on TextInput, Select or MultiSelect. For custom inline
+- Use `variant="quiet"` on TextInput, Textarea, Select or MultiSelect. For custom inline
   triggers use `quietBorder` from theme.ts and the quiet class from theme.module.css. Use a 1 px gray.4 rule and return to ink on focus. Leave forms alone.
 - Use `<Badge variant="compact">` or `<LabelBadge compact>` for a 1 px neutral border
   without changing data fills. Remove the extra frame on empty row avatars.
+- Use borderless subtle Buttons for secondary actions such as description toggles.
+  Explicit status colours retain their frames. Use the accent with ink for active
+  NavLinks and gray.1 for hover, so moving the pointer cannot mimic selection.
+- Give Tables gray.4 row rules inside the page or card frame. Keep the brand’s
+  tabular figures. Stack intake records with their field labels on phones.
 - Use neutral dividers and hover inside framed groups, tabular figures and plain
   weights and dates. Limit tabular figures to numeric cells and identifier suffixes
   because Inter also widens hyphens in prose. Flag overdue dates and dates due today or tomorrow with icons.

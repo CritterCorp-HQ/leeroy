@@ -83,7 +83,7 @@ export function MembersPage() {
 
   return (
     <Stack gap="lg">
-      <Title order={3}>{t("members.title")}</Title>
+      <Title order={2}>{t("members.title")}</Title>
       {error && (
         <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
           {error.message}

@@ -26,7 +26,6 @@ import {
   Title,
   Tooltip,
 } from "@mantine/core";
-import { notifications } from "@mantine/notifications";
 import {
   IconAlertTriangle,
   IconArchive,
@@ -41,6 +40,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
 import { useFormat } from "../i18n/format.ts";
+import { notify } from "../notify.tsx";
 import { ProjectIcon, useProjects } from "../projects/shared.tsx";
 import { useWorkspaceId } from "../routes/workspaces.tsx";
 import { MarkdownEditor } from "../structure/markdown.tsx";
@@ -204,7 +204,7 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
   const archivable = group === "completed" || group === "cancelled";
   const copy = (text: string) => {
     navigator.clipboard?.writeText(text);
-    notifications.show({ color: "success", message: t("workItems.copied") });
+    notify({ color: "success", message: t("workItems.copied") });
   };
 
   return (
@@ -241,7 +241,7 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
       <Group justify="space-between" wrap="nowrap">
         <Group gap="xs" wrap="nowrap">
           {type && <TypeIcon type={type} size={18} />}
-          <Badge variant="light" size="lg">
+          <Badge variant="light" size="lg" style={{ fontVariantNumeric: "tabular-nums" }}>
             {item.identifier}
           </Badge>
           <Tooltip label={t("workItems.copyIdentifier")}>
@@ -316,6 +316,7 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
               <Title order={3}>{item.title}</Title>
             ) : (
               <Textarea
+                variant="quiet"
                 autosize
                 minRows={1}
                 maxRows={4}
@@ -323,7 +324,15 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
                 aria-label={t("workItems.title")}
                 value={title}
                 error={titleValid ? undefined : t("workItems.titleRequired")}
-                styles={{ input: { fontSize: "var(--mantine-h3-font-size)", fontWeight: 700 } }}
+                styles={{
+                  input: {
+                    fontSize: "var(--mantine-h3-font-size)",
+                    fontWeight: 900,
+                    fontFamily: "var(--mantine-font-family-headings)",
+                    borderColor: "var(--quiet-stroke, transparent)",
+                    paddingInline: 4,
+                  },
+                }}
                 onChange={(e) => setTitle(e.currentTarget.value.replace(/\n/g, " "))}
                 onBlur={saveTitle}
                 onKeyDown={(e) => {
@@ -336,6 +345,7 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
             )}
             {shows("description") && (
               <MarkdownEditor
+                quiet
                 label={t("workItems.description")}
                 value={description}
                 onChange={setDescription}
@@ -353,7 +363,7 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
             {!readOnly && (
               <Group>
                 <Button
-                  size="compact-md"
+                  size="compact-sm"
                   variant="default"
                   disabled={description === item.description && title.trim() === item.title}
                   loading={update.isPending}
@@ -394,6 +404,7 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
           <Stack gap="sm">
             <Property label={t("workItems.status")}>
               <Select
+                variant="quiet"
                 allowDeselect={false}
                 disabled={readOnly}
                 leftSection={status && <StatusDot status={status} />}
@@ -415,6 +426,7 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
             </Property>
             <Property label={t("workItems.type")}>
               <Select
+                variant="quiet"
                 allowDeselect={false}
                 disabled={readOnly}
                 leftSection={type && <TypeIcon type={type} />}
@@ -467,6 +479,7 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
                 </Text>
               ) : (
                 <Select
+                  variant="quiet"
                   allowDeselect={false}
                   data={(areas.data ?? []).map((a) => ({
                     value: a.id,
@@ -481,6 +494,7 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
             </Property>
             <Property label={t("workItems.project")}>
               <Select
+                variant="quiet"
                 clearable
                 disabled={readOnly}
                 leftSection={project && <ProjectIcon area={project} size={16} />}
@@ -505,6 +519,7 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
             </Property>
             <Property label={t("workItems.subArea")}>
               <Select
+                variant="quiet"
                 clearable
                 disabled={readOnly}
                 data={(area?.subAreas ?? [])
@@ -520,6 +535,7 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
             {scale && shows("weight") && (
               <Property label={t("workItems.weight")}>
                 <Select
+                  variant="quiet"
                   clearable={rules?.weight !== "required"}
                   disabled={readOnly}
                   data={scale.steps.map((s) => ({ value: s.id, label: s.label }))}
@@ -535,6 +551,7 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
                   <Text size="sm">{item.startDate ? calendarDate(item.startDate) : "–"}</Text>
                 ) : (
                   <TextInput
+                    variant="quiet"
                     type="date"
                     value={startDate}
                     onChange={(e) => {
@@ -552,6 +569,7 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
                   <Text size="sm">{item.dueDate ? calendarDate(item.dueDate) : "–"}</Text>
                 ) : (
                   <TextInput
+                    variant="quiet"
                     type="date"
                     value={dueDate}
                     error={datesOk ? undefined : t("errors.invalidDates")}
@@ -565,6 +583,7 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
             {shows("labels") && (
               <Property label={t("workItems.labels")}>
                 <LabelPicker
+                  quiet
                   value={item.labelIds}
                   disabled={readOnly}
                   onChange={(labelIds) => patch({ labelIds })}

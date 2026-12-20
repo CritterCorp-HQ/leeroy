@@ -27,6 +27,7 @@ export function MarkdownText({ children }: { children: string }) {
 
 /** A Markdown field: Write and Preview tabs. */
 export function MarkdownEditor({
+  quiet = false,
   value,
   onChange,
   onBlur,
@@ -43,6 +44,7 @@ export function MarkdownEditor({
   onBlur?: () => void;
   maxLength: number;
   label?: string;
+  quiet?: boolean;
   minRows?: number;
   disabled?: boolean;
   /** Marks the field as required (an asterisk). */
@@ -60,13 +62,24 @@ export function MarkdownEditor({
           {required && " *"}
         </Text>
       )}
-      <Tabs defaultValue="write" variant="outline">
+      <Tabs
+        styles={{
+          tab: { padding: "6px 12px" },
+          list: {
+            "--tabs-list-border-width": "1px",
+            "--tab-border-color": "var(--mantine-color-gray-4)",
+          },
+        }}
+        defaultValue="write"
+        variant="outline"
+      >
         <Tabs.List>
           <Tabs.Tab value="write">{t("markdown.write")}</Tabs.Tab>
           <Tabs.Tab value="preview">{t("markdown.preview")}</Tabs.Tab>
         </Tabs.List>
         <Tabs.Panel value="write" pt="xs">
           <Textarea
+            variant={quiet ? "quiet" : "default"}
             autosize
             minRows={minRows}
             maxRows={24}

@@ -40,7 +40,7 @@ export function InvitePage() {
   };
   const join = useMutation({ mutationFn: accept });
 
-  if (invitation.isPending || me.isPending) return <Loader />;
+  if (invitation.isPending || me.isPending) return <Loader size="sm" />;
   const info = invitation.data;
   if (!info) {
     return (

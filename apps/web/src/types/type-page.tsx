@@ -112,6 +112,7 @@ export function TypePage({ typeId }: { typeId: string }) {
     );
   return (
     <Stack gap="lg">
+      <Title order={2}>{type.name}</Title>
       <GeneralSection type={type} />
       <StatusSection type={type} usage={usage.data} />
       <AttributeSection type={type} usage={usage.data} />

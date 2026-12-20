@@ -139,7 +139,7 @@ export function TwoFactorStep({
       }}
     >
       <Stack gap="sm">
-        <Title order={3}>{t("auth.twoFactorTitle")}</Title>
+        <Title order={2}>{t("auth.twoFactorTitle")}</Title>
         <Text c="dimmed" size="sm">
           {backup ? t("auth.backupIntro") : t("auth.twoFactorIntro")}
         </Text>

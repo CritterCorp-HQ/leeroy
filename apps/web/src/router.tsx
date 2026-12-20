@@ -127,7 +127,7 @@ function PublicLayout() {
       </Group>
       <Container size={460} pb="xl">
         <Image src="/logo.png" alt="" w={180} h={180} mx="auto" mb="lg" />
-        <Paper withBorder p="xl" radius="md">
+        <Paper withBorder p={{ base: "md", sm: "xl" }} radius="md">
           <Outlet />
         </Paper>
       </Container>
@@ -225,7 +225,7 @@ function AppLayout() {
                   <Anchor
                     component="button"
                     type="button"
-                    c="dimmed"
+                    c="black"
                     aria-label={
                       available ? `${user.name} – ${t("system.updates.indicator")}` : user.name
                     }

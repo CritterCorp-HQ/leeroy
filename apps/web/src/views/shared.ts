@@ -6,12 +6,12 @@ import {
   type ViewDisplay,
   type WorkItemFilter,
 } from "@leeroy/core";
-import { notifications } from "@mantine/notifications";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { InferResponseType } from "hono/client";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
+import { notify } from "../notify.tsx";
 import { useProjects } from "../projects/shared.tsx";
 import { useWorkspaceId } from "../routes/workspaces.tsx";
 import {
@@ -133,7 +133,7 @@ export function useDeleteView() {
         }),
         t,
       ),
-    onError: (error) => notifications.show({ color: "danger", message: error.message }),
+    onError: (error) => notify({ color: "danger", message: error.message }),
     onSettled: () => queryClient.invalidateQueries({ queryKey: viewKeys.list(workspaceId) }),
   });
 }

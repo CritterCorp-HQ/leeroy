@@ -189,7 +189,7 @@ function ViewContent({
           {view && changed && (
             <Button
               variant="subtle"
-              size="xs"
+              size="sm"
               leftSection={<IconRestore size={14} />}
               onClick={() => onSearch({})}
             >
@@ -199,7 +199,7 @@ function ViewContent({
           {canWrite && view && changed && (
             <Button.Group>
               <Button
-                size="xs"
+                size="sm"
                 leftSection={<IconDeviceFloppy size={14} />}
                 loading={save.isPending}
                 onClick={saveChanges}
@@ -208,7 +208,7 @@ function ViewContent({
               </Button>
               <Menu position="bottom-end" withinPortal>
                 <Menu.Target>
-                  <Button size="xs" px={6} aria-label={t("views.moreSave")}>
+                  <Button size="sm" px={6} aria-label={t("views.moreSave")}>
                     <IconChevronDown size={14} />
                   </Button>
                 </Menu.Target>
@@ -220,7 +220,7 @@ function ViewContent({
           )}
           {canWrite && !view && (
             <Button
-              size="xs"
+              size="sm"
               variant="default"
               leftSection={<IconDeviceFloppy size={14} />}
               onClick={() => setNaming("new")}

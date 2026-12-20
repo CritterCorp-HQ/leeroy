@@ -1,8 +1,8 @@
 import type { Attribute } from "@leeroy/core";
-import { notifications } from "@mantine/notifications";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
+import { notify } from "../notify.tsx";
 import { useWorkspaceId } from "../routes/workspaces.tsx";
 import { invalidateStructure, ok, okEmpty } from "../structure/shared.tsx";
 
@@ -23,7 +23,7 @@ export function useUpdateWorkItem() {
     onSuccess: (item) => {
       const cleared = ("clearedAttributes" in item ? item.clearedAttributes : []) as Attribute[];
       if (cleared.length > 0) {
-        notifications.show({
+        notify({
           color: "warning",
           message: t("workItems.cleared", {
             fields: cleared.map((a) => t(`attributes.${a}`)).join(", "),
@@ -31,7 +31,7 @@ export function useUpdateWorkItem() {
         });
       }
     },
-    onError: (error) => notifications.show({ color: "danger", message: error.message }),
+    onError: (error) => notify({ color: "danger", message: error.message }),
     onSettled: () => invalidateStructure(queryClient, workspaceId),
   });
 }
@@ -67,7 +67,7 @@ export function useArchiveWorkItem() {
         t,
       );
     },
-    onError: (error) => notifications.show({ color: "danger", message: error.message }),
+    onError: (error) => notify({ color: "danger", message: error.message }),
     onSettled: () => invalidateStructure(queryClient, workspaceId),
   });
 }
@@ -84,7 +84,7 @@ export function useDeleteWorkItem() {
         }),
         t,
       ),
-    onError: (error) => notifications.show({ color: "danger", message: error.message }),
+    onError: (error) => notify({ color: "danger", message: error.message }),
     onSettled: () => invalidateStructure(queryClient, workspaceId),
   });
 }
@@ -113,7 +113,7 @@ export function useSetRelation() {
         }),
         t,
       ),
-    onError: (error) => notifications.show({ color: "danger", message: error.message }),
+    onError: (error) => notify({ color: "danger", message: error.message }),
     onSettled: () => invalidateStructure(queryClient, workspaceId),
   });
 }
@@ -130,7 +130,7 @@ export function useRemoveRelation() {
         ].$delete({ param: { workspaceId, workItemId: id, otherWorkItemId: otherId } }),
         t,
       ),
-    onError: (error) => notifications.show({ color: "danger", message: error.message }),
+    onError: (error) => notify({ color: "danger", message: error.message }),
     onSettled: () => invalidateStructure(queryClient, workspaceId),
   });
 }

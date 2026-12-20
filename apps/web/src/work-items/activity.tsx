@@ -15,7 +15,6 @@ import {
   Textarea,
   Tooltip,
 } from "@mantine/core";
-import { notifications } from "@mantine/notifications";
 import {
   IconDots,
   IconInbox,
@@ -31,6 +30,7 @@ import { useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { api } from "../api.ts";
 import { useFormat } from "../i18n/format.ts";
+import { notify } from "../notify.tsx";
 import { useWorkspaceId } from "../routes/workspaces.tsx";
 import { MarkdownText } from "../structure/markdown.tsx";
 import { ok, okEmpty, useAccess } from "../structure/shared.tsx";
@@ -368,7 +368,7 @@ function useCommentMutations(workItemId: string) {
     queryClient.invalidateQueries({
       queryKey: ["workspaces", workspaceId, "work-items", "timeline", workItemId],
     });
-  const onError = (error: Error) => notifications.show({ color: "danger", message: error.message });
+  const onError = (error: Error) => notify({ color: "danger", message: error.message });
   return {
     create: useMutation({
       mutationFn: async (body: string) =>
@@ -561,6 +561,7 @@ function CommentRow({
         {editing ? (
           <>
             <Textarea
+              variant="quiet"
               autosize
               minRows={2}
               maxLength={MAX_COMMENT}
@@ -603,6 +604,7 @@ function CommentForm({ workItemId }: { workItemId: string }) {
   return (
     <Stack gap="xs">
       <Textarea
+        variant="quiet"
         autosize
         minRows={2}
         maxLength={MAX_COMMENT}
@@ -612,7 +614,7 @@ function CommentForm({ workItemId }: { workItemId: string }) {
       />
       <Group>
         <Button
-          size="compact-md"
+          size="compact-sm"
           loading={mutations.create.isPending}
           disabled={body.trim() === ""}
           onClick={() => mutations.create.mutate(body, { onSuccess: () => setBody("") })}
@@ -656,6 +658,10 @@ export function ActivitySection({
       <Group justify="space-between">
         <Text fw={600}>{t("activity.title")}</Text>
         <SegmentedControl
+          styles={{
+            root: { border: "1px solid var(--mantine-color-gray-4)" },
+            indicator: { border: "none" },
+          }}
           size="xs"
           value={filter}
           onChange={choose}
