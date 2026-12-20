@@ -22,8 +22,20 @@ Use success, warning, danger and info for feedback. Pair status colours with ink
 and words. Keep error text in ink and use danger for destructive confirmations.
 QR codes retain pure white for scanner contrast.
 
-Clarity beats style in dense views. Keep one theme override, a 14 px Select chevron
-matching adjacent inline pickers so users recognise the same dropdown affordance.
+Clarity beats style in dense views. Keep the 14 px Select chevron
+matching adjacent inline pickers. Load a small density stylesheet with the theme.
+
+- Subtle and transparent ActionIcons and CloseButtons lose the ink ring so repeated
+  actions stay quiet. Keep accent hover and keyboard focus.
+- Put `className="quiet"` on a TextInput, Select, MultiSelect or button used as an
+  inline field. Use a 1 px gray.4 rule and return to ink on focus. Leave forms alone.
+- Wrap metadata badges in `className="compact-meta"` for a 1 px neutral border
+  without changing data fills. Remove the extra frame on empty row avatars.
+- Use neutral dividers and hover inside framed groups, tabular figures and plain
+  weights and dates. Flag overdue dates and dates due today or tomorrow with icons.
+  Match toolbar strokes to fields, retaining the yellow selection on the layout switch.
+  On phones allow 40 px controls and reflow archive rows to keep restore in reach.
+
 Area, label, type, status, status group, priority, project status and avatar colours
 encode data. Preserve their hues, using pale fills with ink text where the shared
 variant resolver would otherwise replace them with the app accent.

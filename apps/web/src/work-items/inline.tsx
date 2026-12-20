@@ -1,6 +1,6 @@
 /** Pickers that change one property of a work item in place (status, priority, assignee). */
 import { PRIORITIES, type Priority } from "@leeroy/core";
-import { Badge, Group, Menu, Text, UnstyledButton } from "@mantine/core";
+import { Group, Menu, Text, UnstyledButton } from "@mantine/core";
 import { IconChevronDown, IconFlag, IconUserOff } from "@tabler/icons-react";
 import type { ComponentPropsWithRef, MouseEvent, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -46,6 +46,7 @@ function Trigger({
   return (
     <UnstyledButton
       {...rest}
+      className={field ? "quiet" : undefined}
       aria-label={label}
       onClick={(e) => {
         e.stopPropagation();
@@ -55,7 +56,7 @@ function Trigger({
         field
           ? {
               borderRadius: "var(--mantine-radius-sm)",
-              border: "1px solid var(--mantine-color-default-border)",
+
               padding: "6px 10px",
               width: "100%",
             }
@@ -218,8 +219,8 @@ export function AssigneeMenu({
 
 export function WeightBadge({ label }: { label: string }) {
   return (
-    <Badge variant="outline" size="sm" tt="none">
+    <Text size="xs" fw={500} ta="right">
       {label}
-    </Badge>
+    </Text>
   );
 }

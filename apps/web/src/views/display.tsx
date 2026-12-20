@@ -53,6 +53,7 @@ export function DisplayMenu({
       <Popover.Dropdown>
         <Stack gap="sm">
           <Select
+            className="quiet"
             label={t("views.groupBy")}
             value={display.groupBy}
             onChange={(value) => value && set("groupBy", value as ViewDisplay["groupBy"])}
@@ -61,6 +62,7 @@ export function DisplayMenu({
             comboboxProps={{ withinPortal: false }}
           />
           <Select
+            className="quiet"
             label={t("views.orderBy")}
             value={display.orderBy}
             onChange={(value) => value && set("orderBy", value as ViewDisplay["orderBy"])}

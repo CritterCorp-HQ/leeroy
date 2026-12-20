@@ -11,7 +11,6 @@ import {
 import {
   ActionIcon,
   Alert,
-  Badge,
   Button,
   Group,
   Loader,
@@ -157,7 +156,7 @@ function ViewContent({
 
   return (
     <Stack gap="md">
-      <Group justify="space-between" wrap="wrap" align="flex-start">
+      <Group className="view-heading" justify="space-between" wrap="wrap" align="flex-start">
         <Group gap="xs" wrap="nowrap" style={{ minWidth: 0, flex: "1 1 240px" }}>
           <Title order={2} lineClamp={2}>
             {view ? view.name : t("views.allTitle")}
@@ -183,7 +182,7 @@ function ViewContent({
             </Menu>
           )}
         </Group>
-        <Group gap="xs" wrap="nowrap">
+        <Group gap="xs">
           {view && changed && (
             <Button
               variant="subtle"
@@ -229,8 +228,9 @@ function ViewContent({
         </Group>
       </Group>
 
-      <Group gap="xs" wrap="wrap">
+      <Group className="view-tools" gap="xs" wrap="wrap">
         <TextInput
+          className="quiet"
           size="xs"
           leftSection={<IconSearch size={14} />}
           placeholder={t("views.searchPlaceholder")}
@@ -245,15 +245,9 @@ function ViewContent({
         />
         <Button
           size="xs"
-          variant={count > 0 ? "light" : "default"}
+          variant="default"
           leftSection={<IconFilter size={14} />}
-          rightSection={
-            count > 0 ? (
-              <Badge size="xs" circle>
-                {count}
-              </Badge>
-            ) : undefined
-          }
+          rightSection={count > 0 ? <span>{count}</span> : undefined}
           onClick={() => setFiltersOpen(true)}
         >
           {t("views.filter")}

@@ -172,7 +172,7 @@ export function WorkItemList({ area, subAreaId }: { area: Area; subAreaId?: stri
   if (items.isLoadingError || types.isError) return <Text>{t("errors.generic")}</Text>;
 
   return (
-    <Stack gap="md">
+    <Stack className="item-groups" gap="xs">
       {STATUS_GROUPS.map((group) => {
         const list = grouped.get(group) ?? [];
         const expanded = open[group] ?? !COLLAPSED_BY_DEFAULT.includes(group);
@@ -222,22 +222,21 @@ export function WorkItemList({ area, subAreaId }: { area: Area; subAreaId?: stri
                   />
                 ))}
                 {list.length === 0 && !(writable && quick === group) && (
-                  <Text size="sm" c="dimmed" p="sm">
+                  <Text size="sm" c="dimmed" px="sm" py={4}>
                     {t("workItems.emptyGroup")}
                   </Text>
                 )}
                 {writable && (
                   <Box
                     px="sm"
-                    py={6}
+                    py={2}
                     style={{
-                      borderTop: list.length
-                        ? "1px solid var(--mantine-color-default-border)"
-                        : undefined,
+                      borderTop: list.length ? "1px solid var(--mantine-color-gray-3)" : undefined,
                     }}
                   >
                     {quick === group ? (
                       <TextInput
+                        className="quiet"
                         size="sm"
                         data-autofocus
                         autoFocus

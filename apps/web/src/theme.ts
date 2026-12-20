@@ -1,3 +1,4 @@
+import "./density.css";
 import { cssVariablesResolver, themeFor } from "@crittercorp/brand";
 import { mergeThemeOverrides, Select } from "@mantine/core";
 import { IconChevronDown } from "@tabler/icons-react";

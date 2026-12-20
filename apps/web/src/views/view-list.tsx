@@ -25,7 +25,7 @@ export function ViewList({
   const headers = groups.length > 1 || groups[0]?.key !== "";
 
   return (
-    <Stack gap="md">
+    <Stack className="item-groups" gap="xs">
       {groups.map((group) => {
         const expanded = open[group.key] ?? !group.collapsedByDefault;
         return (
@@ -62,7 +62,7 @@ export function ViewList({
                   />
                 ))}
                 {group.rows.length === 0 && (
-                  <Text size="sm" c="dimmed" p="sm">
+                  <Text size="sm" c="dimmed" px="sm" py={4}>
                     {t("workItems.emptyGroup")}
                   </Text>
                 )}

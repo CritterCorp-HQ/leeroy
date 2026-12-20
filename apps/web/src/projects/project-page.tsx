@@ -201,7 +201,7 @@ export function ProjectPage({ projectId }: { projectId: string }) {
             <ProgressBar counts={data.counts} />
           </Box>
         </Stack>
-        <Group gap="xs" wrap="nowrap">
+        <Group className="list-actions" gap={6}>
           {writable && (
             <>
               <Button
@@ -388,7 +388,7 @@ function AreaGroup({
     ));
 
   return (
-    <Box>
+    <Box className="item-groups">
       <Group justify="space-between" wrap="nowrap" mb={4} gap="md">
         <Group gap="xs" wrap="nowrap" style={{ minWidth: 0 }}>
           <AreaIcon area={area} />
@@ -411,12 +411,12 @@ function AreaGroup({
         {done.length > 0 && (
           <Box
             style={{
-              borderTop: open.length ? "1px solid var(--mantine-color-default-border)" : undefined,
+              borderTop: open.length ? "1px solid var(--mantine-color-gray-3)" : undefined,
             }}
           >
             <UnstyledButton
               px="sm"
-              py={6}
+              py={2}
               c="dimmed"
               aria-expanded={showDone}
               onClick={() => setShowDone((s) => !s)}
@@ -427,20 +427,15 @@ function AreaGroup({
               </Group>
             </UnstyledButton>
             <Collapse expanded={showDone}>
-              <Box style={{ borderTop: "1px solid var(--mantine-color-default-border)" }}>
-                {rows(done)}
-              </Box>
+              <Box style={{ borderTop: "1px solid var(--mantine-color-gray-3)" }}>{rows(done)}</Box>
             </Collapse>
           </Box>
         )}
         {writable && (
-          <Box
-            px="sm"
-            py={6}
-            style={{ borderTop: "1px solid var(--mantine-color-default-border)" }}
-          >
+          <Box px="sm" py={2} style={{ borderTop: "1px solid var(--mantine-color-gray-3)" }}>
             {quick ? (
               <TextInput
+                className="quiet"
                 size="sm"
                 data-autofocus
                 autoFocus

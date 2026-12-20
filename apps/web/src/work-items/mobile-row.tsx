@@ -72,7 +72,7 @@ export function MobileRowContent({
             label={t("workItems.moreLabels", { names: rest.map((l) => l.name).join(", ") })}
             events={{ hover: true, focus: false, touch: true }}
           >
-            <Badge variant="light" tt="none" fw={500} style={{ flexShrink: 0 }}>
+            <Badge bg="gray.1" variant="light" tt="none" fw={500} style={{ flexShrink: 0 }}>
               +{rest.length}
             </Badge>
           </Tooltip>

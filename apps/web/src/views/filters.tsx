@@ -182,6 +182,7 @@ export function FilterDrawer({
     data: (Option | OptionGroup)[],
   ) => (
     <MultiSelect
+      className="quiet"
       label={label}
       data={data}
       value={toSelect(filter[key])}
@@ -256,7 +257,7 @@ export function FilterDrawer({
           <Text size="sm" fw={500}>
             {t("views.parent")}
           </Text>
-          <Group gap={6}>
+          <Group className="filter-chips" gap={6}>
             {(filter.parentIds ?? []).map((id) => (
               <ParentPill
                 key={id}
@@ -318,6 +319,7 @@ function DateField({
   return (
     <Stack gap={4}>
       <Select
+        className="quiet"
         label={label}
         placeholder={t("views.any")}
         clearable
@@ -336,6 +338,7 @@ function DateField({
       {mode === "custom" && (
         <SimpleGrid cols={2}>
           <TextInput
+            className="quiet"
             type="date"
             aria-label={t("views.dates.from")}
             placeholder={t("views.dates.from")}
@@ -344,6 +347,7 @@ function DateField({
             onChange={(e) => setRange(e.currentTarget.value, range.to ?? "")}
           />
           <TextInput
+            className="quiet"
             type="date"
             aria-label={t("views.dates.to")}
             placeholder={t("views.dates.to")}
@@ -472,7 +476,7 @@ export function FilterChips({
   const chips = describe(filter, options, t, calendarDate, parentNames);
   if (chips.length === 0) return null;
   return (
-    <Group gap={6}>
+    <Group className="filter-chips" gap={6}>
       {chips.map((chip) => (
         <Pill
           key={chip.key}

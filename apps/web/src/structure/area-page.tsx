@@ -138,7 +138,7 @@ export function AreaPage({
             )}
           </Group>
         </Stack>
-        <Group gap="xs" wrap="nowrap">
+        <Group className="list-actions" gap={6}>
           {!subArea && (
             <Button
               variant="default"

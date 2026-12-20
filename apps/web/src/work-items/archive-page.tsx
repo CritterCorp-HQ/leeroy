@@ -6,7 +6,6 @@ import {
   Group,
   Loader,
   Paper,
-  ScrollArea,
   Stack,
   Table,
   Text,
@@ -86,6 +85,7 @@ export function WorkItemArchivePage({ areaId }: { areaId: string }) {
   return (
     <Stack gap="md">
       <Anchor
+        mih={{ base: 40, sm: 0 }}
         component="button"
         type="button"
         size="sm"
@@ -114,65 +114,64 @@ export function WorkItemArchivePage({ areaId }: { areaId: string }) {
         <Text c="dimmed">{t("areas.workItemArchiveEmpty")}</Text>
       ) : (
         <Paper withBorder radius="md">
-          <ScrollArea>
-            <Table verticalSpacing="xs" miw={560}>
-              <Table.Thead>
-                <Table.Tr>
-                  <Table.Th>{t("workItems.identifier")}</Table.Th>
-                  <Table.Th>{t("workItems.title")}</Table.Th>
-                  <Table.Th>{t("workItems.status")}</Table.Th>
-                  <Table.Th>{t("areas.archivedAt")}</Table.Th>
-                  {writable && <Table.Th />}
-                </Table.Tr>
-              </Table.Thead>
-              <Table.Tbody>
-                {rows.map((item) => {
-                  const type = types.data.find((x) => x.id === item.typeId);
-                  const status = type?.statuses.find((s) => s.id === item.statusId);
-                  return (
-                    <Table.Tr key={item.id}>
-                      <Table.Td style={{ whiteSpace: "nowrap" }}>
-                        <Group gap="xs" wrap="nowrap">
-                          {type && <TypeIcon type={type} />}
-                          <Text size="xs" c="dimmed" style={{ fontVariantNumeric: "tabular-nums" }}>
-                            {item.identifier}
-                          </Text>
-                        </Group>
-                      </Table.Td>
+          <Table className="item-archive" verticalSpacing={5}>
+            <Table.Thead>
+              <Table.Tr>
+                <Table.Th>{t("workItems.identifier")}</Table.Th>
+                <Table.Th>{t("workItems.title")}</Table.Th>
+                <Table.Th>{t("workItems.status")}</Table.Th>
+                <Table.Th>{t("areas.archivedAt")}</Table.Th>
+                {writable && <Table.Th />}
+              </Table.Tr>
+            </Table.Thead>
+            <Table.Tbody>
+              {rows.map((item) => {
+                const type = types.data.find((x) => x.id === item.typeId);
+                const status = type?.statuses.find((s) => s.id === item.statusId);
+                return (
+                  <Table.Tr key={item.id}>
+                    <Table.Td style={{ whiteSpace: "nowrap" }}>
+                      <Group gap="xs" wrap="nowrap">
+                        {type && <TypeIcon type={type} />}
+                        <Text size="xs" c="dimmed" style={{ fontVariantNumeric: "tabular-nums" }}>
+                          {item.identifier}
+                        </Text>
+                      </Group>
+                    </Table.Td>
+                    <Table.Td>
+                      <Anchor
+                        component="button"
+                        type="button"
+                        size="sm"
+                        ta="left"
+                        onClick={() => open(item.id)}
+                      >
+                        {item.title}
+                      </Anchor>
+                    </Table.Td>
+                    <Table.Td>{status && <StatusLabel status={status} />}</Table.Td>
+                    <Table.Td style={{ whiteSpace: "nowrap" }}>
+                      <Text size="sm">{item.archivedAt ? dateTime(item.archivedAt) : "–"}</Text>
+                    </Table.Td>
+                    {writable && (
                       <Table.Td>
-                        <Anchor
-                          component="button"
-                          type="button"
-                          size="sm"
-                          ta="left"
-                          onClick={() => open(item.id)}
+                        <Button
+                          aria-label={t("workItems.restore")}
+                          size="compact-sm"
+                          variant="default"
+                          leftSection={<IconArchiveOff size={14} />}
+                          loading={restore.isPending && restore.variables?.id === item.id}
+                          onClick={() => restore.mutate({ id: item.id, archive: false })}
                         >
-                          {item.title}
-                        </Anchor>
+                          {t("workItems.restore")}
+                        </Button>
                       </Table.Td>
-                      <Table.Td>{status && <StatusLabel status={status} />}</Table.Td>
-                      <Table.Td style={{ whiteSpace: "nowrap" }}>
-                        <Text size="sm">{item.archivedAt ? dateTime(item.archivedAt) : "–"}</Text>
-                      </Table.Td>
-                      {writable && (
-                        <Table.Td>
-                          <Button
-                            size="compact-sm"
-                            variant="default"
-                            leftSection={<IconArchiveOff size={14} />}
-                            loading={restore.isPending && restore.variables?.id === item.id}
-                            onClick={() => restore.mutate({ id: item.id, archive: false })}
-                          >
-                            {t("workItems.restore")}
-                          </Button>
-                        </Table.Td>
-                      )}
-                    </Table.Tr>
-                  );
-                })}
-              </Table.Tbody>
-            </Table>
-          </ScrollArea>
+                    )}
+                  </Table.Tr>
+                );
+              })}
+            </Table.Tbody>
+          </Table>
         </Paper>
       )}
     </Stack>
