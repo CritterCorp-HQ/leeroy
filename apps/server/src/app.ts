@@ -1,5 +1,5 @@
 import { serveStatic } from "@hono/node-server/serve-static";
-import { SOURCE_LIMIT, SOURCE_WINDOW_MS } from "@leeroy/core";
+import { SINGLE_PERSON_MODE, SOURCE_LIMIT, SOURCE_WINDOW_MS } from "@leeroy/core";
 import { CHANNELS, type UpdaterStatus } from "@leeroy/updater";
 import { APIError } from "better-auth/api";
 import { count, eq, sql } from "drizzle-orm";
@@ -36,6 +36,7 @@ import { viewRoutes } from "./views/routes.ts";
 import { weightRoutes } from "./weights/routes.ts";
 import { relationRoutes } from "./work-items/relations.ts";
 import { workItemRoutes } from "./work-items/routes.ts";
+import { ensureOwnWorkspace } from "./workspaces/create.ts";
 import { workspaceRoutes } from "./workspaces/routes.ts";
 
 export interface AppDeps {
@@ -56,6 +57,8 @@ export interface AppDeps {
   today?: Today | undefined;
   /** Reverse proxies whose `X-Forwarded-For` is believed (`TRUSTED_PROXIES`); default none. */
   proxies?: TrustedProxies | undefined;
+  /** Single-person mode defaults to the app setting. Tests can override it per instance. */
+  singlePerson?: boolean | undefined;
   /** Requests per window one API token may make (ADR 0103); default 600 per minute. */
   tokenRateLimit?: { limit: number; windowMs: number } | undefined;
   /** Where rejected cross-origin requests are reported (once per distinct origin). */
@@ -82,6 +85,7 @@ export function createApi({
   ai: sharedAi,
   today,
   proxies = trustedProxies([]),
+  singlePerson = SINGLE_PERSON_MODE,
   tokenRateLimit = { limit: 600, windowMs: 60_000 },
 }: AppDeps) {
   const ai = sharedAi ?? createAiClient({ db, secrets, fetch });
@@ -125,7 +129,7 @@ export function createApi({
   // Domain routes: one `.route("/workspaces", …Routes({ db, mw }))` per area, see
   // workspaces/routes.ts for the access checks. Mounted twice, see below.
   const workspaceApi = new Hono()
-    .route("/workspaces", workspaceRoutes({ db, appUrl, mw }))
+    .route("/workspaces", workspaceRoutes({ db, appUrl, singlePerson, mw }))
     .route("/workspaces", structureRoutes({ db, mw }))
     .route("/workspaces", projectRoutes({ db, mw }))
     .route("/workspaces", workItemRoutes({ db, mw, ...(today && { today }) }))
@@ -159,6 +163,7 @@ export function createApi({
     })
     // Public: what an invitation link is for, so the page can greet before anyone logs in.
     .get("/invitations/:token", async (c) => {
+      if (singlePerson) return c.json({ error: "not_found" as const }, 404);
       const open = await findOpenInvitation(db, c.req.param("token"));
       if (!open) return c.json({ error: "not_found" as const }, 404);
       return c.json({
@@ -173,7 +178,7 @@ export function createApi({
     .post("/invitations/:token/sign-up", jsonBody(signUpViaInvitation), async (c) => {
       const token = c.req.param("token");
       const body = c.req.valid("json");
-      if (!(await findOpenInvitation(db, token)))
+      if (singlePerson || !(await findOpenInvitation(db, token)))
         return c.json({ error: "not_found" as const }, 404);
       try {
         const { headers, workspaceId } = await auth.signUpWithInvitation(
@@ -196,6 +201,7 @@ export function createApi({
     })
     // Logged-in users join a workspace through an invitation.
     .post("/invitations/:token/accept", requireSession, async (c) => {
+      if (singlePerson) return c.json({ error: "invalid" as const }, 404);
       const result = await acceptInvitation(db, c.get("user"), c.req.param("token"));
       if (!result.ok) {
         return c.json({ error: result.reason }, result.reason === "invalid" ? 404 : 403);
@@ -204,6 +210,7 @@ export function createApi({
     })
     .get("/me", requireSession, async (c) => {
       const user = c.get("user");
+      if (singlePerson) await ensureOwnWorkspace(db, user.id);
       const memberships = await db
         .select({
           id: workspaces.id,
@@ -214,7 +221,7 @@ export function createApi({
         .innerJoin(workspaces, eq(workspaces.id, workspaceMembers.workspaceId))
         .where(eq(workspaceMembers.userId, user.id))
         .orderBy(workspaces.createdAt);
-      return c.json({ user, workspaces: memberships });
+      return c.json({ user, workspaces: memberships, singlePerson });
     })
     // Security state of the signed-in user. Enabling, verifying and disabling 2FA go through
     // better-auth (`/api/auth/two-factor/*`, ADR 0021).

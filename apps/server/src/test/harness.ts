@@ -161,6 +161,7 @@ export function createTestApp(
     breachCheck,
     log,
     tokenRateLimit,
+    singlePerson = false,
   }: {
     tokenRateLimit?: { limit: number; windowMs: number } | undefined;
     updater?: UpdaterClient | undefined;
@@ -178,6 +179,11 @@ export function createTestApp(
     breachCheck?: AuthOptions["breachCheck"];
     /** Receives the warnings about rejected cross-origin requests. */
     log?: CsrfLog;
+    /**
+     * Single-person mode. Off by default whatever the app sets, so the platform's tests (and
+     * isolation tests with several workspaces) run unchanged; tests of the mode switch it on.
+     */
+    singlePerson?: boolean;
   } = {},
 ) {
   const auth = createAuth({
@@ -202,6 +208,7 @@ export function createTestApp(
     proxies: proxies && trustedProxies(proxies),
     log,
     tokenRateLimit,
+    singlePerson,
   });
   return {
     app,

@@ -23,7 +23,8 @@ describe("seedDemo", () => {
   it("loads the data set through the API", async () => {
     const { client } = createTestApp(database.db, { today: () => TODAY });
     const dataset = demoDataset({ today: TODAY });
-    expect(await seedDemo({ db: database.db, client, dataset, today: TODAY })).toEqual({
+    // Explicit: the test app shares workspaces, whatever mode the app is in.
+    expect(await seedDemo({ db: database.db, client, dataset, singlePerson: false })).toEqual({
       workspaces: 2,
     });
 
@@ -125,4 +126,23 @@ describe("seedDemo", () => {
     }[];
     expect(intakeList).toMatchObject([{ name: "Probleme im Homelab", pendingCount: 1 }]);
   }, 30_000);
+
+  it("loads only the owner and the main workspace in single-person mode", async () => {
+    const { client } = createTestApp(database.db, { today: () => TODAY, singlePerson: true });
+    const dataset = demoDataset({ today: TODAY });
+    expect(await seedDemo({ db: database.db, client, dataset, singlePerson: true })).toEqual({
+      workspaces: 1,
+    });
+
+    const owner = client();
+    await owner.post("/auth/sign-in/email", dataset.owner);
+    const me = (await (await owner.get("/me")).json()) as {
+      workspaces: { id: string; name: string }[];
+    };
+    expect(me.workspaces.map((w) => w.name)).toEqual([dataset.main.name]);
+    const [main] = me.workspaces;
+    expect(await (await owner.get(`/workspaces/${main?.id}/areas`)).json()).toEqual(
+      expect.arrayContaining([expect.objectContaining({ key: "HL" })]),
+    );
+  });
 });
