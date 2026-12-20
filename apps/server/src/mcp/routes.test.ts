@@ -213,6 +213,8 @@ describe("claims", () => {
     update_work_item: "work_items:write",
     set_relation: "work_items:write",
     remove_relation: "work_items:write",
+    archive_work_item: "work_items:write",
+    restore_work_item: "work_items:write",
     delete_work_item: "work_items:delete",
     list_labels: "work_items:read",
     create_label: "work_items:write",
@@ -243,9 +245,11 @@ describe("claims", () => {
     ]);
     expect(await names(["work_items:write"])).toEqual([
       "add_comment",
+      "archive_work_item",
       "create_label",
       "create_work_item",
       "remove_relation",
+      "restore_work_item",
       "set_relation",
       "update_work_item",
     ]);
@@ -278,6 +282,8 @@ describe("claims", () => {
       update_work_item: { item: hlItem.id, title: "y" },
       set_relation: { item: hlItem.id, other: diItem.id, kind: "relates_to" },
       remove_relation: { item: hlItem.id, other: diItem.id },
+      archive_work_item: { item: hlItem.id },
+      restore_work_item: { item: hlItem.id },
       delete_work_item: { item: hlItem.id },
       list_labels: {},
       create_label: { name: "x" },

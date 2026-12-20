@@ -352,6 +352,9 @@ export async function seedStructure({
       );
     }
   }
+  for (const item of workspace.workItems ?? []) {
+    if (item.archived) await call(client, "POST", `${base}/work-items/${idOf(item.title)}/archive`);
+  }
   log(`${workspace.workItems?.length ?? 0} work items`);
 
   for (const view of workspace.views ?? []) {

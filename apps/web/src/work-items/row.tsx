@@ -1,6 +1,6 @@
 /** One work item as a row of a list (area page, project page). */
 import { ActionIcon, Box, Group, Menu, Text } from "@mantine/core";
-import { IconBan, IconDots, IconX } from "@tabler/icons-react";
+import { IconArchive, IconBan, IconDots, IconX } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { useFormat } from "../i18n/format.ts";
 import { ProjectIcon, todayDate, useProjects } from "../projects/shared.tsx";
@@ -15,7 +15,7 @@ import {
   type WorkItem,
 } from "../structure/shared.tsx";
 import { AssigneeMenu, PriorityMenu, StatusMenu, WeightBadge } from "./inline.tsx";
-import { useUpdateWorkItem } from "./mutations.ts";
+import { useArchiveWorkItem, useUpdateWorkItem } from "./mutations.ts";
 
 export function WorkItemRow({
   item,
@@ -48,6 +48,7 @@ export function WorkItemRow({
   const projects = useProjects(false);
   const archivedProjects = useProjects(true);
   const update = useUpdateWorkItem();
+  const archive = useArchiveWorkItem();
 
   const type = types.data?.find((x) => x.id === item.typeId);
   const scale = useEffectiveScaleOf(item.areaId, type);
@@ -66,6 +67,7 @@ export function WorkItemRow({
     item.dueDate !== null &&
     item.dueDate < todayDate() &&
     !["completed", "cancelled"].includes(status.group);
+  const archivable = status.group === "completed" || status.group === "cancelled";
   const labelById = new Map((labels.data ?? []).map((l) => [l.id, l]));
 
   return (
@@ -203,6 +205,18 @@ export function WorkItemRow({
             <Menu.Item leftSection={<IconX size={14} />} onClick={onRemoveFromProject}>
               {t("projects.removeFromProject")}
             </Menu.Item>
+            <Menu.Item
+              leftSection={<IconArchive size={14} />}
+              disabled={!archivable}
+              onClick={() => archive.mutate({ id: item.id, archive: true })}
+            >
+              {t("workItems.archive")}
+            </Menu.Item>
+            {!archivable && (
+              <Text size="xs" c="dimmed" px="sm" py={4} maw={260}>
+                {t("workItems.archiveDisabled")}
+              </Text>
+            )}
           </Menu.Dropdown>
         </Menu>
       )}

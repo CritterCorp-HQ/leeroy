@@ -36,6 +36,10 @@ const areaArchived = {
   error: "area_archived" as const,
   message: "The area is archived; its relations are read-only.",
 };
+export const workItemArchived = {
+  error: "work_item_archived" as const,
+  message: "The work item is archived; restore it first.",
+};
 const selfRelation = {
   error: "self_relation" as const,
   message: "A work item can't be related to itself.",
@@ -51,6 +55,7 @@ export interface ItemSummary {
   assigneeId: string | null;
   areaId: string;
   areaArchived: boolean;
+  archived: boolean;
 }
 
 interface Node extends ItemSummary {
@@ -73,6 +78,7 @@ export async function loadGraph(db: Pick<Database, "select">, workspaceId: strin
         areaId: workItems.areaId,
         areaKey: areas.key,
         areaArchivedAt: areas.archivedAt,
+        archivedAt: workItems.archivedAt,
       })
       .from(workItems)
       .innerJoin(areas, eq(areas.id, workItems.areaId))
@@ -100,6 +106,7 @@ export async function loadGraph(db: Pick<Database, "select">, workspaceId: strin
       assigneeId: row.assigneeId,
       areaId: row.areaId,
       areaArchived: row.areaArchivedAt !== null,
+      archived: row.archivedAt !== null,
     });
   }
   // Indexes, so deriving the values of every work item of a workspace-wide list stays linear.
@@ -128,7 +135,10 @@ const summary = ({ parentId: _parentId, ...rest }: Node): ItemSummary => rest;
 export function derived(graph: Graph, itemId: string, scope: AreaScope = null) {
   const node = graph.nodes.get(itemId);
   const parent = node?.parentId ? graph.nodes.get(node.parentId) : undefined;
-  const children = (graph.children.get(itemId) ?? []).filter((n) => inScope(scope, n.areaId));
+  // Archived children are out of sight like everywhere else: they don't count for the progress.
+  const children = (graph.children.get(itemId) ?? []).filter(
+    (n) => inScope(scope, n.areaId) && !n.archived,
+  );
   const progress = childProgress(children.map((c) => c.statusGroup));
   const groupOf = (id: string): StatusGroup => graph.nodes.get(id)?.statusGroup ?? "cancelled";
   const blockers = (graph.blockersOf.get(itemId) ?? []).map(groupOf);
@@ -183,6 +193,7 @@ export function checkParent(
   if (current && !inScope(scope, current.areaId)) return { ok: false, status: 404, body: notFound };
   if (parentId === item?.parentId) return { ok: true };
   if (current?.areaArchived) return { ok: false, status: 409, body: areaArchived };
+  if (current?.archived) return { ok: false, status: 409, body: workItemArchived };
   if (parentId === null) return { ok: true };
   if (parentId === itemId)
     return {
@@ -193,6 +204,7 @@ export function checkParent(
   const parent = graph.nodes.get(parentId);
   if (!parent || !inScope(scope, parent.areaId)) return { ok: false, status: 404, body: notFound };
   if (parent.areaArchived) return { ok: false, status: 409, body: areaArchived };
+  if (parent.archived) return { ok: false, status: 409, body: workItemArchived };
   const parentOf = new Map([...graph.nodes.values()].map((n) => [n.id, n.parentId]));
   if (parentCreatesCycle(parentOf, itemId, parentId))
     return {
@@ -240,6 +252,7 @@ export function relationRoutes({
         if (!item || !other || !inScope(scope, item.areaId) || !inScope(scope, other.areaId))
           return c.json(notFound, 404);
         if (item.areaArchived || other.areaArchived) return c.json(areaArchived, 409);
+        if (item.archived || other.archived) return c.json(workItemArchived, 409);
 
         const relation = canonicalRelation(kind, itemId, otherId);
         if (isDirectedKind(kind)) {
@@ -291,6 +304,7 @@ export function relationRoutes({
         if (!item || !other || !inScope(scope, item.areaId) || !inScope(scope, other.areaId))
           return c.json(notFound, 404);
         if (item.areaArchived || other.areaArchived) return c.json(areaArchived, 409);
+        if (item.archived || other.archived) return c.json(workItemArchived, 409);
         const actor = await memberActor(db, c.get("user"), c.get("token"));
         const deleted = await db.transaction((tx) =>
           trackChanges(tx, workspaceId, actor, [itemId, otherId], () =>

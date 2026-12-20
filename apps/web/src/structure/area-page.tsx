@@ -4,12 +4,14 @@ import { useHotkeys } from "@mantine/hooks";
 import {
   IconArchive,
   IconArchiveOff,
+  IconBoxMultiple,
   IconChevronDown,
   IconChevronRight,
   IconPencil,
   IconPlus,
 } from "@tabler/icons-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
@@ -38,6 +40,7 @@ export function AreaPage({
   const { t } = useTranslation();
   const workspaceId = useWorkspaceId();
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const { canWrite } = useAccess();
   const area = useArea(areaId);
   const [creating, setCreating] = useState(false);
@@ -124,6 +127,20 @@ export function AreaPage({
           </Group>
         </Stack>
         <Group gap="xs" wrap="nowrap">
+          {!subArea && (
+            <Button
+              variant="default"
+              leftSection={<IconBoxMultiple size={14} />}
+              onClick={() =>
+                navigate({
+                  to: "/workspaces/$workspaceId/areas/$areaId/archive",
+                  params: { workspaceId, areaId },
+                })
+              }
+            >
+              {t("areas.workItemArchive")}
+            </Button>
+          )}
           {canWrite && !subArea && !archived && (
             <Button
               variant="default"

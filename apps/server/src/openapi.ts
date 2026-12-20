@@ -31,13 +31,16 @@ export const SUMMARIES: Record<string, string> = {
   "PATCH /workspaces/:workspaceId/projects/:projectId": "Change, archive or restore a project",
   "DELETE /workspaces/:workspaceId/projects/:projectId": "Delete a project",
   "GET /workspaces/:workspaceId/work-items":
-    "List, search or filter work items (by area, project, `filter` or saved `viewId`)",
+    "List, search or filter work items (by area, project, `filter` or saved `viewId`; `archived=true` for the archived ones)",
   "POST /workspaces/:workspaceId/work-items": "Create a work item",
   "GET /workspaces/:workspaceId/work-items/:workItemId":
     "Read a work item with parent, children and relations",
   "PATCH /workspaces/:workspaceId/work-items/:workItemId":
     "Change a work item (status, area, type, parent, …)",
   "DELETE /workspaces/:workspaceId/work-items/:workItemId": "Delete a work item",
+  "POST /workspaces/:workspaceId/work-items/:workItemId/archive":
+    "Archive a completed or cancelled work item (read-only and hidden until restored)",
+  "POST /workspaces/:workspaceId/work-items/:workItemId/restore": "Restore an archived work item",
   "PUT /workspaces/:workspaceId/work-items/:workItemId/relations/:otherWorkItemId":
     "Set the relation between two work items",
   "DELETE /workspaces/:workspaceId/work-items/:workItemId/relations/:otherWorkItemId":
@@ -85,6 +88,15 @@ const RESPONSES: Record<string, Record<string, { description: string }>> = {
         "Unknown or outside scope. Changing parentId requires both the current and new parent in scope, including when clearing the current parent.",
     },
   },
+  "POST /workspaces/:workspaceId/work-items/:workItemId/archive": {
+    "409": {
+      description:
+        "not_archivable (the status group is not completed or cancelled), work_item_archived (already archived) or area_archived",
+    },
+  },
+  "POST /workspaces/:workspaceId/work-items/:workItemId/restore": {
+    "409": { description: "not_archived (the work item is not archived) or area_archived" },
+  },
   "DELETE /workspaces/:workspaceId/work-items/:workItemId": {
     "409": {
       description:
@@ -92,6 +104,12 @@ const RESPONSES: Record<string, Record<string, { description: string }>> = {
     },
   },
 };
+
+/** POST routes that take no body. */
+const BODYLESS = new Set([
+  "POST /workspaces/:workspaceId/work-items/:workItemId/archive",
+  "POST /workspaces/:workspaceId/work-items/:workItemId/restore",
+]);
 
 interface RouteLike {
   method: string;
@@ -134,7 +152,8 @@ export function openApiDocument(
       schema: { type: "string", format: "uuid" },
     }));
     const key = `${method} ${path}`;
-    const hasBody = method === "POST" || method === "PUT" || method === "PATCH";
+    const hasBody =
+      (method === "POST" || method === "PUT" || method === "PATCH") && !BODYLESS.has(key);
     const operationsOfPath = paths[openApiPath] ?? {};
     paths[openApiPath] = operationsOfPath;
     operationsOfPath[method.toLowerCase()] = {

@@ -81,6 +81,8 @@ export interface DemoWorkItem {
   due?: string;
   /** Title of its parent work item. */
   parent?: string;
+  /** Archived after everything else is set (needs a completed or cancelled status). */
+  archived?: boolean;
   /** Relations to other work items (by title), set after all work items exist. */
   relations?: { kind: "blocks" | "relates_to" | "duplicate_of"; to: string }[];
 }
@@ -321,6 +323,7 @@ export function demoDataset({ today }: { today: string }): DemoDataset {
           area: "HL",
           title: "Router-Firmware aktualisieren",
           status: "Cancelled",
+          archived: true,
           labels: ["Sicherheit"],
         },
         {

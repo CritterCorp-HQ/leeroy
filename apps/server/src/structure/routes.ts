@@ -166,16 +166,24 @@ export function structureRoutes({
     return grouped;
   };
 
-  /** Work items per area, or per sub-area. */
+  /** Work items per area, or per sub-area: those shown, and the archived ones (not counted in `n`). */
   const itemCounts = async (workspaceId: string, by: "area" | "subArea") => {
     const column = by === "area" ? workItems.areaId : workItems.subAreaId;
     const rows = await db
-      .select({ id: column, n: sql<number>`count(*)::int` })
+      .select({
+        id: column,
+        n: sql<number>`(count(*) filter (where ${workItems.archivedAt} is null))::int`,
+        archived: sql<number>`(count(*) filter (where ${workItems.archivedAt} is not null))::int`,
+      })
       .from(workItems)
       .where(and(eq(workItems.workspaceId, workspaceId), isNotNull(column)))
       .groupBy(column);
-    return new Map(rows.map((row) => [row.id, row.n]));
+    return new Map(rows.map((row) => [row.id, { n: row.n, archived: row.archived }]));
   };
+  const countsOf = (counts: Map<string | null, { n: number; archived: number }>, id: string) => ({
+    workItemCount: counts.get(id)?.n ?? 0,
+    archivedWorkItemCount: counts.get(id)?.archived ?? 0,
+  });
 
   /** The caller's sub-areas of the workspace in their order, grouped by area. */
   const subAreasByArea = async (workspaceId: string, userId: string, areaId?: string) => {
@@ -200,12 +208,12 @@ export function structureRoutes({
       rows.map((row) => row.id),
       order.map((o) => o.id),
     );
-    const grouped = new Map<string, ((typeof rows)[number] & { workItemCount: number })[]>();
+    const grouped = new Map<string, ((typeof rows)[number] & ReturnType<typeof countsOf>)[]>();
     for (const id of ordered) {
       const row = byId.get(id);
       if (!row) continue;
       const list = grouped.get(row.areaId) ?? [];
-      list.push({ ...row, workItemCount: counts.get(id) ?? 0 });
+      list.push({ ...row, ...countsOf(counts, id) });
       grouped.set(row.areaId, list);
     }
     return grouped;
@@ -257,7 +265,7 @@ export function structureRoutes({
                 ? [
                     {
                       ...row,
-                      workItemCount: counts.get(id) ?? 0,
+                      ...countsOf(counts, id),
                       subAreas: subs.get(id) ?? [],
                       allowedTypes: allowed.get(id) ?? [],
                     },
@@ -306,6 +314,7 @@ export function structureRoutes({
               {
                 ...created,
                 workItemCount: 0,
+                archivedWorkItemCount: 0,
                 subAreas: [],
                 allowedTypes: allowed.get(created.id) ?? [],
               },
@@ -332,7 +341,7 @@ export function structureRoutes({
           ]);
           return c.json({
             ...area,
-            workItemCount: counts.get(area.id) ?? 0,
+            ...countsOf(counts, area.id),
             subAreas: subs.get(area.id) ?? [],
             allowedTypes: allowed.get(area.id) ?? [],
           });
@@ -463,7 +472,7 @@ export function structureRoutes({
               })
               .returning(subAreaFields);
             if (!created) throw new Error("sub-area insert returned no row");
-            return c.json({ ...created, workItemCount: 0 }, 201);
+            return c.json({ ...created, workItemCount: 0, archivedWorkItemCount: 0 }, 201);
           } catch (error) {
             const index = uniqueViolation(error);
             if (index === null) throw error;

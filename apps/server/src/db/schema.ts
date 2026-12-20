@@ -505,6 +505,8 @@ export const workItems = pgTable(
     originSubmitterName: text(),
     originSubmitterEmail: text(),
     originSubmittedAt: timestamp({ withTimezone: true }),
+    /** Archived (completed or cancelled work items only): hidden from lists, read-only; null = not. */
+    archivedAt: timestamp({ withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -676,7 +678,7 @@ export const activityEntries = pgTable(
     workItemId: uuid()
       .notNull()
       .references(() => workItems.id, { onDelete: "cascade" }),
-    /** `created`, `change` or `comment_deleted`. */
+    /** `created`, `change`, `comment_deleted`, `archived` or `restored`. */
     kind: text().notNull(),
     /** What `change` entries changed (`status`, `labels`, `relation`, …). */
     field: text(),

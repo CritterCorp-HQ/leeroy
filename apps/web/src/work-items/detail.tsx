@@ -27,7 +27,15 @@ import {
   Tooltip,
 } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
-import { IconAlertTriangle, IconCopy, IconDots, IconLink, IconTrash } from "@tabler/icons-react";
+import {
+  IconAlertTriangle,
+  IconArchive,
+  IconArchiveOff,
+  IconCopy,
+  IconDots,
+  IconLink,
+  IconTrash,
+} from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -58,7 +66,7 @@ import { ConversionDialog, type Target, useConversionPlan } from "./conversion.t
 import { CreateWorkItemModal } from "./create-modal.tsx";
 import { useFieldDraft } from "./field-draft.ts";
 import { AssigneeMenu, PriorityMenu } from "./inline.tsx";
-import { useDeleteWorkItem, useUpdateWorkItem } from "./mutations.ts";
+import { useArchiveWorkItem, useDeleteWorkItem, useUpdateWorkItem } from "./mutations.ts";
 import {
   BlockedNotice,
   ChildrenSection,
@@ -110,13 +118,17 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
   const archivedProjects = useProjects(true);
   const update = useUpdateWorkItem();
   const remove = useDeleteWorkItem();
+  const archive = useArchiveWorkItem();
   const scales = useWeightScales();
   const plan = useConversionPlan(item);
   const [converting, setConverting] = useState<Target | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [creatingChild, setCreatingChild] = useState(false);
 
-  const readOnly = !canWrite || item.areaArchived;
+  // An archived work item is read-only like one of an archived area, but can still be deleted.
+  const locked = !canWrite || item.areaArchived;
+  const archived = item.archivedAt !== null;
+  const readOnly = locked || archived;
   const patch = (fields: Record<string, unknown>) => update.mutate({ id: item.id, patch: fields });
 
   // Title and description are edited locally and saved on blur or "Save".
@@ -183,6 +195,8 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
         ...(target.typeId !== item.typeId && { typeId: target.typeId }),
       });
   };
+  const group = status?.group;
+  const archivable = group === "completed" || group === "cancelled";
   const copy = (text: string) => {
     navigator.clipboard?.writeText(text);
     notifications.show({ color: "teal", message: t("workItems.copied") });
@@ -193,6 +207,28 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
       {item.areaArchived && (
         <Alert color="gray" icon={<IconAlertTriangle size={16} />}>
           {t("workItems.areaArchived")}
+        </Alert>
+      )}
+      {item.archivedAt !== null && (
+        <Alert
+          color="gray"
+          icon={<IconArchive size={16} />}
+          title={t("workItems.archivedBanner", { date: dateTime(item.archivedAt) })}
+        >
+          <Group justify="space-between">
+            <Text size="sm">{t("workItems.archivedBannerBody")}</Text>
+            {!locked && (
+              <Button
+                size="compact-sm"
+                variant="default"
+                leftSection={<IconArchiveOff size={14} />}
+                loading={archive.isPending}
+                onClick={() => archive.mutate({ id: item.id, archive: false })}
+              >
+                {t("workItems.restore")}
+              </Button>
+            )}
+          </Group>
         </Alert>
       )}
       <BlockedNotice item={item} />
@@ -233,7 +269,31 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
             >
               {t("workItems.copyLink")}
             </Menu.Item>
-            {!readOnly && (
+            {!locked &&
+              (archived ? (
+                <Menu.Item
+                  leftSection={<IconArchiveOff size={14} />}
+                  onClick={() => archive.mutate({ id: item.id, archive: false })}
+                >
+                  {t("workItems.restore")}
+                </Menu.Item>
+              ) : (
+                <>
+                  <Menu.Item
+                    leftSection={<IconArchive size={14} />}
+                    disabled={!archivable}
+                    onClick={() => archive.mutate({ id: item.id, archive: true })}
+                  >
+                    {t("workItems.archive")}
+                  </Menu.Item>
+                  {!archivable && (
+                    <Text size="xs" c="dimmed" px="sm" py={4} maw={260}>
+                      {t("workItems.archiveDisabled")}
+                    </Text>
+                  )}
+                </>
+              ))}
+            {!locked && (
               <Menu.Item
                 color="red"
                 leftSection={<IconTrash size={14} />}
@@ -323,7 +383,8 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
               onCreate={() => setCreatingChild(true)}
             />
             <RelationsSection item={item} readOnly={readOnly} />
-            <ActivitySection workItemId={item.id} areaArchived={item.areaArchived} />
+            {/* An archived work item is as read-only for comments as one of an archived area. */}
+            <ActivitySection workItemId={item.id} areaArchived={item.areaArchived || archived} />
           </Stack>
         </Grid.Col>
         <Grid.Col span={{ base: 12, md: 4 }}>
@@ -398,7 +459,9 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
             </Property>
             <Property label={t("workItems.area")}>
               {readOnly ? (
-                <Text size="sm">{area ? <AreaTitle area={area} /> : null}</Text>
+                <Text size="sm" component="div">
+                  {area ? <AreaTitle area={area} /> : null}
+                </Text>
               ) : (
                 <Select
                   allowDeselect={false}

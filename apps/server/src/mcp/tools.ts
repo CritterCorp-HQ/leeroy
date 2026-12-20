@@ -62,6 +62,9 @@ interface Item {
   dueDate: string | null;
   labelIds: string[];
   parentId: string | null;
+  /** On a work item: when it was archived. On a parent, child or related one: `archived`. */
+  archivedAt?: string | null;
+  archived?: boolean;
   blocked?: boolean;
   blocking?: boolean;
   description?: string;
@@ -137,6 +140,7 @@ async function namer({ lookup }: ToolContext) {
     startDate: item.startDate,
     dueDate: item.dueDate,
     labels: item.labelIds.map((id) => ref(id, labelNames)),
+    archivedAt: item.archivedAt ?? null,
     blocked: item.blocked,
     blocking: item.blocking,
   });
@@ -146,6 +150,7 @@ async function namer({ lookup }: ToolContext) {
     title: item.title,
     type: ref(item.typeId, typeNames),
     status: statusOf(item),
+    ...(item.archived && { archived: true }),
   });
   const full = (item: Item) => ({
     ...compact(item),
@@ -188,8 +193,12 @@ async function workItemId({ call }: ToolContext, ref: string): Promise<string> {
   if (isUuid(wanted)) return wanted.toLowerCase();
   if (!/^[A-Za-z0-9]+-\d+$/.test(wanted))
     throw new ToolError(`"${ref}" is neither a work item identifier (like HL-42) nor an id.`);
-  const hits = await call<Item[]>("GET", "/work-items", { query: { q: wanted } });
-  const hit = hits.find((h) => h.identifier.toLowerCase() === wanted.toLowerCase());
+  // The search leaves archived work items out unless asked for them; an identifier finds both.
+  const find = (query: Record<string, string>) => call<Item[]>("GET", "/work-items", { query });
+  const isWanted = (h: Item) => h.identifier.toLowerCase() === wanted.toLowerCase();
+  const hit =
+    (await find({ q: wanted })).find(isWanted) ??
+    (await find({ q: wanted, archived: "true" })).find(isWanted);
   if (!hit)
     throw new ToolError(`not_found: no work item ${wanted} (or it is outside the token's scope).`);
   return hit.id;
@@ -231,6 +240,10 @@ const findInput = z.object({
   dueBefore: calendarDate.optional().describe("Due before this day (YYYY-MM-DD)"),
   dueAfter: calendarDate.optional().describe("Due after this day (YYYY-MM-DD)"),
   view: z.string().optional().describe("Name of a saved view; the other parameters narrow it"),
+  archived: z
+    .boolean()
+    .optional()
+    .describe("true: only archived work items (hidden by default); false or omitted: not archived"),
   limit: z
     .number()
     .int()
@@ -314,6 +327,7 @@ const findWorkItems: Tool = {
   name: "find_work_items",
   description:
     "Find work items by any combination of filters (all given filters must match; a list of values matches any of them). " +
+    "Archived work items are hidden unless `archived` is true (then only they are listed). " +
     "Returns compact items, without descriptions, in the order of the app's lists, with `total` and `hasMore`. " +
     "Use `get_work_item` for one item in full.",
   input: findInput,
@@ -322,7 +336,7 @@ const findWorkItems: Tool = {
   async run(args: z.infer<typeof findInput>, context) {
     const filter = await buildFilter(args, context);
     const items = await context.call<Item[]>("GET", "/work-items", {
-      query: { filter: JSON.stringify(filter) },
+      query: { filter: JSON.stringify(filter), ...(args.archived && { archived: "true" }) },
     });
     const limit = args.limit ?? DEFAULT_LIMIT;
     const offset = args.offset ?? 0;
@@ -342,7 +356,8 @@ const findWorkItems: Tool = {
 const getWorkItem: Tool = {
   name: "get_work_item",
   description:
-    "Show one work item in full: description, parent, children, relations (kind from this item's point of view), `blocked` and `blocking`.",
+    "Show one work item in full: description, parent, children, relations (kind from this item's point of view), `blocked` and `blocking`. " +
+    "Archived work items are found too (`archivedAt` is set).",
   input: z.object({ item: z.string().describe("Identifier (like HL-42) or id") }),
   readOnly: true,
   routes: ["GET /workspaces/:workspaceId/work-items/:workItemId"],
@@ -614,7 +629,7 @@ const removeRelation: Tool = {
 const deleteWorkItem: Tool = {
   name: "delete_work_item",
   description:
-    "Delete a work item permanently; there is no undo and no archive. All children must be in scope. They lose their parent and the deleted item loses its relations. " +
+    "Delete a work item permanently; there is no undo (to hide finished work reversibly, use archive_work_item). All children must be in scope. They lose their parent and the deleted item loses its relations. " +
     "Meant for items created by mistake; for work that was decided against, set a status of the cancelled group with update_work_item instead. " +
     "Returns what was deleted and the identifiers of the children that lost their parent.",
   input: z.object({ item: z.string().describe("Identifier (like HL-42) or id") }),
@@ -633,6 +648,40 @@ const deleteWorkItem: Tool = {
       deleted: { id: detail.id, identifier: detail.identifier, title: detail.title },
       detachedChildren: (detail.children ?? []).map((child) => child.identifier),
     };
+  },
+};
+
+const itemInput = z.object({ item: z.string().describe("Identifier (like HL-42) or id") });
+
+// --- archive_work_item / restore_work_item -------------------------------------------------------
+
+const archiveWorkItem: Tool = {
+  name: "archive_work_item",
+  description:
+    "Archive a completed or cancelled work item: it disappears from lists, boards, views and counts and becomes read-only (no edits, comments or relation changes) until restored. " +
+    "Reversible with restore_work_item; get_work_item still finds it. Children and relations stay as they are. An open work item is refused (finish or cancel it first). " +
+    "Returns the compact item.",
+  input: itemInput,
+  readOnly: false,
+  routes: ["POST /workspaces/:workspaceId/work-items/:workItemId/archive"],
+  async run({ item }: { item: string }, context) {
+    const id = await workItemId(context, item);
+    const archived = await context.call<Item>("POST", `/work-items/${id}/archive`);
+    return (await namer(context)).written(archived);
+  },
+};
+
+const restoreWorkItem: Tool = {
+  name: "restore_work_item",
+  description:
+    "Restore an archived work item: it is listed and editable again. A work item that is not archived is an error. Find archived ones with find_work_items (`archived`: true). Returns the compact item.",
+  input: itemInput,
+  readOnly: false,
+  routes: ["POST /workspaces/:workspaceId/work-items/:workItemId/restore"],
+  async run({ item }: { item: string }, context) {
+    const id = await workItemId(context, item);
+    const restored = await context.call<Item>("POST", `/work-items/${id}/restore`);
+    return (await namer(context)).written(restored);
   },
 };
 
@@ -761,8 +810,6 @@ const TIMELINE_PAGE = 200;
 /** Pages of the timeline read for `list_comments` at most (each one is a request of the token). */
 const MAX_TIMELINE_PAGES = 25;
 
-const itemInput = z.object({ item: z.string().describe("Identifier (like HL-42) or id") });
-
 const listComments: Tool = {
   name: "list_comments",
   description:
@@ -878,6 +925,8 @@ export const TOOLS: readonly Tool[] = [
   updateWorkItem,
   setRelation,
   removeRelation,
+  archiveWorkItem,
+  restoreWorkItem,
   deleteWorkItem,
   listLabels,
   createLabel,

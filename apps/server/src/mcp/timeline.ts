@@ -133,6 +133,10 @@ export function presentTimelineEntry(entry: TimelineEntry) {
       };
     case "created":
       return { ...base, kind: "created", what: "created the work item" };
+    case "archived":
+      return { ...base, kind: "archived", what: "archived the work item" };
+    case "restored":
+      return { ...base, kind: "restored", what: "restored the work item from the archive" };
     case "comment_deleted":
       return {
         ...base,

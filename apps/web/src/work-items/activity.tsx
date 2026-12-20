@@ -241,6 +241,8 @@ function Sentence({ entry }: { entry: Entry }) {
     return String(value);
   };
   if (entry.kind === "created") return <>{t("activity.created")}</>;
+  if (entry.kind === "archived") return <>{t("activity.archived")}</>;
+  if (entry.kind === "restored") return <>{t("activity.restored")}</>;
   if (entry.kind === "comment_deleted") {
     const whose = (entry.to as { whose: "own" | "other" | "system" } | null)?.whose ?? "own";
     return <>{t(`activity.commentDeleted.${whose}`)}</>;

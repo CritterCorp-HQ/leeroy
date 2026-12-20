@@ -69,6 +69,7 @@ import { TypePage } from "./types/type-page.tsx";
 import { TypesPage } from "./types/types-page.tsx";
 import { type ViewSearch, validateViewSearch } from "./views/shared.ts";
 import { ViewPage } from "./views/view-page.tsx";
+import { WorkItemArchivePage } from "./work-items/archive-page.tsx";
 import { WorkItemDetailView } from "./work-items/detail.tsx";
 import { LabelsPage } from "./work-items/labels-page.tsx";
 
@@ -443,6 +444,14 @@ const areaRoute = createRoute({
     return <AreaPage key={areaId} areaId={areaId} />;
   },
 });
+const areaArchiveRoute = createRoute({
+  getParentRoute: () => workspaceRoute,
+  path: "/areas/$areaId/archive",
+  component: function AreaArchive() {
+    const { areaId } = areaArchiveRoute.useParams();
+    return <WorkItemArchivePage key={areaId} areaId={areaId} />;
+  },
+});
 const subAreaRoute = createRoute({
   getParentRoute: () => workspaceRoute,
   path: "/areas/$areaId/sub-areas/$subAreaId",
@@ -611,6 +620,7 @@ export const router = createRouter({
         workspaceOverviewRoute,
         areasRoute,
         areaRoute,
+        areaArchiveRoute,
         subAreaRoute,
         projectsRoute,
         projectRoute,

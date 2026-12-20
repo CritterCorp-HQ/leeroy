@@ -34,6 +34,9 @@ cannot move to another area.
   its sub-areas can't be created or edited. Its page stays readable (banner, "restore"); the
   archive section of the management page lists it. Key and name stay reserved. Restoring leaves
   its sub-areas' own archive state as it was.
+- **Archived work items** (an area's "Archive" page, [work items](work-items.md#archiving-lr-40))
+  are not counted in `workItemCount` of areas and sub-areas; `archivedWorkItemCount` has them, and
+  the delete warnings add both.
 - **Archived sub-area:** not in the navigation and not offered when assigning; work items that
   already have it keep it (marked as archived).
 - **Delete area:** permanent, takes sub-areas and all work items (cascade). Owners only, confirmed

@@ -22,6 +22,7 @@ import { revalidate } from "../lib/revalidate.ts";
 import { areaCondition } from "../lib/scope.ts";
 import { isUuid } from "../lib/uuid.ts";
 import { jsonBody, queryParams } from "../lib/validate.ts";
+import { workItemArchived } from "../work-items/relations.ts";
 import { memberActor } from "./actor.ts";
 import { recordCommentDeleted } from "./record.ts";
 
@@ -269,7 +270,11 @@ export function activityRoutes({
   const findItem = async (workspaceId: string, itemId: string, scope: AreaScope) => {
     if (!isUuid(itemId)) return null;
     const [row] = await db
-      .select({ id: workItems.id, areaArchivedAt: areas.archivedAt })
+      .select({
+        id: workItems.id,
+        areaArchivedAt: areas.archivedAt,
+        archivedAt: workItems.archivedAt,
+      })
       .from(workItems)
       .innerJoin(areas, eq(areas.id, workItems.areaId))
       .where(
@@ -286,7 +291,11 @@ export function activityRoutes({
   const findComment = async (workspaceId: string, commentId: string, scope: AreaScope) => {
     if (!isUuid(commentId)) return null;
     const [row] = await db
-      .select({ comment: comments, areaArchivedAt: areas.archivedAt })
+      .select({
+        comment: comments,
+        areaArchivedAt: areas.archivedAt,
+        archivedAt: workItems.archivedAt,
+      })
       .from(comments)
       .innerJoin(workItems, eq(workItems.id, comments.workItemId))
       .innerJoin(areas, eq(areas.id, workItems.areaId))
@@ -389,6 +398,7 @@ export function activityRoutes({
         const item = await findItem(workspaceId, c.req.param("workItemId"), scope);
         if (!item) return c.json(notFound, 404);
         if (item.areaArchivedAt) return c.json(areaArchived, 409);
+        if (item.archivedAt) return c.json(workItemArchived, 409);
         const actor = await memberActor(db, c.get("user"), c.get("token"));
         const [created] = await db
           .insert(comments)
@@ -428,6 +438,7 @@ export function activityRoutes({
         if (found.comment.messageKey !== null || found.comment.userId !== c.get("user").id)
           return c.json(notYours, 403);
         if (found.areaArchivedAt) return c.json(areaArchived, 409);
+        if (found.archivedAt) return c.json(workItemArchived, 409);
         const [updated] = await db
           .update(comments)
           .set({ body: c.req.valid("json").body, editedAt: new Date() })
@@ -462,6 +473,8 @@ export function activityRoutes({
         }
         // An archived area is read-only; only owners can still delete.
         if (found.areaArchivedAt && c.get("role") !== "owner") return c.json(areaArchived, 409);
+        // Likewise an archived work item.
+        if (found.archivedAt && c.get("role") !== "owner") return c.json(workItemArchived, 409);
         const actor = await memberActor(db, c.get("user"), c.get("token"));
         const now = new Date();
         await db.transaction(async (tx) => {

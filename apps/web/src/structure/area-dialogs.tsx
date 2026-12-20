@@ -530,7 +530,7 @@ export function DeleteAreaDialog({
         <Stack gap="md">
           <Alert color="red" icon={<IconAlertTriangle size={16} />}>
             {t("areas.deleteWarning", {
-              count: area.workItemCount,
+              count: area.workItemCount + area.archivedWorkItemCount,
               subAreas: area.subAreas.length,
             })}
           </Alert>
@@ -602,7 +602,11 @@ export function DeleteSubAreaDialog({
       onExitTransitionEnd={() => remove.reset()}
     >
       <Stack gap="md">
-        <Text size="sm">{t("subAreas.deleteBody", { count: subArea?.workItemCount ?? 0 })}</Text>
+        <Text size="sm">
+          {t("subAreas.deleteBody", {
+            count: (subArea?.workItemCount ?? 0) + (subArea?.archivedWorkItemCount ?? 0),
+          })}
+        </Text>
         {remove.isError && (
           <Alert color="red" icon={<IconAlertTriangle size={16} />}>
             {remove.error.message}
