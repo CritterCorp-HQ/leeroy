@@ -6,6 +6,8 @@ import type { ComponentPropsWithRef, MouseEvent, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { MemberAvatar } from "../account/member-avatar.tsx";
 import { colorVar, type Member, type Status, StatusLabel } from "../structure/shared.tsx";
+import classes from "../theme.module.css";
+import { quietBorder } from "../theme.ts";
 
 export const PRIORITY_COLORS: Record<Priority, string> = {
   urgent: "red",
@@ -46,7 +48,7 @@ function Trigger({
   return (
     <UnstyledButton
       {...rest}
-      className={field ? "quiet" : undefined}
+      className={field ? classes.quiet : undefined}
       aria-label={label}
       onClick={(e) => {
         e.stopPropagation();
@@ -57,6 +59,7 @@ function Trigger({
           ? {
               borderRadius: "var(--mantine-radius-sm)",
 
+              border: quietBorder,
               padding: "6px 10px",
               width: "100%",
             }
@@ -173,7 +176,7 @@ export function AssigneeMenu({
   const display = (
     <Group gap={6} wrap="nowrap" justify={withName ? "space-between" : undefined}>
       <Group gap={6} wrap="nowrap">
-        <MemberAvatar member={current} />
+        <MemberAvatar compact={!withName} member={current} />
         {withName && (
           <Text size="sm" {...(!current && { c: "dimmed" })}>
             {current
@@ -219,7 +222,7 @@ export function AssigneeMenu({
 
 export function WeightBadge({ label }: { label: string }) {
   return (
-    <Text size="xs" fw={500} ta="right">
+    <Text size="xs" fw={500} ta="right" style={{ fontVariantNumeric: "tabular-nums" }}>
       {label}
     </Text>
   );

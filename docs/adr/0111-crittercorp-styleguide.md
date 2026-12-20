@@ -23,16 +23,17 @@ and words. Keep error text in ink and use danger for destructive confirmations.
 QR codes retain pure white for scanner contrast.
 
 Clarity beats style in dense views. Keep the 14 px Select chevron
-matching adjacent inline pickers. Load a small density stylesheet with the theme.
+matching adjacent inline pickers. Merge density overrides into the brand theme and keep layout in local CSS modules.
 
 - Subtle and transparent ActionIcons and CloseButtons lose the ink ring so repeated
   actions stay quiet. Keep accent hover and keyboard focus.
-- Put `className="quiet"` on a TextInput, Select, MultiSelect or button used as an
-  inline field. Use a 1 px gray.4 rule and return to ink on focus. Leave forms alone.
-- Wrap metadata badges in `className="compact-meta"` for a 1 px neutral border
+- Use `variant="quiet"` on TextInput, Select or MultiSelect. For custom inline
+  triggers use `quietBorder` from theme.ts and the quiet class from theme.module.css. Use a 1 px gray.4 rule and return to ink on focus. Leave forms alone.
+- Use `<Badge variant="compact">` or `<LabelBadge compact>` for a 1 px neutral border
   without changing data fills. Remove the extra frame on empty row avatars.
 - Use neutral dividers and hover inside framed groups, tabular figures and plain
-  weights and dates. Flag overdue dates and dates due today or tomorrow with icons.
+  weights and dates. Limit tabular figures to numeric cells and identifier suffixes
+  because Inter also widens hyphens in prose. Flag overdue dates and dates due today or tomorrow with icons.
   Match toolbar strokes to fields, retaining the yellow selection on the layout switch.
   On phones allow 40 px controls and reflow archive rows to keep restore in reach.
 

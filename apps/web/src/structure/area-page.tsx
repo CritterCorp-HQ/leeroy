@@ -19,6 +19,7 @@ import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
 import { useWorkspaceId } from "../routes/workspaces.tsx";
 import { CreateWorkItemModal } from "../work-items/create-modal.tsx";
+import listClasses from "../work-items/list.module.css";
 import { WorkItemList } from "../work-items/list.tsx";
 import { AreaDialog } from "./area-dialogs.tsx";
 import { MarkdownText } from "./markdown.tsx";
@@ -138,10 +139,11 @@ export function AreaPage({
             )}
           </Group>
         </Stack>
-        <Group className="list-actions" gap={6}>
+        <Group className={listClasses.actions} gap={6}>
           {!subArea && (
             <Button
               variant="default"
+              classNames={{ section: listClasses.actionIcon }}
               leftSection={<IconBoxMultiple size={14} />}
               onClick={() =>
                 navigate({
@@ -156,6 +158,7 @@ export function AreaPage({
           {canWrite && !subArea && !archived && (
             <Button
               variant="default"
+              classNames={{ section: listClasses.actionIcon }}
               leftSection={<IconPencil size={14} />}
               onClick={() => setEditing(true)}
             >
@@ -163,7 +166,11 @@ export function AreaPage({
             </Button>
           )}
           {writable && (
-            <Button leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)}>
+            <Button
+              classNames={{ section: listClasses.actionIcon }}
+              leftSection={<IconPlus size={16} />}
+              onClick={() => setCreating(true)}
+            >
               {t("workItems.new")}
             </Button>
           )}

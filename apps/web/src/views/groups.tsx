@@ -375,7 +375,11 @@ export function GroupSums({
             key={sum.scaleId}
             label={t("scales.sumTitle", { scale: scale?.name ?? "", count: sum.count, total })}
           >
-            <Text size="sm" c="dimmed" style={{ whiteSpace: "nowrap" }}>
+            <Text
+              size="sm"
+              c="dimmed"
+              style={{ whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}
+            >
               {index > 0 && "· "}
               {number}
               {scale?.unit ? ` ${scale.unit}` : ""}

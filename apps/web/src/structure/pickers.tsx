@@ -201,15 +201,17 @@ export function EmojiInput({
 }
 
 export function LabelBadge({
+  compact,
   label,
   onRemove,
 }: {
+  compact?: boolean;
   label: Pick<Label, "name" | "color">;
   onRemove?: () => void;
 }) {
   return (
     <Badge
-      variant="light"
+      variant={compact ? "compact" : "light"}
       bg={colorVar(label.color, 2)}
       tt="none"
       fw={500}

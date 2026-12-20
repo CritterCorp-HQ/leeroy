@@ -1,0 +1,8 @@
+/* Let the border change on focus without overriding the brand's inline styles. */
+.quiet:is(:hover, :focus-within) {
+  --quiet-stroke: var(--cc-ink);
+}
+.quiet:focus-visible {
+  outline: var(--house-rule);
+  outline-offset: 2px;
+}

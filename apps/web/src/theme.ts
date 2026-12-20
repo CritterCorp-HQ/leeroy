@@ -1,11 +1,50 @@
-import "./density.css";
 import { cssVariablesResolver, themeFor } from "@crittercorp/brand";
-import { mergeThemeOverrides, Select } from "@mantine/core";
+import { ActionIcon, Badge, CloseButton, Input, mergeThemeOverrides, Select } from "@mantine/core";
 import { IconChevronDown } from "@tabler/icons-react";
 import { createElement } from "react";
+import classes from "./theme.module.css";
 
-export const theme = mergeThemeOverrides(themeFor("leeroy"), {
+const brand = themeFor("leeroy");
+const input = brand.components?.Input;
+const badge = brand.components?.Badge;
+export const quietBorder = "1px solid var(--quiet-stroke, var(--mantine-color-gray-4))";
+
+export const theme = mergeThemeOverrides(brand, {
   components: {
+    // Repeated actions need hover and focus feedback without a permanent ring.
+    ActionIcon: ActionIcon.extend({
+      vars: (_, { variant }) =>
+        variant === "subtle" || variant === "transparent"
+          ? { root: { "--ai-bd": "none" } }
+          : { root: {} },
+    }),
+    // Close actions should look like their neighbouring subtle icons.
+    CloseButton: CloseButton.extend({ styles: { root: { border: "none" } } }),
+    // Keep brand error and focus feedback while softening in-place editors.
+    Input: Input.extend({
+      classNames: (_, { variant }) => ({
+        ...input?.classNames,
+        input:
+          variant === "quiet"
+            ? [input?.classNames.input, classes.quiet].join(" ")
+            : input?.classNames.input,
+      }),
+      styles: (theme, props, ctx) => {
+        const base = input?.styles(theme, props, ctx);
+        return props.variant === "quiet"
+          ? { ...base, input: { ...base.input, border: quietBorder } }
+          : base;
+      },
+    }),
+    // Keep the label fill visible without a heavy frame on every metadata value.
+    Badge: Badge.extend({
+      styles: (theme, props, ctx) => {
+        const base = badge?.styles(theme, props, ctx);
+        return props.variant === "compact"
+          ? { ...base, root: { ...base.root, border: quietBorder } }
+          : base;
+      },
+    }),
     // The same chevron as the in-place pickers (priority, assignee), so all dropdowns match.
     Select: Select.extend({
       defaultProps: { rightSection: createElement(IconChevronDown, { size: 14 }) },

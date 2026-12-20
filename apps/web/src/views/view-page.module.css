@@ -1,0 +1,13 @@
+@media (width < 48em) {
+  .heading button,
+  .tools button,
+  .tools input,
+  .layoutLabel {
+    min-height: 40px;
+    min-width: 40px;
+  }
+  .layoutLabel {
+    display: grid;
+    place-items: center;
+  }
+}

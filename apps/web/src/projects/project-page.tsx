@@ -58,6 +58,7 @@ import {
   type WorkItem,
 } from "../structure/shared.tsx";
 import { CreateWorkItemModal } from "../work-items/create-modal.tsx";
+import listClasses from "../work-items/list.module.css";
 import { useCreateWorkItem, useUpdateWorkItem } from "../work-items/mutations.ts";
 import { WorkItemRow } from "../work-items/row.tsx";
 import { AddExistingModal } from "./add-existing.tsx";
@@ -201,17 +202,22 @@ export function ProjectPage({ projectId }: { projectId: string }) {
             <ProgressBar counts={data.counts} />
           </Box>
         </Stack>
-        <Group className="list-actions" gap={6}>
+        <Group className={listClasses.actions} gap={6}>
           {writable && (
             <>
               <Button
                 variant="default"
+                classNames={{ section: listClasses.actionIcon }}
                 leftSection={<IconSearch size={14} />}
                 onClick={() => setAdding(true)}
               >
                 {t("projects.addExisting")}
               </Button>
-              <Button leftSection={<IconPlus size={16} />} onClick={() => setCreating(true)}>
+              <Button
+                classNames={{ section: listClasses.actionIcon }}
+                leftSection={<IconPlus size={16} />}
+                onClick={() => setCreating(true)}
+              >
                 {t("workItems.new")}
               </Button>
             </>
@@ -372,11 +378,10 @@ function AreaGroup({
   };
 
   const rows = (list: WorkItem[]) =>
-    list.map((item, index) => (
+    list.map((item) => (
       <WorkItemRow
         key={item.id}
         item={item}
-        first={index === 0}
         subAreas={area.subAreas}
         writable={writable}
         showProject={false}
@@ -388,7 +393,7 @@ function AreaGroup({
     ));
 
   return (
-    <Box className="item-groups">
+    <Box className={listClasses.groups}>
       <Group justify="space-between" wrap="nowrap" mb={4} gap="md">
         <Group gap="xs" wrap="nowrap" style={{ minWidth: 0 }}>
           <AreaIcon area={area} />
@@ -398,7 +403,7 @@ function AreaGroup({
             </Text>
           </AreaLink>
           <KeyBadge areaKey={area.key} color={area.color} />
-          <Text size="sm" c="dimmed">
+          <Text size="sm" c="dimmed" style={{ fontVariantNumeric: "tabular-nums" }}>
             {items.length}
           </Text>
         </Group>
@@ -409,11 +414,7 @@ function AreaGroup({
       <Paper withBorder radius="md">
         {rows(open)}
         {done.length > 0 && (
-          <Box
-            style={{
-              borderTop: open.length ? "1px solid var(--mantine-color-gray-3)" : undefined,
-            }}
-          >
+          <Box className={open.length ? listClasses.separator : undefined}>
             <UnstyledButton
               px="sm"
               py={2}
@@ -423,19 +424,21 @@ function AreaGroup({
             >
               <Group gap={4}>
                 {showDone ? <IconChevronDown size={14} /> : <IconChevronRight size={14} />}
-                <Text size="sm">{t("projects.doneCount", { count: done.length })}</Text>
+                <Text size="sm" style={{ fontVariantNumeric: "tabular-nums" }}>
+                  {t("projects.doneCount", { count: done.length })}
+                </Text>
               </Group>
             </UnstyledButton>
             <Collapse expanded={showDone}>
-              <Box style={{ borderTop: "1px solid var(--mantine-color-gray-3)" }}>{rows(done)}</Box>
+              <Box className={listClasses.separator}>{rows(done)}</Box>
             </Collapse>
           </Box>
         )}
         {writable && (
-          <Box px="sm" py={2} style={{ borderTop: "1px solid var(--mantine-color-gray-3)" }}>
+          <Box px="sm" py={2} className={listClasses.separator}>
             {quick ? (
               <TextInput
-                className="quiet"
+                variant="quiet"
                 size="sm"
                 data-autofocus
                 autoFocus

@@ -1,0 +1,14 @@
+@media (width < 48em) {
+  .chips button,
+  .chips .pill {
+    min-height: 40px;
+    min-width: 40px;
+  }
+  /* Size by content so Mantine's mobile flex basis cannot hide the label. */
+  .chips .pill {
+    flex: 0 1 auto;
+  }
+  .chips .remove {
+    flex: 0 0 40px;
+  }
+}

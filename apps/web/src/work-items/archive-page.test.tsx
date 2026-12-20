@@ -79,7 +79,9 @@ describe("the archive page of an area", () => {
     canWrite = true;
     show();
     expect(await screen.findByText("Replace the router")).toBeTruthy();
-    expect(screen.getByText("HL-7")).toBeTruthy();
+    const identifier = screen.getByText("HL-");
+    expect(identifier.textContent).toBe("HL-7");
+    expect(identifier.querySelector("span")?.style.fontVariantNumeric).toBe("tabular-nums");
     expect(listGet).toHaveBeenCalledWith({
       param: { workspaceId: "ws-1" },
       query: { areaId: "area-1", archived: "true" },

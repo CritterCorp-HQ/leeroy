@@ -48,7 +48,9 @@ describe("MobileRowContent", () => {
   it("shows title, identifier, status as icon with its name, and the assignee", () => {
     renderRow(item(), [label(1)]);
     expect(screen.getByText("Deliver the thing")).toBeTruthy();
-    expect(screen.getByText("LR-12")).toBeTruthy();
+    const identifier = screen.getByText("LR-");
+    expect(identifier.textContent).toBe("LR-12");
+    expect(identifier.querySelector("span")?.style.fontVariantNumeric).toBe("tabular-nums");
     expect(screen.getByRole("img", { name: "In Arbeit" })).toBeTruthy();
     expect(screen.queryByText("In Arbeit")).toBeNull();
     expect(screen.getByText("Label 1")).toBeTruthy();

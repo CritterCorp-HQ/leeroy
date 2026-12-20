@@ -23,13 +23,14 @@ import {
   useWorkItemTypes,
   type WorkItem,
 } from "../structure/shared.tsx";
+import { Identifier } from "./identifier.tsx";
 import { AssigneeMenu, PriorityMenu, StatusMenu, WeightBadge } from "./inline.tsx";
 import { MobileRowContent } from "./mobile-row.tsx";
 import { useArchiveWorkItem, useUpdateWorkItem } from "./mutations.ts";
+import classes from "./row.module.css";
 
 export function WorkItemRow({
   item,
-  first,
   subAreas = [],
   writable,
   showProject = true,
@@ -38,8 +39,6 @@ export function WorkItemRow({
   onRemoveFromProject,
 }: {
   item: WorkItem;
-  /** The first row of a list has no top border. */
-  first: boolean;
   subAreas?: SubArea[];
   writable: boolean;
   /** The project page leaves the project out: every row has it. */
@@ -86,7 +85,7 @@ export function WorkItemRow({
 
   return (
     <Group
-      className="item-row compact-meta"
+      className={classes.row}
       role="button"
       tabIndex={0}
       gap="sm"
@@ -103,10 +102,6 @@ export function WorkItemRow({
           onOpen();
         }
       }}
-      style={{
-        cursor: "pointer",
-        borderTop: first ? undefined : "1px solid var(--mantine-color-gray-3)",
-      }}
     >
       {mobile ? (
         <MobileRowContent
@@ -119,13 +114,8 @@ export function WorkItemRow({
       ) : (
         <>
           <TypeIcon type={type} />
-          <Text
-            size="xs"
-            c="dimmed"
-            w={64}
-            style={{ flexShrink: 0, fontVariantNumeric: "tabular-nums" }}
-          >
-            {item.identifier}
+          <Text size="xs" c="dimmed" w={64} style={{ flexShrink: 0 }}>
+            <Identifier value={item.identifier} />
           </Text>
           <Text size="sm" style={{ flex: 1, minWidth: 0 }} truncate>
             {item.title}
@@ -134,7 +124,7 @@ export function WorkItemRow({
             <Text
               size="xs"
               c="dimmed"
-              style={{ flexShrink: 0 }}
+              style={{ flexShrink: 0, fontVariantNumeric: "tabular-nums" }}
               title={t("relations.progress", {
                 done: item.childCompletedCount,
                 total: item.childCount,
@@ -162,7 +152,7 @@ export function WorkItemRow({
           >
             {item.labelIds.map((id) => {
               const label = labelById.get(id);
-              return label ? <LabelBadge key={id} label={label} /> : null;
+              return label ? <LabelBadge compact key={id} label={label} /> : null;
             })}
           </Group>
           {project && (
@@ -196,9 +186,9 @@ export function WorkItemRow({
                 size="xs"
                 c={overdue ? "black" : "dimmed"}
                 ta="right"
+                style={{ fontVariantNumeric: "tabular-nums" }}
                 fw={overdue ? 600 : undefined}
                 visibleFrom="sm"
-                style={{ flexShrink: 0 }}
               >
                 {overdue ? (
                   <IconAlertTriangle size={14} style={{ verticalAlign: "middle" }} />

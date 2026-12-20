@@ -12,6 +12,7 @@ import {
   type WorkItem,
   type WorkItemType,
 } from "../structure/shared.tsx";
+import { Identifier } from "./identifier.tsx";
 import { MemberAvatar, PriorityIcon } from "./inline.tsx";
 import { splitVisibleLabels } from "./visible-labels.ts";
 
@@ -37,8 +38,8 @@ export function MobileRowContent({
       </Text>
       <Group gap={8} wrap="nowrap" mt={4}>
         <TypeIcon type={type} />
-        <Text size="xs" c="dimmed" style={{ flexShrink: 0, fontVariantNumeric: "tabular-nums" }}>
-          {item.identifier}
+        <Text size="xs" c="dimmed" style={{ flexShrink: 0 }}>
+          <Identifier value={item.identifier} />
         </Text>
         <Tooltip label={status.name} events={{ hover: true, focus: false, touch: true }}>
           <span
@@ -64,7 +65,7 @@ export function MobileRowContent({
         )}
         <Group gap={4} wrap="nowrap" style={{ minWidth: 0, overflow: "hidden" }}>
           {visible.map((label) => (
-            <LabelBadge key={label.id} label={label} />
+            <LabelBadge compact key={label.id} label={label} />
           ))}
         </Group>
         {rest.length > 0 && (
@@ -72,13 +73,19 @@ export function MobileRowContent({
             label={t("workItems.moreLabels", { names: rest.map((l) => l.name).join(", ") })}
             events={{ hover: true, focus: false, touch: true }}
           >
-            <Badge bg="gray.1" variant="light" tt="none" fw={500} style={{ flexShrink: 0 }}>
+            <Badge
+              bg="gray.1"
+              variant="compact"
+              tt="none"
+              fw={500}
+              style={{ flexShrink: 0, fontVariantNumeric: "tabular-nums" }}
+            >
               +{rest.length}
             </Badge>
           </Tooltip>
         )}
         <Box ml="auto" style={{ flexShrink: 0 }}>
-          <MemberAvatar member={assignee} size={20} />
+          <MemberAvatar compact member={assignee} size={20} />
         </Box>
       </Group>
     </Box>

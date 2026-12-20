@@ -28,6 +28,8 @@ import {
   useArea,
   useWorkItemTypes,
 } from "../structure/shared.tsx";
+import classes from "./archive-page.module.css";
+import { Identifier } from "./identifier.tsx";
 import { useArchiveWorkItem } from "./mutations.ts";
 
 export function WorkItemArchivePage({ areaId }: { areaId: string }) {
@@ -114,7 +116,11 @@ export function WorkItemArchivePage({ areaId }: { areaId: string }) {
         <Text c="dimmed">{t("areas.workItemArchiveEmpty")}</Text>
       ) : (
         <Paper withBorder radius="md">
-          <Table className="item-archive" verticalSpacing={5}>
+          <Table
+            className={classes.archive}
+            styles={{ table: { fontVariantNumeric: "normal" } }}
+            verticalSpacing={5}
+          >
             <Table.Thead>
               <Table.Tr>
                 <Table.Th>{t("workItems.identifier")}</Table.Th>
@@ -133,8 +139,8 @@ export function WorkItemArchivePage({ areaId }: { areaId: string }) {
                     <Table.Td style={{ whiteSpace: "nowrap" }}>
                       <Group gap="xs" wrap="nowrap">
                         {type && <TypeIcon type={type} />}
-                        <Text size="xs" c="dimmed" style={{ fontVariantNumeric: "tabular-nums" }}>
-                          {item.identifier}
+                        <Text size="xs" c="dimmed">
+                          <Identifier value={item.identifier} />
                         </Text>
                       </Group>
                     </Table.Td>
@@ -151,11 +157,14 @@ export function WorkItemArchivePage({ areaId }: { areaId: string }) {
                     </Table.Td>
                     <Table.Td>{status && <StatusLabel status={status} />}</Table.Td>
                     <Table.Td style={{ whiteSpace: "nowrap" }}>
-                      <Text size="sm">{item.archivedAt ? dateTime(item.archivedAt) : "–"}</Text>
+                      <Text size="sm" style={{ fontVariantNumeric: "tabular-nums" }}>
+                        {item.archivedAt ? dateTime(item.archivedAt) : "–"}
+                      </Text>
                     </Table.Td>
                     {writable && (
                       <Table.Td>
                         <Button
+                          classNames={{ label: classes.restoreLabel, section: classes.restoreIcon }}
                           aria-label={t("workItems.restore")}
                           size="compact-sm"
                           variant="default"

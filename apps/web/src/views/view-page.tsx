@@ -40,6 +40,8 @@ import { useTranslation } from "react-i18next";
 import { useFormat } from "../i18n/format.ts";
 import { useWorkspaceId } from "../routes/workspaces.tsx";
 import { useAccess, type WorkItem } from "../structure/shared.tsx";
+import controls from "../theme.module.css";
+import { quietBorder } from "../theme.ts";
 import { useUpdateWorkItem } from "../work-items/mutations.ts";
 import { DisplayMenu, LayoutSwitch } from "./display.tsx";
 import { FilterChips, FilterDrawer, setFilterKey } from "./filters.tsx";
@@ -57,6 +59,7 @@ import {
 } from "./shared.ts";
 import { ViewBoard } from "./view-board.tsx";
 import { ViewList } from "./view-list.tsx";
+import classes from "./view-page.module.css";
 
 export function ViewPage({
   viewId,
@@ -156,7 +159,7 @@ function ViewContent({
 
   return (
     <Stack gap="md">
-      <Group className="view-heading" justify="space-between" wrap="wrap" align="flex-start">
+      <Group className={classes.heading} justify="space-between" wrap="wrap" align="flex-start">
         <Group gap="xs" wrap="nowrap" style={{ minWidth: 0, flex: "1 1 240px" }}>
           <Title order={2} lineClamp={2}>
             {view ? view.name : t("views.allTitle")}
@@ -228,9 +231,9 @@ function ViewContent({
         </Group>
       </Group>
 
-      <Group className="view-tools" gap="xs" wrap="wrap">
+      <Group className={classes.tools} gap="xs" wrap="wrap">
         <TextInput
-          className="quiet"
+          variant="quiet"
           size="xs"
           leftSection={<IconSearch size={14} />}
           placeholder={t("views.searchPlaceholder")}
@@ -246,8 +249,14 @@ function ViewContent({
         <Button
           size="xs"
           variant="default"
+          className={controls.quiet}
+          style={{ border: quietBorder }}
           leftSection={<IconFilter size={14} />}
-          rightSection={count > 0 ? <span>{count}</span> : undefined}
+          rightSection={
+            count > 0 ? (
+              <span style={{ fontVariantNumeric: "tabular-nums" }}>{count}</span>
+            ) : undefined
+          }
           onClick={() => setFiltersOpen(true)}
         >
           {t("views.filter")}

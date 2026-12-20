@@ -10,15 +10,25 @@ const initials = (name: string) =>
     .toUpperCase();
 
 export function MemberAvatar({
+  compact,
   member,
   size = 24,
 }: {
   member:
     | { name: string; userId?: string | null | undefined; image?: string | null | undefined }
     | undefined;
+  compact?: boolean;
   size?: number;
 }) {
-  if (!member) return <Avatar size={size} radius="xl" variant="default" />;
+  if (!member)
+    return (
+      <Avatar
+        size={size}
+        radius="xl"
+        variant="default"
+        styles={compact ? { placeholder: { border: "none", background: "transparent" } } : {}}
+      />
+    );
   const image = member.image;
   const prefix = `/api/users/${encodeURIComponent(member.userId ?? "")}/avatar?v=`;
   const src =

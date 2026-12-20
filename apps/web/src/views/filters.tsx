@@ -34,7 +34,9 @@ import { api } from "../api.ts";
 import { useFormat } from "../i18n/format.ts";
 import { useWorkspaceId } from "../routes/workspaces.tsx";
 import { ok, queryKeys } from "../structure/shared.tsx";
+import { quietBorder } from "../theme.ts";
 import { WorkItemSearch } from "../work-items/relations.tsx";
+import classes from "./filters.module.css";
 import type { ReferenceData } from "./shared.ts";
 
 /** How `null` ("none") travels through a select, which only knows strings. */
@@ -182,7 +184,7 @@ export function FilterDrawer({
     data: (Option | OptionGroup)[],
   ) => (
     <MultiSelect
-      className="quiet"
+      variant="quiet"
       label={label}
       data={data}
       value={toSelect(filter[key])}
@@ -257,7 +259,7 @@ export function FilterDrawer({
           <Text size="sm" fw={500}>
             {t("views.parent")}
           </Text>
-          <Group className="filter-chips" gap={6}>
+          <Group className={classes.chips} gap={6}>
             {(filter.parentIds ?? []).map((id) => (
               <ParentPill
                 key={id}
@@ -319,7 +321,7 @@ function DateField({
   return (
     <Stack gap={4}>
       <Select
-        className="quiet"
+        variant="quiet"
         label={label}
         placeholder={t("views.any")}
         clearable
@@ -338,7 +340,7 @@ function DateField({
       {mode === "custom" && (
         <SimpleGrid cols={2}>
           <TextInput
-            className="quiet"
+            variant="quiet"
             type="date"
             aria-label={t("views.dates.from")}
             placeholder={t("views.dates.from")}
@@ -347,7 +349,7 @@ function DateField({
             onChange={(e) => setRange(e.currentTarget.value, range.to ?? "")}
           />
           <TextInput
-            className="quiet"
+            variant="quiet"
             type="date"
             aria-label={t("views.dates.to")}
             placeholder={t("views.dates.to")}
@@ -389,7 +391,12 @@ function useParentNames(ids: readonly string[]) {
 function ParentPill({ id, onRemove }: { id: string; onRemove: () => void }) {
   const names = useParentNames([id]);
   return (
-    <Pill withRemoveButton onRemove={onRemove}>
+    <Pill
+      classNames={{ root: classes.pill, remove: classes.remove }}
+      styles={{ root: { border: quietBorder } }}
+      withRemoveButton
+      onRemove={onRemove}
+    >
       {names.get(id)}
     </Pill>
   );
@@ -476,9 +483,11 @@ export function FilterChips({
   const chips = describe(filter, options, t, calendarDate, parentNames);
   if (chips.length === 0) return null;
   return (
-    <Group className="filter-chips" gap={6}>
+    <Group className={classes.chips} gap={6}>
       {chips.map((chip) => (
         <Pill
+          classNames={{ root: classes.pill, remove: classes.remove }}
+          styles={{ root: { border: quietBorder } }}
           key={chip.key}
           size="md"
           withRemoveButton

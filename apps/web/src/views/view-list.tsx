@@ -4,6 +4,7 @@ import { IconChevronDown, IconChevronRight } from "@tabler/icons-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { WorkItem } from "../structure/shared.tsx";
+import listClasses from "../work-items/list.module.css";
 import { WorkItemRow } from "../work-items/row.tsx";
 import { GroupSums, type ItemGroup } from "./groups.tsx";
 import type { ReferenceData } from "./shared.ts";
@@ -25,7 +26,7 @@ export function ViewList({
   const headers = groups.length > 1 || groups[0]?.key !== "";
 
   return (
-    <Stack className="item-groups" gap="xs">
+    <Stack className={listClasses.groups} gap="xs">
       {groups.map((group) => {
         const expanded = open[group.key] ?? !group.collapsedByDefault;
         return (
@@ -40,7 +41,7 @@ export function ViewList({
                   <Group gap={4} wrap="nowrap">
                     {expanded ? <IconChevronDown size={16} /> : <IconChevronRight size={16} />}
                     {group.title}
-                    <Text size="sm" c="dimmed">
+                    <Text size="sm" c="dimmed" style={{ fontVariantNumeric: "tabular-nums" }}>
                       {group.count}
                     </Text>
                   </Group>
@@ -50,11 +51,10 @@ export function ViewList({
             )}
             <Collapse expanded={expanded || !headers}>
               <Paper withBorder radius="md">
-                {group.rows.map(({ item, depth }, index) => (
+                {group.rows.map(({ item, depth }) => (
                   <WorkItemRow
                     key={item.id}
                     item={item}
-                    first={index === 0}
                     depth={depth}
                     subAreas={data.subAreas}
                     writable={canWrite && !item.areaArchived}
