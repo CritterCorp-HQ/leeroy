@@ -293,9 +293,9 @@ export function LabelPicker({
           style={{
             width: "100%",
             minHeight: 36,
-            padding: "4px 8px",
-            border: quiet ? quietBorder : "1px solid var(--mantine-color-default-border)",
-            borderRadius: "var(--mantine-radius-sm)",
+            padding: quiet ? "4px 8px" : "4px 12px",
+            border: quiet ? quietBorder : "var(--house-rule)",
+            borderRadius: quiet ? "var(--mantine-radius-sm)" : "var(--mantine-radius-default)",
           }}
         >
           {chosen.length === 0 ? (

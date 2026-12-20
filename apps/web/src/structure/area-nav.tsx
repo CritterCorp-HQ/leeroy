@@ -139,6 +139,7 @@ export function AreaNav({ workspaceId }: { workspaceId: string }) {
                           <NavLink
                             renderRoot={(props) => (
                               <Link
+                                activeOptions={{ exact: true }}
                                 to="/workspaces/$workspaceId/areas/$areaId"
                                 params={{ workspaceId, areaId: area.id }}
                                 {...props}

@@ -316,6 +316,7 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
               <Title order={3}>{item.title}</Title>
             ) : (
               <Textarea
+                ml={-5}
                 variant="quiet"
                 autosize
                 minRows={1}

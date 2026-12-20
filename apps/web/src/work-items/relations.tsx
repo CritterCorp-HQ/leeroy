@@ -67,10 +67,12 @@ function useAllAreas() {
 function ItemLine({
   item,
   onOpen,
+  statusControl,
   children,
 }: {
   item: Summary;
   onOpen: () => void;
+  statusControl?: React.ReactNode;
   children?: React.ReactNode;
 }) {
   const { t } = useTranslation();
@@ -80,30 +82,28 @@ function ItemLine({
   const status = type?.statuses.find((s) => s.id === item.statusId);
   const area = areas.find((a) => a.id === item.areaId);
   return (
-    <Group gap="sm" wrap="nowrap" px="sm" py={8}>
-      <UnstyledButton onClick={onOpen} style={{ flex: 1, minWidth: 0 }}>
+    <Group gap={6} px="sm" py={8}>
+      <UnstyledButton onClick={onOpen} style={{ flex: "1 1 330px", minWidth: 0 }}>
         <Group gap="sm" wrap="nowrap">
           {type && <TypeIcon type={type} />}
           <Text size="xs" c="dimmed" style={{ flexShrink: 0, fontVariantNumeric: "tabular-nums" }}>
             {item.identifier}
           </Text>
-          <Text size="sm" truncate style={{ flex: 1, minWidth: 0 }}>
+          <Text size="sm" style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>
             {item.title}
           </Text>
         </Group>
       </UnstyledButton>
-      {status && (
-        <Box visibleFrom="xs" style={{ flexShrink: 0 }}>
-          <StatusLabel status={status} />
-        </Box>
-      )}
-      {area && <KeyBadge areaKey={area.key} color={area.color} />}
-      {(item.areaArchived || item.archived) && (
-        <Text size="xs" c="dimmed" style={{ flexShrink: 0 }}>
-          {t("relations.archived")}
-        </Text>
-      )}
-      {children}
+      <Group gap={8} ml="auto">
+        {statusControl ?? (status && <StatusLabel status={status} />)}
+        {area && <KeyBadge areaKey={area.key} color={area.color} />}
+        {(item.areaArchived || item.archived) && (
+          <Text size="xs" c="dimmed" style={{ flexShrink: 0 }}>
+            {t("relations.archived")}
+          </Text>
+        )}
+        {children}
+      </Group>
     </Group>
   );
 }
@@ -368,14 +368,21 @@ export function ChildrenSection({
                     index === 0 ? undefined : "1px solid var(--mantine-color-default-border)",
                 }}
               >
-                <ItemLine item={child} onOpen={() => open(child.id)}>
-                  {type && rowWritable && (
-                    <StatusMenu
-                      statuses={type.statuses}
-                      value={child.statusId}
-                      onChange={(statusId) => update.mutate({ id: child.id, patch: { statusId } })}
-                    />
-                  )}
+                <ItemLine
+                  item={child}
+                  onOpen={() => open(child.id)}
+                  statusControl={
+                    type && rowWritable ? (
+                      <StatusMenu
+                        statuses={type.statuses}
+                        value={child.statusId}
+                        onChange={(statusId) =>
+                          update.mutate({ id: child.id, patch: { statusId } })
+                        }
+                      />
+                    ) : null
+                  }
+                >
                   <AssigneeMenu
                     members={members.data ?? []}
                     value={child.assigneeId}

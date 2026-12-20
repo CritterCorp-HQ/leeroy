@@ -47,7 +47,7 @@ export function ViewNav({ workspaceId }: { workspaceId: string }) {
         )}
         label={t("views.allTitle")}
         leftSection={<IconStack2 size={18} stroke={1.5} />}
-        active={pathname === `${base}/work-items`}
+        active={pathname === `${base}/work-items` || pathname.startsWith(`${base}/work-items/`)}
         style={style}
       />
       {(views.data ?? []).map((view) => (

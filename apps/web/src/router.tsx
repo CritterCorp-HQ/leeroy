@@ -5,6 +5,7 @@ import {
   Burger,
   Container,
   Drawer,
+  FocusTrap,
   Group,
   Image,
   Indicator,
@@ -339,6 +340,7 @@ function AppLayout() {
           withCloseButton={false}
           title={null}
         >
+          <FocusTrap.InitialFocus />
           <WorkspaceNav workspaceId={currentWorkspace.id} name={currentWorkspace.name} />
         </Drawer>
       )}

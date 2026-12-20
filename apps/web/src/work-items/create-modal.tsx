@@ -13,6 +13,7 @@ import {
   Button,
   Checkbox,
   Group,
+  Input,
   Modal,
   Select,
   SimpleGrid,
@@ -369,9 +370,22 @@ function CreateForm({
               {t("relations.parent")}
             </Text>
             <Group gap="xs">
-              <Button size="compact-sm" variant="default" onClick={() => setPickingParent(true)}>
+              <Input
+                component="button"
+                type="button"
+                w="100%"
+                styles={{
+                  input: {
+                    textAlign: "left",
+                    height: "auto",
+                    whiteSpace: "normal",
+                    overflowWrap: "anywhere",
+                  },
+                }}
+                onClick={() => setPickingParent(true)}
+              >
                 {parent ? `${parent.identifier} ${parent.title}` : t("relations.setParent")}
-              </Button>
+              </Input>
               {parent && (
                 <Button size="compact-sm" variant="subtle" onClick={() => setParent(null)}>
                   {t("relations.removeParent")}
