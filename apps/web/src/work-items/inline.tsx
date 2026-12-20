@@ -5,8 +5,8 @@ import {
   IconChevronDown,
   IconFlag,
   IconSitemap,
+  IconTriangle,
   IconUserOff,
-  IconWeight,
 } from "@tabler/icons-react";
 import type { ComponentPropsWithRef, MouseEvent, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -233,7 +233,7 @@ export function WeightBadge({ label, scale }: { label: string; scale: string }) 
   return (
     <Tooltip label={name} events={{ hover: true, focus: false, touch: true }}>
       <Group gap={3} wrap="nowrap" justify="flex-end" role="img" aria-label={name} c="dimmed">
-        <IconWeight size={14} stroke={1.75} style={{ flexShrink: 0 }} />
+        <IconTriangle size={14} stroke={1.75} style={{ flexShrink: 0 }} />
         <Text c="var(--cc-ink)" size="xs" fw={500} style={{ fontVariantNumeric: "tabular-nums" }}>
           {label}
         </Text>
