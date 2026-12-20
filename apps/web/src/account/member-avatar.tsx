@@ -28,7 +28,12 @@ export function MemberAvatar({
       size={size}
       radius="xl"
       src={src ?? null}
-      color={avatarColor(member.userId ?? member.name)}
+      styles={{
+        placeholder: {
+          background: `var(--mantine-color-${avatarColor(member.userId ?? member.name)}-2)`,
+          color: "var(--cc-ink)",
+        },
+      }}
       title={member.name}
     >
       {initials(member.name)}

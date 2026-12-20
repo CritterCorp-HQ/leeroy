@@ -232,7 +232,7 @@ function AreaForm({
           }}
         />
         {keyChanged && (
-          <Alert color="yellow" icon={<IconAlertTriangle size={16} />}>
+          <Alert color="warning" icon={<IconAlertTriangle size={16} />}>
             {t("areas.keyChangeWarning", { old: area?.key, next: normalizedKey })}
           </Alert>
         )}
@@ -309,7 +309,7 @@ function AreaForm({
               onChange={setDefaultTypeId}
             />
             {needMigration && (
-              <Alert color="yellow" icon={<IconAlertTriangle size={16} />}>
+              <Alert color="warning" icon={<IconAlertTriangle size={16} />}>
                 <Stack gap="xs">
                   <Text size="sm">{t("areas.migrationBody")}</Text>
                   {needMigration.map((m) => (
@@ -336,7 +336,7 @@ function AreaForm({
           </Stack>
         )}
         {save.isError && (
-          <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+          <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
             {save.error.message}
           </Alert>
         )}
@@ -469,7 +469,7 @@ function SubAreaForm({
           onChange={(e) => setDescription(e.currentTarget.value)}
         />
         {save.isError && (
-          <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+          <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
             {save.error.message}
           </Alert>
         )}
@@ -528,7 +528,7 @@ export function DeleteAreaDialog({
     >
       {area && (
         <Stack gap="md">
-          <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+          <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
             {t("areas.deleteWarning", {
               count: area.workItemCount + area.archivedWorkItemCount,
               subAreas: area.subAreas.length,
@@ -541,7 +541,7 @@ export function DeleteAreaDialog({
             data-autofocus
           />
           {remove.isError && (
-            <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+            <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
               {remove.error.message}
             </Alert>
           )}
@@ -550,7 +550,7 @@ export function DeleteAreaDialog({
               {t("common.cancel")}
             </Button>
             <Button
-              color="red"
+              color="danger"
               disabled={!matches}
               loading={remove.isPending}
               onClick={() => remove.mutate(area)}
@@ -608,7 +608,7 @@ export function DeleteSubAreaDialog({
           })}
         </Text>
         {remove.isError && (
-          <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+          <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
             {remove.error.message}
           </Alert>
         )}
@@ -616,7 +616,7 @@ export function DeleteSubAreaDialog({
           <Button variant="default" onClick={onClose}>
             {t("common.cancel")}
           </Button>
-          <Button color="red" loading={remove.isPending} onClick={() => remove.mutate()}>
+          <Button color="danger" loading={remove.isPending} onClick={() => remove.mutate()}>
             {t("subAreas.deleteConfirm")}
           </Button>
         </Group>

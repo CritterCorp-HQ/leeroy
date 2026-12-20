@@ -37,16 +37,17 @@ Status is one of _Proposed_, _Accepted_, _Superseded by NNNN_.
 
 ## App
 
-| #                                             | Decision                                                      | Status   |
-| --------------------------------------------- | ------------------------------------------------------------- | -------- |
-| [0100](0100-shared-workspaces.md)             | Workspaces stay shared; the UI calls them "Arbeitsbereich"    | Accepted |
-| [0101](0101-plane-as-reference-product.md)    | Plane as the reference product                                | Accepted |
-| [0102](0102-work-item-model.md)               | The work item model: areas, sub-areas, projects, types        | Accepted |
-| [0103](0103-api-tokens-and-mcp.md)            | API tokens with scope and claims; MCP built in                | Accepted |
-| [0104](0104-primary-color-blue.md)            | Blue is the primary color; colors are fixed across the suite  | Accepted |
-| [0105](0105-filters-and-saved-views.md)       | One filter model on the server; saved views store it as JSON  | Accepted |
-| [0106](0106-mcp-server.md)                    | MCP server: official SDK, in-process calls to the REST routes | Accepted |
-| [0107](0107-background-jobs-in-postgresql.md) | Background jobs: a PostgreSQL table and an in-process worker  | Accepted |
-| [0108](0108-activity-and-actor-model.md)      | Activity entries by snapshot diff, actors, merging, cascades  | Accepted |
-| [0109](0109-workspace-ai-connection.md)       | Workspace AI connection: OpenAI-compatible, key sealed        | Accepted |
-| [0110](0110-intake.md)                        | Intake: no triage queue, secret link, limits, public surface  | Accepted |
+| #                                             | Decision                                                      | Status             |
+| --------------------------------------------- | ------------------------------------------------------------- | ------------------ |
+| [0100](0100-shared-workspaces.md)             | Workspaces stay shared; the UI calls them "Arbeitsbereich"    | Accepted           |
+| [0101](0101-plane-as-reference-product.md)    | Plane as the reference product                                | Accepted           |
+| [0102](0102-work-item-model.md)               | The work item model: areas, sub-areas, projects, types        | Accepted           |
+| [0103](0103-api-tokens-and-mcp.md)            | API tokens with scope and claims; MCP built in                | Accepted           |
+| [0104](0104-primary-color-blue.md)            | Blue is the primary color; colors are fixed across the suite  | Superseded by 0111 |
+| [0105](0105-filters-and-saved-views.md)       | One filter model on the server; saved views store it as JSON  | Accepted           |
+| [0106](0106-mcp-server.md)                    | MCP server: official SDK, in-process calls to the REST routes | Accepted           |
+| [0107](0107-background-jobs-in-postgresql.md) | Background jobs: a PostgreSQL table and an in-process worker  | Accepted           |
+| [0108](0108-activity-and-actor-model.md)      | Activity entries by snapshot diff, actors, merging, cascades  | Accepted           |
+| [0109](0109-workspace-ai-connection.md)       | Workspace AI connection: OpenAI-compatible, key sealed        | Accepted           |
+| [0110](0110-intake.md)                        | Intake: no triage queue, secret link, limits, public surface  | Accepted           |
+| [0111](0111-crittercorp-styleguide.md)        | Leeroy follows the CritterCorp styleguide                     | Accepted           |

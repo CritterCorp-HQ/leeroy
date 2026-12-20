@@ -24,6 +24,7 @@ import {
 } from "@mantine/core";
 import { useDebouncedCallback } from "@mantine/hooks";
 import {
+  IconAlertTriangle,
   IconChevronDown,
   IconDeviceFloppy,
   IconDots,
@@ -79,7 +80,12 @@ export function ViewPage({
     );
   }
   const view = views.data?.find((v) => v.id === viewId);
-  if (!view) return <Alert color="red">{t("views.notFound")}</Alert>;
+  if (!view)
+    return (
+      <Alert color="danger" icon={<IconAlertTriangle size={14} />}>
+        {t("views.notFound")}
+      </Alert>
+    );
   return <ViewContent key={view.id} view={view} search={search} onSearch={onSearch} />;
 }
 
@@ -159,7 +165,7 @@ function ViewContent({
           {view && canWrite && (
             <Menu position="bottom-end" withinPortal>
               <Menu.Target>
-                <ActionIcon variant="subtle" color="gray" aria-label={t("views.actions")}>
+                <ActionIcon variant="subtle" aria-label={t("views.actions")}>
                   <IconDots size={18} />
                 </ActionIcon>
               </Menu.Target>
@@ -170,11 +176,7 @@ function ViewContent({
                 >
                   {t("views.rename")}
                 </Menu.Item>
-                <Menu.Item
-                  color="red"
-                  leftSection={<IconTrash size={14} />}
-                  onClick={() => setDeleting(true)}
-                >
+                <Menu.Item leftSection={<IconTrash size={14} />} onClick={() => setDeleting(true)}>
                   {t("views.delete")}
                 </Menu.Item>
               </Menu.Dropdown>
@@ -185,7 +187,6 @@ function ViewContent({
           {view && changed && (
             <Button
               variant="subtle"
-              color="gray"
               size="xs"
               leftSection={<IconRestore size={14} />}
               onClick={() => onSearch({})}
@@ -275,7 +276,9 @@ function ViewContent({
       <FilterChips filter={filter} onChange={setFilter} data={data} />
 
       {items.isLoadingError ? (
-        <Alert color="red">{t("errors.generic")}</Alert>
+        <Alert color="danger" icon={<IconAlertTriangle size={14} />}>
+          {t("errors.generic")}
+        </Alert>
       ) : !data.ready || items.isPending ? (
         <Group justify="center" p="xl">
           <Loader size="sm" />
@@ -352,7 +355,7 @@ function ViewContent({
                 {t("common.cancel")}
               </Button>
               <Button
-                color="red"
+                color="danger"
                 loading={remove.isPending}
                 onClick={() =>
                   remove.mutate(view.id, {

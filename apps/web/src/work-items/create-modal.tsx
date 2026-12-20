@@ -207,7 +207,7 @@ function CreateForm({
         onSuccess: (item) => {
           if (createMore) {
             notifications.show({
-              color: "teal",
+              color: "success",
               message: t("workItems.created", { identifier: item.identifier }),
             });
             setTitle("");
@@ -396,14 +396,14 @@ function CreateForm({
               </Text>
               <LabelPicker value={labelIds} onChange={setLabelIds} />
               {mark("labels") && (
-                <Text size="xs" c="red" mt={4}>
+                <Text size="xs" mt={4}>
                   {mark("labels")}
                 </Text>
               )}
             </div>
           )}
           {create.isError && (
-            <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+            <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
               {create.error.message}
             </Alert>
           )}

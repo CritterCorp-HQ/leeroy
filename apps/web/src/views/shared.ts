@@ -133,7 +133,7 @@ export function useDeleteView() {
         }),
         t,
       ),
-    onError: (error) => notifications.show({ color: "red", message: error.message }),
+    onError: (error) => notifications.show({ color: "danger", message: error.message }),
     onSettled: () => queryClient.invalidateQueries({ queryKey: viewKeys.list(workspaceId) }),
   });
 }

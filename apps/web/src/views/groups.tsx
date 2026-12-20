@@ -269,7 +269,7 @@ const dot = (group: StatusGroup) => (
       width: 10,
       height: 10,
       borderRadius: "50%",
-      background: colorVar(STATUS_GROUP_COLORS[group], 5),
+      background: colorVar(STATUS_GROUP_COLORS[group], 7),
       flexShrink: 0,
     }}
   />

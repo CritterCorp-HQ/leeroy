@@ -69,7 +69,7 @@ export function useProject(projectId: string) {
 export function ProjectStatusBadge({ status }: { status: ProjectStatus }) {
   const { t } = useTranslation();
   return (
-    <Badge variant="light" color={projectStatusColor[status]}>
+    <Badge variant="light" bg={colorVar(projectStatusColor[status], 2)}>
       {t(`projectStatus.${status}`)}
     </Badge>
   );
@@ -142,7 +142,12 @@ export function ProjectDates({ project }: { project: Project }) {
       )}
       {project.targetDate && (
         <Tooltip label={t("projects.targetOverdue")} disabled={!overdue}>
-          <Text size="xs" c={overdue ? "red" : "dimmed"} fw={overdue ? 600 : undefined}>
+          <Text
+            size="xs"
+            c={overdue ? "black" : "dimmed"}
+            bg={overdue ? "warning" : "transparent"}
+            fw={overdue ? 600 : undefined}
+          >
             {calendarDate(project.targetDate)}
           </Text>
         </Tooltip>

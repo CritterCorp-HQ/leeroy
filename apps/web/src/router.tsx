@@ -230,7 +230,7 @@ function AppLayout() {
                       available ? `${user.name} – ${t("system.updates.indicator")}` : user.name
                     }
                   >
-                    <Indicator color="teal" size={8} offset={2} disabled={!available}>
+                    <Indicator color="success" size={8} offset={2} disabled={!available}>
                       <IconUser size={20} stroke={1.5} style={{ display: "block" }} />
                     </Indicator>
                   </Anchor>
@@ -306,7 +306,7 @@ function AppLayout() {
                       leftSection={<IconSettings size={14} />}
                       rightSection={
                         available ? (
-                          <Box w={8} h={8} bg="teal" style={{ borderRadius: "50%" }} />
+                          <Box w={8} h={8} bg="success" style={{ borderRadius: "50%" }} />
                         ) : null
                       }
                     >

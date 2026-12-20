@@ -60,7 +60,7 @@ export function AiSettingsCard() {
 
   const refresh = () =>
     queryClient.invalidateQueries({ queryKey: ["workspaces", workspaceId, "ai"] });
-  const onError = (error: Error) => notifications.show({ color: "red", message: error.message });
+  const onError = (error: Error) => notifications.show({ color: "danger", message: error.message });
   const save = useMutation({
     mutationFn: async () =>
       ok(
@@ -79,7 +79,7 @@ export function AiSettingsCard() {
         t,
       ),
     onError,
-    onSuccess: () => notifications.show({ color: "teal", message: t("ai.saved") }),
+    onSuccess: () => notifications.show({ color: "success", message: t("ai.saved") }),
     onSettled: refresh,
   });
   const test = useMutation({
@@ -89,8 +89,8 @@ export function AiSettingsCard() {
     onSuccess: (result) =>
       notifications.show(
         result.ok
-          ? { color: "teal", message: t("ai.testOk") }
-          : { color: "red", message: result.error.message },
+          ? { color: "success", message: t("ai.testOk") }
+          : { color: "danger", message: result.error.message },
       ),
     onSettled: refresh,
   });
@@ -123,7 +123,7 @@ export function AiSettingsCard() {
           {t("ai.intro")}
         </Text>
         {configured && data.lastError && (
-          <Alert color="red" icon={<IconAlertTriangle size={16} />} title={t("ai.lastError")}>
+          <Alert color="danger" icon={<IconAlertTriangle size={16} />} title={t("ai.lastError")}>
             {data.lastError}
             {data.lastErrorAt && (
               <Text size="xs" c="dimmed">
@@ -135,9 +135,7 @@ export function AiSettingsCard() {
         {configured && data.enabled && !data.lastError && (
           <Group gap={4}>
             <IconCircleCheck size={16} color="var(--mantine-color-teal-6)" />
-            <Text size="sm" c="teal">
-              {t("ai.connected")}
-            </Text>
+            <Text size="sm">{t("ai.connected")}</Text>
           </Group>
         )}
         <form
@@ -208,7 +206,7 @@ export function AiSettingsCard() {
                   </Button>
                   <Button
                     variant="subtle"
-                    color="red"
+                    color="danger"
                     loading={disconnect.isPending}
                     onClick={() => disconnect.mutate()}
                   >

@@ -17,7 +17,7 @@ import {
   UnstyledButton,
 } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
-import { IconBan, IconPlus, IconX } from "@tabler/icons-react";
+import { IconAlertTriangle, IconBan, IconPlus, IconX } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { useState } from "react";
@@ -148,7 +148,11 @@ export function WorkItemSearch({
           value={text}
           onChange={(e) => setText(e.currentTarget.value)}
         />
-        {error && <Alert color="red">{error}</Alert>}
+        {error && (
+          <Alert color="danger" icon={<IconAlertTriangle size={14} />}>
+            {error}
+          </Alert>
+        )}
         {results.isFetching && <Loader size="xs" />}
         {q !== "" && results.data?.length === 0 && !results.isFetching && (
           <Text size="sm" c="dimmed">
@@ -222,7 +226,7 @@ export function BlockedNotice({ item }: { item: WorkItemDetail }) {
   const open = (summary: Summary) => !["completed", "cancelled"].includes(summary.statusGroup);
   const blockers = item.relations.filter((r) => r.kind === "blocked_by" && open(r.item));
   return (
-    <Alert color="orange" icon={<IconBan size={16} />}>
+    <Alert color="warning" icon={<IconBan size={16} />}>
       {t("relations.blockedBy")}{" "}
       {blockers.map((r, index) => (
         <span key={r.item.id}>
@@ -275,7 +279,6 @@ export function ParentProperty({ item, readOnly }: { item: WorkItemDetail; readO
               <ActionIcon
                 size="sm"
                 variant="subtle"
-                color="gray"
                 aria-label={t("relations.removeParent")}
                 onClick={() => setParent(null)}
               >
@@ -338,7 +341,7 @@ export function ChildrenSection({
           </Text>
         )}
       </Group>
-      {total > 0 && <Progress value={(done / total) * 100} size="sm" color="green" />}
+      {total > 0 && <Progress value={(done / total) * 100} size="sm" color="success" />}
       {item.children.length > 0 && (
         <Stack
           gap={0}
@@ -374,7 +377,6 @@ export function ChildrenSection({
                   {rowWritable && (
                     <ActionIcon
                       variant="subtle"
-                      color="gray"
                       size="sm"
                       aria-label={t("relations.removeParent")}
                       title={t("relations.removeParent")}
@@ -488,7 +490,6 @@ export function RelationsSection({ item, readOnly }: { item: WorkItemDetail; rea
                     {!readOnly && !other.areaArchived && !other.archived && (
                       <ActionIcon
                         variant="subtle"
-                        color="gray"
                         size="sm"
                         aria-label={t("relations.remove")}
                         title={t("relations.remove")}

@@ -17,7 +17,7 @@ import {
   TextInput,
   Title,
 } from "@mantine/core";
-import { IconAlertTriangle, IconCheck, IconCopy } from "@tabler/icons-react";
+import { IconAlertTriangle, IconCheck, IconCopy, IconInfoCircle } from "@tabler/icons-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -134,7 +134,7 @@ export function ApiTokensPage() {
         </Anchor>
       </Group>
       {error && (
-        <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+        <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
           {error.message}
         </Alert>
       )}
@@ -221,7 +221,12 @@ export function ApiTokensPage() {
           </Stack>
         </form>
         {create.data && (
-          <Alert color="teal" mt="md" title={t("apiTokens.ready", { name: create.data.name })}>
+          <Alert
+            color="success"
+            mt="md"
+            title={t("apiTokens.ready", { name: create.data.name })}
+            icon={<IconCheck size={14} />}
+          >
             <Stack gap="xs">
               <CopyField
                 label={t("apiTokens.ready", { name: create.data.name })}
@@ -262,9 +267,15 @@ export function ApiTokensPage() {
                       <Text size="xs" c="dimmed" ff="monospace">
                         {token.prefix}…
                       </Text>
-                      {token.revokedAt && <Badge color="gray">{t("apiTokens.revoked")}</Badge>}
+                      {token.revokedAt && (
+                        <Badge color="info" leftSection={<IconInfoCircle size={14} />}>
+                          {t("apiTokens.revoked")}
+                        </Badge>
+                      )}
                       {!token.revokedAt && expired && (
-                        <Badge color="gray">{t("apiTokens.expired")}</Badge>
+                        <Badge color="info" leftSection={<IconInfoCircle size={14} />}>
+                          {t("apiTokens.expired")}
+                        </Badge>
                       )}
                     </Table.Td>
                     <Table.Td>{token.userName}</Table.Td>
@@ -283,7 +294,7 @@ export function ApiTokensPage() {
                       {!token.revokedAt && (
                         <Button
                           variant="subtle"
-                          color="red"
+                          color="danger"
                           size="xs"
                           loading={revoke.isPending && revoke.variables === token.id}
                           onClick={() => revoke.mutate(token.id)}

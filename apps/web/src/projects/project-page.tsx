@@ -26,11 +26,13 @@ import {
 } from "@mantine/core";
 import { useHotkeys } from "@mantine/hooks";
 import {
+  IconAlertTriangle,
   IconArchive,
   IconArchiveOff,
   IconChevronDown,
   IconChevronRight,
   IconDots,
+  IconInfoCircle,
   IconPencil,
   IconPlus,
   IconSearch,
@@ -132,7 +134,12 @@ export function ProjectPage({ projectId }: { projectId: string }) {
       </Group>
     );
   }
-  if (project.isError) return <Alert color="red">{t("projects.notFound")}</Alert>;
+  if (project.isError)
+    return (
+      <Alert color="danger" icon={<IconAlertTriangle size={14} />}>
+        {t("projects.notFound")}
+      </Alert>
+    );
 
   const data = project.data;
   const expanded = showDescription ?? data.workItemCount === 0;
@@ -158,7 +165,7 @@ export function ProjectPage({ projectId }: { projectId: string }) {
   return (
     <Stack gap="md">
       {archived && (
-        <Alert color="gray" icon={<IconArchive size={16} />} title={t("projects.archivedBanner")}>
+        <Alert color="info" icon={<IconArchive size={16} />} title={t("projects.archivedBanner")}>
           <Group justify="space-between">
             <Text size="sm">{t("projects.archivedBannerBody")}</Text>
             {canWrite && (
@@ -184,7 +191,7 @@ export function ProjectPage({ projectId }: { projectId: string }) {
             </Title>
             <ProjectStatusBadge status={data.status} />
             {archived && (
-              <Badge variant="light" color="gray">
+              <Badge variant="light" color="info" leftSection={<IconInfoCircle size={14} />}>
                 {t("projects.archived")}
               </Badge>
             )}
@@ -228,11 +235,7 @@ export function ProjectPage({ projectId }: { projectId: string }) {
                     {t("projects.archive")}
                   </Menu.Item>
                 )}
-                <Menu.Item
-                  color="red"
-                  leftSection={<IconTrash size={14} />}
-                  onClick={() => setDeleting(true)}
-                >
+                <Menu.Item leftSection={<IconTrash size={14} />} onClick={() => setDeleting(true)}>
                   {t("projects.delete")}
                 </Menu.Item>
               </Menu.Dropdown>
@@ -245,7 +248,6 @@ export function ProjectPage({ projectId }: { projectId: string }) {
         <Stack gap={4}>
           <Button
             variant="subtle"
-            color="gray"
             size="compact-sm"
             justify="flex-start"
             style={{ alignSelf: "flex-start" }}
@@ -265,7 +267,7 @@ export function ProjectPage({ projectId }: { projectId: string }) {
           <Loader size="sm" />
         </Group>
       )}
-      {items.isError && <Text c="red">{t("errors.generic")}</Text>}
+      {items.isError && <Text>{t("errors.generic")}</Text>}
       {items.data && groups.active.length === 0 && groups.archived.length === 0 && (
         <Text c="dimmed">{t("projects.noWorkItems")}</Text>
       )}
@@ -280,7 +282,6 @@ export function ProjectPage({ projectId }: { projectId: string }) {
             <Button
               size="compact-xs"
               variant="subtle"
-              color="gray"
               onClick={() => setShowArchivedAreas((s) => !s)}
             >
               {showArchivedAreas

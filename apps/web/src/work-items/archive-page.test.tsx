@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
+
 import { MantineProvider } from "@mantine/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { providerProps } from "../theme.ts";
 import "../i18n/index.ts";
 
 vi.setConfig({ testTimeout: 20_000 });
@@ -65,7 +67,7 @@ function show() {
     <QueryClientProvider
       client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
     >
-      <MantineProvider>
+      <MantineProvider {...providerProps}>
         <WorkItemArchivePage areaId="area-1" />
       </MantineProvider>
     </QueryClientProvider>,

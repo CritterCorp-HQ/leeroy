@@ -10,6 +10,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { providerProps } from "../theme.ts";
 import { ActivitySection } from "./activity.tsx";
 import { useFieldDraft } from "./field-draft.ts";
 
@@ -35,7 +36,7 @@ it("refreshes the timeline in the background and keeps the open comment draft", 
   const client = new QueryClient();
   render(
     <QueryClientProvider client={client}>
-      <MantineProvider>
+      <MantineProvider {...providerProps}>
         <ActivitySection workItemId="item" areaArchived={false} />
       </MantineProvider>
     </QueryClientProvider>,

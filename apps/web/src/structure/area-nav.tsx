@@ -89,7 +89,6 @@ export function AreaNav({ workspaceId }: { workspaceId: string }) {
         {canWrite && (
           <ActionIcon
             variant="subtle"
-            color="gray"
             size="sm"
             aria-label={t("areas.new")}
             onClick={() => setCreating(true)}

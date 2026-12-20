@@ -104,7 +104,12 @@ export function TypePage({ typeId }: { typeId: string }) {
       </Group>
     );
   }
-  if (!type) return <Alert color="red">{t("types.notFound")}</Alert>;
+  if (!type)
+    return (
+      <Alert color="danger" icon={<IconAlertTriangle size={14} />}>
+        {t("types.notFound")}
+      </Alert>
+    );
   return (
     <Stack gap="lg">
       <GeneralSection type={type} />
@@ -191,14 +196,13 @@ function GeneralSection({ type }: { type: WorkItemType }) {
             onChange={(e) => setDescription(e.currentTarget.value)}
           />
           {save.isError && (
-            <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+            <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
               {save.error.message}
             </Alert>
           )}
           {isOwner && (
             <Group justify="space-between">
               <Button
-                color="red"
                 variant="subtle"
                 leftSection={<IconTrash size={16} />}
                 onClick={() => setDeleting(true)}
@@ -268,7 +272,9 @@ function DeleteTypeDialog({
       onConfirm={() => !last && remove.mutate()}
     >
       {last ? (
-        <Alert color="yellow">{t("errors.lastType")}</Alert>
+        <Alert color="warning" icon={<IconAlertTriangle size={14} />}>
+          {t("errors.lastType")}
+        </Alert>
       ) : (
         <>
           <Text size="sm">{t("types.deleteBody")}</Text>
@@ -463,7 +469,6 @@ function StatusSection({ type, usage }: { type: WorkItemType; usage: Usage | und
                                     <Menu.Target>
                                       <ActionIcon
                                         variant="subtle"
-                                        color="gray"
                                         size="sm"
                                         aria-label={t("areas.actions")}
                                       >
@@ -486,7 +491,6 @@ function StatusSection({ type, usage }: { type: WorkItemType; usage: Usage | und
                                         </Menu.Item>
                                       )}
                                       <Menu.Item
-                                        color="red"
                                         leftSection={<IconTrash size={14} />}
                                         disabled={status.isDefault || type.statuses.length <= 1}
                                         onClick={() => setDeleting(status)}
@@ -515,7 +519,7 @@ function StatusSection({ type, usage }: { type: WorkItemType; usage: Usage | und
           })}
         </DragDropContext>
         {(setDefault.isError || rename.isError || reorder.isError) && (
-          <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+          <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
             {(setDefault.error ?? rename.error ?? reorder.error)?.message}
           </Alert>
         )}
@@ -656,7 +660,7 @@ function StatusDialog({
             }}
           />
           {save.isError && (
-            <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+            <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
               {save.error.message}
             </Alert>
           )}
@@ -836,9 +840,7 @@ function AttributeSection({ type, usage }: { type: WorkItemType; usage: Usage | 
                     <Table.Td>
                       <Text size="sm">{t(`attributes.${attribute}`)}</Text>
                       {rule(attribute) === "required" && missing > 0 && (
-                        <Text size="xs" c="orange">
-                          {t("types.missingCount", { count: missing })}
-                        </Text>
+                        <Text size="xs">{t("types.missingCount", { count: missing })}</Text>
                       )}
                     </Table.Td>
                     <Table.Td>
@@ -859,7 +861,7 @@ function AttributeSection({ type, usage }: { type: WorkItemType; usage: Usage | 
           </Table>
         </Table.ScrollContainer>
         {patch.isError && (
-          <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+          <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
             {patch.error.message}
           </Alert>
         )}
@@ -868,7 +870,7 @@ function AttributeSection({ type, usage }: { type: WorkItemType; usage: Usage | 
       {pending?.kind === "required" && (
         <ConfirmDialog
           opened
-          color="blue"
+          color="ink"
           title={t("types.requiredTitle", { attribute: t(`attributes.${pending.attribute}`) })}
           confirmLabel={t("types.makeRequired")}
           pending={patch.isPending}
@@ -993,7 +995,7 @@ function AreaSection({ type }: { type: WorkItemType }) {
           );
         })}
         {patch.isError && (
-          <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+          <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
             {patch.error.message}
           </Alert>
         )}
@@ -1001,7 +1003,7 @@ function AreaSection({ type }: { type: WorkItemType }) {
       {removing && (
         <ConfirmDialog
           opened
-          color="blue"
+          color="ink"
           title={t("types.removeFromAreaTitle", { type: type.name, area: removing.area.name })}
           confirmLabel={t("types.removeFromArea")}
           pending={patch.isPending}

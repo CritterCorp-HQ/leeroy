@@ -291,12 +291,12 @@ function CreateTypeForm({
           onChange={setScaleId}
         />
         {limitReached && (
-          <Alert color="yellow" icon={<IconAlertTriangle size={16} />}>
+          <Alert color="warning" icon={<IconAlertTriangle size={16} />}>
             {t("errors.limitReached")}
           </Alert>
         )}
         {save.isError && (
-          <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+          <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
             {save.error.message}
           </Alert>
         )}

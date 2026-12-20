@@ -112,7 +112,7 @@ export function ConversionDialog({
   return (
     <ConfirmDialog
       opened
-      color="blue"
+      color="ink"
       title={t("conversion.title")}
       confirmLabel={t("conversion.confirm")}
       pending={pending}

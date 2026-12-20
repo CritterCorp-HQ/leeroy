@@ -69,7 +69,6 @@ export function DragHandle({ handle, label }: { handle: Handle; label: string })
     <ActionIcon
       ref={handle.setActivatorNodeRef}
       variant="subtle"
-      color="gray"
       size={28}
       aria-label={label}
       {...handle.attributes}

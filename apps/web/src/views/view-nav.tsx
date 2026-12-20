@@ -28,7 +28,6 @@ export function ViewNav({ workspaceId }: { workspaceId: string }) {
         {canWrite && (
           <ActionIcon
             variant="subtle"
-            color="gray"
             size="sm"
             aria-label={t("views.new")}
             onClick={() => setCreating(true)}

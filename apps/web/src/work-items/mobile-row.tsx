@@ -57,7 +57,7 @@ export function MobileRowContent({
         {item.blocked && (
           <IconBan
             size={14}
-            color="var(--mantine-color-orange-6)"
+            color="var(--cc-ink)"
             aria-label={t("relations.blockedIcon")}
             style={{ flexShrink: 0 }}
           />
@@ -72,7 +72,7 @@ export function MobileRowContent({
             label={t("workItems.moreLabels", { names: rest.map((l) => l.name).join(", ") })}
             events={{ hover: true, focus: false, touch: true }}
           >
-            <Badge variant="light" color="gray" tt="none" fw={500} style={{ flexShrink: 0 }}>
+            <Badge variant="light" tt="none" fw={500} style={{ flexShrink: 0 }}>
               +{rest.length}
             </Badge>
           </Tooltip>

@@ -101,7 +101,12 @@ export function WorkItemDetailView({
       </Group>
     );
   }
-  if (item.isLoadingError) return <Alert color="red">{t("workItems.notFound")}</Alert>;
+  if (item.isLoadingError)
+    return (
+      <Alert color="danger" icon={<IconAlertTriangle size={14} />}>
+        {t("workItems.notFound")}
+      </Alert>
+    );
   return <Loaded key={workItemId} item={item.data} onDeleted={onDeleted} />;
 }
 
@@ -180,7 +185,7 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
     : [];
   const flag = (attribute: Attribute) =>
     missing.includes(attribute) ? (
-      <Text size="xs" c="orange" mt={2}>
+      <Text size="xs" mt={2}>
         {t("workItems.requiredMissing")}
       </Text>
     ) : null;
@@ -199,19 +204,19 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
   const archivable = group === "completed" || group === "cancelled";
   const copy = (text: string) => {
     navigator.clipboard?.writeText(text);
-    notifications.show({ color: "teal", message: t("workItems.copied") });
+    notifications.show({ color: "success", message: t("workItems.copied") });
   };
 
   return (
     <Stack gap="md">
       {item.areaArchived && (
-        <Alert color="gray" icon={<IconAlertTriangle size={16} />}>
+        <Alert color="info" icon={<IconAlertTriangle size={16} />}>
           {t("workItems.areaArchived")}
         </Alert>
       )}
       {item.archivedAt !== null && (
         <Alert
-          color="gray"
+          color="info"
           icon={<IconArchive size={16} />}
           title={t("workItems.archivedBanner", { date: dateTime(item.archivedAt) })}
         >
@@ -236,13 +241,12 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
       <Group justify="space-between" wrap="nowrap">
         <Group gap="xs" wrap="nowrap">
           {type && <TypeIcon type={type} size={18} />}
-          <Badge variant="light" color="gray" size="lg">
+          <Badge variant="light" size="lg">
             {item.identifier}
           </Badge>
           <Tooltip label={t("workItems.copyIdentifier")}>
             <ActionIcon
               variant="subtle"
-              color="gray"
               size="sm"
               aria-label={t("workItems.copyIdentifier")}
               onClick={() => copy(item.identifier)}
@@ -253,7 +257,7 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
         </Group>
         <Menu position="bottom-end" withinPortal>
           <Menu.Target>
-            <ActionIcon variant="subtle" color="gray" aria-label={t("areas.actions")}>
+            <ActionIcon variant="subtle" aria-label={t("areas.actions")}>
               <IconDots size={18} />
             </ActionIcon>
           </Menu.Target>
@@ -295,7 +299,6 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
               ))}
             {!locked && (
               <Menu.Item
-                color="red"
                 leftSection={<IconTrash size={14} />}
                 onClick={() => setConfirmDelete(true)}
               >
@@ -616,7 +619,7 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
               {t("common.cancel")}
             </Button>
             <Button
-              color="red"
+              color="danger"
               loading={remove.isPending}
               onClick={() =>
                 remove.mutate(item.id, {

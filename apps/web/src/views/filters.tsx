@@ -280,7 +280,7 @@ export function FilterDrawer({
           </Group>
         </Stack>
         <Group justify="space-between" mt="md">
-          <Button variant="subtle" color="gray" onClick={() => onChange({})}>
+          <Button variant="subtle" onClick={() => onChange({})}>
             {t("views.clearFilters")}
           </Button>
           <Button onClick={onClose}>{t("views.done")}</Button>

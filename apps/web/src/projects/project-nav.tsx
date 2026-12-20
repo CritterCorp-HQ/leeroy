@@ -29,7 +29,6 @@ export function ProjectNav({ workspaceId }: { workspaceId: string }) {
         {canWrite && (
           <ActionIcon
             variant="subtle"
-            color="gray"
             size="sm"
             aria-label={t("projects.new")}
             onClick={() => setCreating(true)}

@@ -24,14 +24,14 @@ export function useUpdateWorkItem() {
       const cleared = ("clearedAttributes" in item ? item.clearedAttributes : []) as Attribute[];
       if (cleared.length > 0) {
         notifications.show({
-          color: "yellow",
+          color: "warning",
           message: t("workItems.cleared", {
             fields: cleared.map((a) => t(`attributes.${a}`)).join(", "),
           }),
         });
       }
     },
-    onError: (error) => notifications.show({ color: "red", message: error.message }),
+    onError: (error) => notifications.show({ color: "danger", message: error.message }),
     onSettled: () => invalidateStructure(queryClient, workspaceId),
   });
 }
@@ -67,7 +67,7 @@ export function useArchiveWorkItem() {
         t,
       );
     },
-    onError: (error) => notifications.show({ color: "red", message: error.message }),
+    onError: (error) => notifications.show({ color: "danger", message: error.message }),
     onSettled: () => invalidateStructure(queryClient, workspaceId),
   });
 }
@@ -84,7 +84,7 @@ export function useDeleteWorkItem() {
         }),
         t,
       ),
-    onError: (error) => notifications.show({ color: "red", message: error.message }),
+    onError: (error) => notifications.show({ color: "danger", message: error.message }),
     onSettled: () => invalidateStructure(queryClient, workspaceId),
   });
 }
@@ -113,7 +113,7 @@ export function useSetRelation() {
         }),
         t,
       ),
-    onError: (error) => notifications.show({ color: "red", message: error.message }),
+    onError: (error) => notifications.show({ color: "danger", message: error.message }),
     onSettled: () => invalidateStructure(queryClient, workspaceId),
   });
 }
@@ -130,7 +130,7 @@ export function useRemoveRelation() {
         ].$delete({ param: { workspaceId, workItemId: id, otherWorkItemId: otherId } }),
         t,
       ),
-    onError: (error) => notifications.show({ color: "red", message: error.message }),
+    onError: (error) => notifications.show({ color: "danger", message: error.message }),
     onSettled: () => invalidateStructure(queryClient, workspaceId),
   });
 }

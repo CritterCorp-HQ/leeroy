@@ -65,16 +65,18 @@ export function WorkspacesPage() {
   return (
     <Stack gap="lg" maw={640} mx="auto">
       <Title order={2}>{t("workspaces.title")}</Title>
-      {me.isError && <Alert color="red">{t("workspaces.loadFailed")}</Alert>}
+      {me.isError && (
+        <Alert color="danger" icon={<IconAlertTriangle size={14} />}>
+          {t("workspaces.loadFailed")}
+        </Alert>
+      )}
       {me.data?.workspaces.length === 0 && <Text c="dimmed">{t("workspaces.empty")}</Text>}
       {me.data?.workspaces.map((workspace) => (
         <Card key={workspace.id} withBorder padding="md">
           <Group justify="space-between">
             <div>
               <Text fw={600}>{workspace.name}</Text>
-              <Badge variant="light" color="gray">
-                {t(`roles.${workspace.role}`)}
-              </Badge>
+              <Badge variant="light">{t(`roles.${workspace.role}`)}</Badge>
             </div>
             <Button
               variant="default"
@@ -101,7 +103,7 @@ export function WorkspacesPage() {
               onChange={(e) => setName(e.currentTarget.value)}
             />
             {create.isError && (
-              <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+              <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
                 {create.error.message}
               </Alert>
             )}
@@ -271,11 +273,15 @@ export function WorkspaceSettingsPage() {
               </Group>
             </form>
             {singlePerson ? null : confirmDelete ? (
-              <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+              <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
                 <Stack gap="sm">
                   <Text size="sm">{t("workspace.deleteConfirm", { name: workspace.name })}</Text>
                   <Group>
-                    <Button color="red" loading={remove.isPending} onClick={() => remove.mutate()}>
+                    <Button
+                      color="danger"
+                      loading={remove.isPending}
+                      onClick={() => remove.mutate()}
+                    >
                       {t("workspace.deleteReally")}
                     </Button>
                     <Button variant="default" onClick={() => setConfirmDelete(false)}>
@@ -286,7 +292,7 @@ export function WorkspaceSettingsPage() {
               </Alert>
             ) : (
               <Group>
-                <Button variant="subtle" color="red" onClick={() => setConfirmDelete(true)}>
+                <Button variant="subtle" onClick={() => setConfirmDelete(true)}>
                   {t("workspace.delete")}
                 </Button>
               </Group>

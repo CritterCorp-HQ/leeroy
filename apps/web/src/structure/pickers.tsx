@@ -189,7 +189,6 @@ export function EmojiInput({
         {value && (
           <ActionIcon
             variant="subtle"
-            color="gray"
             aria-label={t("emoji.remove")}
             onClick={() => onChange(null)}
           >
@@ -211,7 +210,7 @@ export function LabelBadge({
   return (
     <Badge
       variant="light"
-      color={label.color ?? "gray"}
+      bg={colorVar(label.color, 2)}
       tt="none"
       fw={500}
       rightSection={
@@ -366,11 +365,7 @@ export function LabelPicker({
               {t("labels.createNamed", { name: normalized })}
             </Button>
           )}
-          {create.isError && (
-            <Text c="red" size="xs">
-              {create.error.message}
-            </Text>
-          )}
+          {create.isError && <Text size="xs">{create.error.message}</Text>}
         </Stack>
       </Popover.Dropdown>
     </Popover>

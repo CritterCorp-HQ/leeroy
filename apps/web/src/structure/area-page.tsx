@@ -2,11 +2,13 @@
 import { Alert, Badge, Button, Collapse, Group, Loader, Stack, Text, Title } from "@mantine/core";
 import { useHotkeys } from "@mantine/hooks";
 import {
+  IconAlertTriangle,
   IconArchive,
   IconArchiveOff,
   IconBoxMultiple,
   IconChevronDown,
   IconChevronRight,
+  IconInfoCircle,
   IconPencil,
   IconPlus,
 } from "@tabler/icons-react";
@@ -70,11 +72,21 @@ export function AreaPage({
       </Group>
     );
   }
-  if (area.isError) return <Alert color="red">{t("areas.notFound")}</Alert>;
+  if (area.isError)
+    return (
+      <Alert color="danger" icon={<IconAlertTriangle size={14} />}>
+        {t("areas.notFound")}
+      </Alert>
+    );
 
   const data = area.data;
   const subArea = subAreaId ? data.subAreas.find((s) => s.id === subAreaId) : undefined;
-  if (subAreaId && !subArea) return <Alert color="red">{t("areas.notFound")}</Alert>;
+  if (subAreaId && !subArea)
+    return (
+      <Alert color="danger" icon={<IconAlertTriangle size={14} />}>
+        {t("areas.notFound")}
+      </Alert>
+    );
   const shown = subArea ?? data;
   const description = shown.description;
   // Expanded while there is nothing else to look at.
@@ -84,7 +96,7 @@ export function AreaPage({
   return (
     <Stack gap="md">
       {archived && (
-        <Alert color="gray" icon={<IconArchive size={16} />} title={t("areas.archivedBanner")}>
+        <Alert color="info" icon={<IconArchive size={16} />} title={t("areas.archivedBanner")}>
           <Group justify="space-between">
             <Text size="sm">{t("areas.archivedBannerBody")}</Text>
             {canWrite && (
@@ -120,7 +132,7 @@ export function AreaPage({
             )}
             <KeyBadge areaKey={data.key} color={data.color} />
             {shown.archivedAt && (
-              <Badge variant="light" color="gray">
+              <Badge variant="light" color="info" leftSection={<IconInfoCircle size={14} />}>
                 {t("areas.archived")}
               </Badge>
             )}
@@ -162,7 +174,6 @@ export function AreaPage({
         <Stack gap={4}>
           <Button
             variant="subtle"
-            color="gray"
             size="compact-sm"
             justify="flex-start"
             style={{ alignSelf: "flex-start" }}

@@ -1,6 +1,6 @@
 # 0104 — Blue is the primary color of Leeroy; colors are fixed across the software suite
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR 0111](0111-crittercorp-styleguide.md)
 - **Date:** 2026-12-07
 
 ## Context

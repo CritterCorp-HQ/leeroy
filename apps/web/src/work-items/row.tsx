@@ -135,7 +135,7 @@ export function WorkItemRow({
           {item.blocked && (
             <IconBan
               size={14}
-              color="var(--mantine-color-orange-6)"
+              color="var(--cc-ink)"
               aria-label={t("relations.blockedIcon")}
               style={{ flexShrink: 0 }}
             >
@@ -178,7 +178,8 @@ export function WorkItemRow({
           {item.dueDate && (
             <Text
               size="xs"
-              c={overdue ? "red" : "dimmed"}
+              c={overdue ? "black" : "dimmed"}
+              bg={overdue ? "warning" : "transparent"}
               fw={overdue ? 600 : undefined}
               visibleFrom="sm"
               style={{ flexShrink: 0 }}
@@ -212,7 +213,6 @@ export function WorkItemRow({
           <Menu.Target>
             <ActionIcon
               variant="subtle"
-              color="gray"
               size="sm"
               aria-label={t("areas.actions")}
               onClick={(e) => e.stopPropagation()}

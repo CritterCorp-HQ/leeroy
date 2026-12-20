@@ -363,7 +363,7 @@ export function AreaIcon({
 /** The key of an area in its color (`HL`). */
 export function KeyBadge({ areaKey, color }: { areaKey: string; color: string | null }) {
   return (
-    <Badge variant="light" color={color ?? "gray"} radius="sm" style={{ flexShrink: 0 }}>
+    <Badge variant="light" bg={colorVar(color, 2)} radius="sm" style={{ flexShrink: 0 }}>
       {areaKey}
     </Badge>
   );
@@ -456,7 +456,9 @@ export function TypeIcon({
   size?: number;
 }) {
   const Icon = TYPE_ICON_COMPONENTS[type.icon] ?? IconCircleCheck;
-  return <Icon size={size} stroke={1.75} color={colorVar(type.color)} style={{ flexShrink: 0 }} />;
+  return (
+    <Icon size={size} stroke={1.75} color={colorVar(type.color, 8)} style={{ flexShrink: 0 }} />
+  );
 }
 
 /** A status' colored dot. */
@@ -467,7 +469,7 @@ export function StatusDot({ status }: { status: Pick<Status, "color"> }) {
         width: 10,
         height: 10,
         borderRadius: "50%",
-        background: colorVar(status.color, 5),
+        background: colorVar(status.color, 7),
         flexShrink: 0,
       }}
     />

@@ -120,7 +120,6 @@ export function ScalesPage() {
                   </Button>
                   <ActionIcon
                     variant="subtle"
-                    color="red"
                     aria-label={t("common.delete")}
                     onClick={() => setDeleting(scale)}
                   >
@@ -133,7 +132,7 @@ export function ScalesPage() {
               {scale.steps.map((step) => {
                 const shown = formatStep(step, scale, locale);
                 return (
-                  <Badge key={step.id} variant="outline" color="gray" tt="none">
+                  <Badge key={step.id} variant="outline" tt="none">
                     {shown.main}
                     {shown.detail && ` · ${shown.detail}`}
                   </Badge>
@@ -328,7 +327,6 @@ function ScaleForm({ scale, onClose }: { scale?: WeightScale; onClose: () => voi
                         )}
                         <ActionIcon
                           variant="subtle"
-                          color="red"
                           aria-label={t("common.delete")}
                           onClick={() => setSteps((list) => list.filter((s) => s.key !== step.key))}
                         >
@@ -354,13 +352,9 @@ function ScaleForm({ scale, onClose }: { scale?: WeightScale; onClose: () => voi
             {t("scales.newStep")}
           </Button>
         </Group>
-        {reason && steps.length > 0 && (
-          <Text size="sm" c="red">
-            {t(`scales.errors.${reason}`)}
-          </Text>
-        )}
+        {reason && steps.length > 0 && <Text size="sm">{t(`scales.errors.${reason}`)}</Text>}
         {save.isError && (
-          <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+          <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
             {save.error.message}
           </Alert>
         )}

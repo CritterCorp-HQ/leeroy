@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
+
 import { MantineProvider } from "@mantine/core";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { providerProps } from "../theme.ts";
 import "../i18n/index.ts";
 import type { Label, Member, Status, WorkItem, WorkItemType } from "../structure/shared.tsx";
 import { MobileRowContent } from "./mobile-row.tsx";
@@ -36,7 +38,7 @@ const assignee = { userId: "u1", name: "Pia Beispiel", role: "owner" } as unknow
 
 function renderRow(i: WorkItem, labels: Label[]) {
   render(
-    <MantineProvider>
+    <MantineProvider {...providerProps}>
       <MobileRowContent item={i} type={type} status={status} labels={labels} assignee={assignee} />
     </MantineProvider>,
   );

@@ -20,7 +20,7 @@ export function PriorityIcon({ priority, size = 16 }: { priority: Priority; size
     <IconFlag
       size={size}
       stroke={1.75}
-      color={colorVar(PRIORITY_COLORS[priority], priority === "none" ? 4 : 6)}
+      color={colorVar(PRIORITY_COLORS[priority], priority === "none" ? 6 : 8)}
       fill={priority === "urgent" ? colorVar("red") : "none"}
     />
   );
@@ -218,7 +218,7 @@ export function AssigneeMenu({
 
 export function WeightBadge({ label }: { label: string }) {
   return (
-    <Badge variant="outline" color="gray" size="sm" tt="none">
+    <Badge variant="outline" size="sm" tt="none">
       {label}
     </Badge>
   );

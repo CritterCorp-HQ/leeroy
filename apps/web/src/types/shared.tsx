@@ -57,7 +57,7 @@ export function GroupIcon({
   size?: number;
 }) {
   const Icon = GROUP_ICONS[group];
-  return <Icon size={size} stroke={1.75} color={colorVar(color, 5)} style={{ flexShrink: 0 }} />;
+  return <Icon size={size} stroke={1.75} color={colorVar(color, 8)} style={{ flexShrink: 0 }} />;
 }
 
 /** One of the curated type icons. */
@@ -258,7 +258,7 @@ function MappingForm({
         );
       })}
       {error && (
-        <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+        <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
           {error}
         </Alert>
       )}
@@ -280,7 +280,7 @@ export function ConfirmDialog({
   title,
   children,
   confirmLabel,
-  color = "red",
+  color = "danger",
   pending,
   error,
   onClose,
@@ -302,7 +302,7 @@ export function ConfirmDialog({
       <Stack gap="md">
         {children}
         {error && (
-          <Alert color="red" icon={<IconAlertTriangle size={16} />}>
+          <Alert color="danger" icon={<IconAlertTriangle size={16} />}>
             {error}
           </Alert>
         )}

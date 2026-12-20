@@ -90,12 +90,12 @@ export function MarkdownEditor({
         </Tabs.Panel>
       </Tabs>
       {error && (
-        <Text size="xs" c="red" mt={4}>
+        <Text size="xs" mt={4}>
           {error}
         </Text>
       )}
       {warning && (
-        <Text size="xs" c="orange" mt={4}>
+        <Text size="xs" mt={4}>
           {warning}
         </Text>
       )}

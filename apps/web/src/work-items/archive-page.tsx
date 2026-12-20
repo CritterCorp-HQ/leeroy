@@ -12,7 +12,7 @@ import {
   Text,
   Title,
 } from "@mantine/core";
-import { IconArchiveOff, IconArrowLeft } from "@tabler/icons-react";
+import { IconAlertTriangle, IconArchiveOff, IconArrowLeft } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
@@ -59,8 +59,18 @@ export function WorkItemArchivePage({ areaId }: { areaId: string }) {
       </Group>
     );
   }
-  if (area.isError) return <Alert color="red">{t("areas.notFound")}</Alert>;
-  if (items.isError || types.isError) return <Alert color="red">{t("errors.generic")}</Alert>;
+  if (area.isError)
+    return (
+      <Alert color="danger" icon={<IconAlertTriangle size={14} />}>
+        {t("areas.notFound")}
+      </Alert>
+    );
+  if (items.isError || types.isError)
+    return (
+      <Alert color="danger" icon={<IconAlertTriangle size={14} />}>
+        {t("errors.generic")}
+      </Alert>
+    );
 
   const writable = canWrite && area.data.archivedAt === null;
   const open = (workItemId: string) =>

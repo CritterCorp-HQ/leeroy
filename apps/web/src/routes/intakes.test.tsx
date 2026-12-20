@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
+
 import { MantineProvider } from "@mantine/core";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { queryClient } from "../query-client.ts";
+import { providerProps } from "../theme.ts";
 import { EditDialog } from "./intakes.tsx";
 
 vi.setConfig({ testTimeout: 20_000 });
@@ -54,7 +56,7 @@ describe("intake form AI classification switches", () => {
   it("toggles several switches in a row without crashing", async () => {
     const user = userEvent.setup();
     render(
-      <MantineProvider env="test">
+      <MantineProvider {...providerProps} env="test">
         <QueryClientProvider client={queryClient}>
           <EditDialog intake={null} onClose={() => {}} />
         </QueryClientProvider>

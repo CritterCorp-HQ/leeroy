@@ -169,7 +169,7 @@ export function WorkItemList({ area, subAreaId }: { area: Area; subAreaId?: stri
       </Group>
     );
   }
-  if (items.isLoadingError || types.isError) return <Text c="red">{t("errors.generic")}</Text>;
+  if (items.isLoadingError || types.isError) return <Text>{t("errors.generic")}</Text>;
 
   return (
     <Stack gap="md">

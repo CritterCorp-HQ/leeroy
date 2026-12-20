@@ -1,4 +1,5 @@
 import { Alert, Button, FileButton, Group, Paper, Stack, Title } from "@mantine/core";
+import { IconAlertTriangle } from "@tabler/icons-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef } from "react";
 import { useTranslation } from "react-i18next";
@@ -85,7 +86,11 @@ export function AvatarSettings({
             </Button>
           )}
         </Group>
-        {save.isError && <Alert color="red">{t("account.avatar.failed")}</Alert>}
+        {save.isError && (
+          <Alert color="danger" icon={<IconAlertTriangle size={14} />}>
+            {t("account.avatar.failed")}
+          </Alert>
+        )}
       </Stack>
     </Paper>
   );

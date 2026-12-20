@@ -243,11 +243,7 @@ function CardBody({
             {item.identifier}
           </Text>
           {item.blocked && (
-            <IconBan
-              size={14}
-              color="var(--mantine-color-orange-6)"
-              aria-label={t("relations.blockedIcon")}
-            >
+            <IconBan size={14} color="var(--cc-ink)" aria-label={t("relations.blockedIcon")}>
               <title>{t("relations.blockedIcon")}</title>
             </IconBan>
           )}
@@ -269,7 +265,12 @@ function CardBody({
             </Text>
           )}
           {item.dueDate && (
-            <Text size="xs" c={overdue ? "red" : "dimmed"} fw={overdue ? 600 : undefined}>
+            <Text
+              size="xs"
+              c={overdue ? "black" : "dimmed"}
+              bg={overdue ? "warning" : "transparent"}
+              fw={overdue ? 600 : undefined}
+            >
               {calendarDate(item.dueDate)}
             </Text>
           )}
