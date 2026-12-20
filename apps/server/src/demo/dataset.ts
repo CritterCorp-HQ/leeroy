@@ -81,6 +81,8 @@ export interface DemoWorkItem {
   due?: string;
   /** Title of its parent work item. */
   parent?: string;
+  /** Archived after everything else is set (needs a completed or cancelled status). */
+  archived?: boolean;
   /** Relations to other work items (by title), set after all work items exist. */
   relations?: { kind: "blocks" | "relates_to" | "duplicate_of"; to: string }[];
 }
@@ -114,11 +116,13 @@ export interface DemoPerson {
 export interface DemoDataset {
   /** Owner of the instance and of both workspaces. */
   owner: DemoPerson;
-  /** Joins the main workspace as an editor. */
+  /** Joins the main workspace as an editor (not in single-person mode). */
   partner: DemoPerson;
-  /** An open invitation to the main workspace. */
+  /** An open invitation to the main workspace (not in single-person mode). */
   invitation: { email: string; role: "viewer" };
+  /** In single-person mode: the owner's only workspace. */
   main: DemoWorkspace;
+  /** Not in single-person mode. */
   second: DemoWorkspace;
 }
 
@@ -319,6 +323,7 @@ export function demoDataset({ today }: { today: string }): DemoDataset {
           area: "HL",
           title: "Router-Firmware aktualisieren",
           status: "Cancelled",
+          archived: true,
           labels: ["Sicherheit"],
         },
         {
@@ -329,7 +334,7 @@ export function demoDataset({ today }: { today: string }): DemoDataset {
           status: "Bestellt",
           assignee: "partner",
           priority: "high",
-          labels: ["Hardware", "Einkauf"],
+          labels: ["Hardware", "Einkauf", "Familie"],
           due: day(14),
         },
         {

@@ -3,7 +3,8 @@
  * so the data obeys the same rules as data a person enters. Only what the API cannot do (e.g.
  * state an import or a background job would leave) is written directly through `db`.
  */
-import { DEFAULT_DISPLAY, STATUS_GROUP_COLORS } from "@leeroy/core";
+import { readFile } from "node:fs/promises";
+import { DEFAULT_DISPLAY, SINGLE_PERSON_MODE, STATUS_GROUP_COLORS } from "@leeroy/core";
 import { and, eq, sql } from "drizzle-orm";
 import type { Database } from "../db/client.ts";
 import { activityEntries, comments, labels, statuses, workItems } from "../db/schema.ts";
@@ -41,7 +42,11 @@ export class InProcessClient implements ApiClient {
     }
     const res = await this.#app.request(
       `/api${path}`,
-      { method, headers, ...(body !== undefined && { body: JSON.stringify(body) }) },
+      {
+        method,
+        headers,
+        ...(body !== undefined && { body: JSON.stringify(body) }),
+      },
       { incoming: { socket: { remoteAddress: "127.0.0.1" } } },
     );
     for (const line of res.headers.getSetCookie()) {
@@ -78,21 +83,49 @@ export async function seedDemo({
   db,
   client,
   dataset,
-  today,
   log = () => {},
+  singlePerson = SINGLE_PERSON_MODE,
 }: {
   db: Database;
   /** A fresh, logged-out client per call (owner, partner). */
   client: () => ApiClient;
   dataset: DemoDataset;
-  today: string;
   log?: (message: string) => void;
+  /** Single-person mode: only the owner and the main workspace (docs/platform.md). */
+  singlePerson?: boolean;
 }): Promise<SeedSummary> {
   const owner = client();
+  const userId = async (who: ApiClient) =>
+    (await call<{ user: { id: string } }>(who, "GET", "/me")).user.id;
   await call(owner, "POST", "/auth/sign-up/email", dataset.owner);
 
-  const main = await seedWorkspace({ db, client: owner, workspace: dataset.main, today, log });
-  await seedWorkspace({ db, client: owner, workspace: dataset.second, today, log });
+  const setAvatar = async (person: ApiClient, filename: string) => {
+    const bytes = await readFile(new URL(`./avatars/${filename}.webp`, import.meta.url));
+    await call(person, "PUT", "/account/avatar", { image: bytes.toString("base64") });
+  };
+  await setAvatar(owner, "fox");
+
+  if (singlePerson) {
+    // The account's workspace exists as soon as the app asks for it; the demo names it.
+    const me = await call<{ workspaces: { id: string }[] }>(owner, "GET", "/me");
+    const own = me.workspaces[0];
+    if (!own) throw new Error("demo seed: no workspace in single-person mode");
+    await call(owner, "PATCH", `/workspaces/${own.id}`, { name: dataset.main.name });
+    log(`workspace ${dataset.main.name}`);
+    await seedStructure({
+      client: owner,
+      workspaceId: own.id,
+      workspace: dataset.main,
+      users: { owner: await userId(owner) },
+      log,
+    });
+    await seedActivity({ db, owner, partner: owner, workspaceId: own.id, dataset });
+    await seedIntake({ owner, workspaceId: own.id });
+    return { workspaces: 1 };
+  }
+
+  const main = await createWorkspace(owner, dataset.main, log);
+  await createWorkspace(owner, dataset.second, log);
 
   const invite = await call<{ url: string }>(owner, "POST", `/workspaces/${main.id}/invitations`, {
     role: "editor",
@@ -101,9 +134,23 @@ export async function seedDemo({
   await call(partner, "POST", `/invitations/${invite.url.split("/").pop()}/sign-up`, {
     ...dataset.partner,
   });
+  await setAvatar(partner, "otter");
+  for (const person of [
+    { name: "Mika", email: "mika@example.com", avatar: "rabbit" },
+    { name: "Jules", email: "jules@example.com" },
+  ]) {
+    const link = await call<{ url: string }>(owner, "POST", `/workspaces/${main.id}/invitations`, {
+      role: "viewer",
+    });
+    const member = client();
+    await call(member, "POST", `/invitations/${link.url.split("/").pop()}/sign-up`, {
+      name: person.name,
+      email: person.email,
+      password: dataset.partner.password,
+    });
+    if (person.avatar) await setAvatar(member, person.avatar);
+  }
   // The structure comes last: its work items are assigned to both members.
-  const userId = async (who: ApiClient) =>
-    (await call<{ user: { id: string } }>(who, "GET", "/me")).user.id;
   await seedStructure({
     client: owner,
     workspaceId: main.id,
@@ -134,18 +181,12 @@ interface ScaleInfo {
   steps: Step[];
 }
 
-/** Creates one workspace; the app's domain data for it is loaded here. */
-async function seedWorkspace({
-  client,
-  workspace,
-  log,
-}: {
-  db: Database;
-  client: ApiClient;
-  workspace: DemoWorkspace;
-  today: string;
-  log: (message: string) => void;
-}): Promise<{ id: string }> {
+/** Creates and logs a demo workspace. */
+function createWorkspace(
+  client: ApiClient,
+  workspace: DemoWorkspace,
+  log: (message: string) => void,
+): Promise<{ id: string }> {
   log(`workspace ${workspace.name}`);
   return call<{ id: string }>(client, "POST", "/workspaces", { name: workspace.name });
 }
@@ -161,7 +202,7 @@ export async function seedStructure({
   client: ApiClient;
   workspaceId: string;
   workspace: DemoWorkspace;
-  users: { owner: string; partner: string };
+  users: { owner: string; partner?: string };
   log?: (message: string) => void;
 }) {
   const base = `/workspaces/${workspaceId}`;
@@ -310,6 +351,9 @@ export async function seedStructure({
         { kind: relation.kind },
       );
     }
+  }
+  for (const item of workspace.workItems ?? []) {
+    if (item.archived) await call(client, "POST", `${base}/work-items/${idOf(item.title)}/archive`);
   }
   log(`${workspace.workItems?.length ?? 0} work items`);
 

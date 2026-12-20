@@ -190,7 +190,8 @@ How the owner works with coding agents in this project. It complements [Workflow
 
 **Merging.** Check CI with `gh pr checks` and merge only once the jobs are listed as passed.
 `gh pr checks --watch` right after creating a pull request can exit before the checks have
-registered, so look at the list afterwards.
+registered, so look at the list afterwards. A pull request containing a template merge must
+use a merge commit (see [Taking template updates](template.md#taking-template-updates)).
 
 **Decisions.** Where a domain question has a well-known reference product, the owner is usually
 fine with that product's behaviour as the default when nothing else was said. For Leeroy that is

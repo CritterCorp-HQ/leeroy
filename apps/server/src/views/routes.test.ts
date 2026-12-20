@@ -1,6 +1,6 @@
 import { DEFAULT_DISPLAY } from "@leeroy/core";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { createTestDatabase, type TestClient } from "../test/harness.ts";
+import { createTestDatabase, TestClient } from "../test/harness.ts";
 import { createWorld, json } from "../test/world.ts";
 
 let database: Awaited<ReturnType<typeof createTestDatabase>>;
@@ -263,4 +263,17 @@ describe("saved views", () => {
     const writer = await mint(["work_items:read", "work_items:write"], null);
     expect((await writer.post(`${home}/views`, { name: "A" })).status).toBe(201);
   });
+});
+
+it("requires a session for views and keeps avatar URLs out of anonymous responses", async () => {
+  const { world, home } = await setup();
+  const upload = await world.owner.put("/account/avatar", {
+    image: Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]).toString("base64"),
+  });
+  expect(upload.status).toBe(200);
+  const { image } = await json<{ image: string }>(upload);
+  const visitor = new TestClient(world.app);
+  const response = await visitor.get(`${home}/views`);
+  expect(response.status).toBe(401);
+  expect(await response.text()).not.toContain(image);
 });

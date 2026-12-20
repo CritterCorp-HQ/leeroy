@@ -54,6 +54,20 @@ sent to the client; the list uses the row `id`. Idle for 7 days or older than 30
 
 **Sign-up is closed** once a user exists. The only way in is an invitation.
 
+### Profile pictures
+
+Account settings manage an instance-wide profile picture. The browser center-crops and
+encodes the upload as 256×256 WebP. The server checks PNG, JPEG or WebP signatures and limits
+uploads to 256 KiB after decoding the JSON base64 payload. PostgreSQL stores the bytes in
+`user_avatars`, which is account data under ADR 0027 and is deleted with the user. The account
+row carries the versioned URL.
+
+`GET /api/users/:userId/avatar?v=<updatedAt ms>` requires a session and either the same account
+or a shared workspace. An unavailable or inaccessible picture returns 404. Versioned responses
+use private immutable caching when the version matches. Older and unversioned URLs serve the
+current picture with private revalidation. API tokens and unauthenticated surfaces receive no
+picture URLs. The UI uses initials with a deterministic color when a picture is unavailable.
+
 ## Workspaces
 
 A workspace is the unit of sharing: the app's data lives in it, and people are members of it.
@@ -70,8 +84,41 @@ and tables may keep `workspace` so template updates still merge (see [template.m
 
 Every workspace keeps at least one `owner` (changing a role or removing a member that would remove
 the last one is rejected with 409). Creating a workspace makes the creator its `owner` in the same
-transaction; an app that needs starter data per workspace adds it to that transaction. Members may
+transaction (`workspaces/create.ts`, the only place that creates one); an app that needs starter
+data per workspace adds it there. Members may
 leave a workspace themselves. A user can be a member of several workspaces.
+
+## Single-person mode
+
+For apps where nobody shares ([ADR 0027](adr/0027-workspace-as-isolation-boundary.md) allows it).
+The app switches it on once, in code: `SINGLE_PERSON_MODE` in `packages/core/src/app.ts` (not an
+environment variable: it is a property of the app, not of an installation).
+
+- **One workspace per account**, named `SINGLE_PERSON_WORKSPACE_NAME` and renamable. The server
+  creates it the first time the account asks for `/api/me` (right after sign-up), under a lock on
+  the user's row, so there is never a second one.
+- **Refused by the API** (403 `single_person`): creating or deleting a workspace, creating an
+  invitation. Invitation links left from before answer like unknown ones, so nobody joins; since
+  invitations are the only way to an account after the first, the instance has one account.
+- **Hidden in the web app** (`useSinglePerson()`, `me.singlePerson`): the workspace switcher and
+  "new workspace" in the user menu, the workspace list, members and invitations, deleting the
+  workspace, and the user administration. Their routes lead to the workspace instead.
+- **Unchanged:** the data model, the routes under `/workspaces/:workspaceId/…`, roles, the
+  account's own security settings and the System page.
+- **Tests** run with the mode off unless a test switches it on (`createTestApp(db, { singlePerson:
+  true })`), so the platform's tests and isolation tests with several workspaces stay valid. The
+  demo seeds only the owner and one workspace; `.github/e2e/app.sh` checks the mode the app has.
+
+## Footer
+
+Every page ends with a small, dimmed footer below the content (not fixed to the viewport):
+"Teil von CritterCorp" (link to `SUITE_URL`), "Quellcode" (link to `REPOSITORY_URL`) and, for
+signed-in users only, the running version (a link to the release on GitHub for `1.2.3`, plain
+text for builds like `main@abc1234`). It is on the app shell, the sign-in/setup/invitation pages
+and the public intake form (`apps/web/src/footer.tsx`, texts in `footer.*`). The two URLs are
+constants in `packages/core/src/app.ts`, so the component itself is app-neutral. The version
+comes with `GET /api/me` (session required); no other unauthenticated response carries it
+except `/api/health`, which the updater and the e2e test read.
 
 ## Invitations
 

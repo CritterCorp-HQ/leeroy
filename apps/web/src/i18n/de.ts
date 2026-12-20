@@ -97,6 +97,11 @@ export const de = {
     editor: "Inhalte bearbeiten",
     viewer: "Nur lesen",
   },
+  footer: {
+    suite: "Teil von CritterCorp",
+    source: "Quellcode",
+    version: "Version {{version}}",
+  },
   shell: {
     navigation: "Navigation",
     workspace: "Arbeitsbereich",
@@ -148,6 +153,13 @@ export const de = {
     },
   },
   account: {
+    avatar: {
+      title: "Profilbild",
+      upload: "Bild hochladen",
+      change: "Bild ändern",
+      remove: "Bild entfernen",
+      failed: "Das Profilbild konnte nicht gespeichert werden.",
+    },
     title: "Konto & Sicherheit",
     signedInAs: "Angemeldet als {{name}} ({{email}})",
     password: {
@@ -554,6 +566,13 @@ export const de = {
     archive: "Archivieren",
     archived: "Archiviert",
     archiveSection: "Archiv ({{count}})",
+    workItemArchive: "Archiv",
+    workItemArchiveTitle: "Archivierte Work Items",
+    workItemArchiveBody:
+      "Erledigte und abgebrochene Work Items, die archiviert wurden. Sie sind schreibgeschützt, bis du sie wiederherstellst.",
+    workItemArchiveEmpty: "Noch nichts archiviert.",
+    workItemArchiveBack: "Zurück zum Bereich",
+    archivedAt: "Archiviert am",
     archivedBanner: "Dieser Bereich ist archiviert",
     archivedBannerBody: "Er ist schreibgeschützt und taucht nicht in der Navigation auf.",
     restore: "Wiederherstellen",
@@ -673,6 +692,7 @@ export const de = {
     startDate: "Beginn",
     dueDate: "Fällig",
     labels: "Labels",
+    moreLabels: "Weitere Labels: {{names}}",
     new: "Neues Work Item",
     create: "Anlegen",
     createTitle: "Neues Work Item in „{{area}}“",
@@ -693,11 +713,21 @@ export const de = {
     originBy: "von {{who}}",
     notFound: "Dieses Work Item gibt es nicht (mehr).",
     areaArchived: "Der Bereich ist archiviert, dieses Work Item ist schreibgeschützt.",
+    identifier: "Kennung",
+    archive: "Archivieren",
+    archiveDisabled:
+      "Nur erledigte oder abgebrochene Work Items lassen sich archivieren. Setze zuerst einen entsprechenden Status.",
+    restore: "Wiederherstellen",
+    archivedBanner: "Archiviert am {{date}}",
+    archivedBannerBody:
+      "Dieses Work Item ist schreibgeschützt und erscheint nicht in Listen, bis es wiederhergestellt wird.",
   },
   activity: {
     title: "Aktivität",
     loadOlder: "Ältere laden",
     created: "hat dieses Work Item erstellt",
+    archived: "hat dieses Work Item archiviert",
+    restored: "hat dieses Work Item wiederhergestellt",
     set: "hat {{field}} auf {{to}} gesetzt",
     cleared: "hat {{field}} entfernt (war {{from}})",
     changed: "hat {{field}} von {{from}} auf {{to}} geändert",

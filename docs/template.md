@@ -21,8 +21,8 @@ With Claude Code, the `new-project` skill (in `~/.claude/skills/`) runs these st
    it drops the history, and without a shared history template updates can't be merged.
 
    ```sh
-   gh repo clone CritterCorp-HQ/leeroy <slug> -- --origin template && cd <slug>
-   git remote add origin "$(git remote get-url template | sed 's/leeroy/<slug>/')"
+   gh repo clone CritterCorp-HQ/app-template <slug> -- --origin template && cd <slug>
+   git remote add origin "$(git remote get-url template | sed 's/app-template/<slug>/')"
    ```
 
 3. **Rename** (owner defaults to `CritterCorp-HQ`; pass `--owner` for another one):
@@ -60,6 +60,8 @@ What the app replaces or fills in, in this order:
       logo (another format, as in Leeroy's PNGs: adjust `index.html`, `router.tsx` and
       `README.md`; add an `apple-touch-icon.png` of 180 px); `common.tagline`
       in `apps/web/src/i18n/`.
+- [ ] Whether people share at all. If not, switch on single-person mode: `SINGLE_PERSON_MODE`
+      in `packages/core/src/app.ts` ([platform.md](platform.md#single-person-mode)).
 - [ ] What a workspace is called in this app (a household, a garden, a club): the German and
       English texts in `apps/web/src/i18n/` (`workspaces`, `workspace`, `shell`, `roleHints`,
       `members`, `invite`, `users`). Code and tables keep the word `workspace`.
@@ -71,19 +73,19 @@ What the app replaces or fills in, in this order:
 The app's code lives next to the platform's, not inside it. The places where the two meet are
 few, so template updates merge without conflicts as long as the app only adds there:
 
-| Where                                                  | What the app adds                                                                                                  |
-| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
-| `apps/server/src/db/schema.ts`, "Domain" section       | its tables, each in a workspace ([ADR 0027](adr/0027-workspace-as-isolation-boundary.md); `schema.test.ts` checks) |
-| `apps/server/src/<area>/routes.ts` (+ tests)           | one directory per area; routes under `/:workspaceId/…` with `requireWorkspaceRole`                                 |
-| `apps/server/src/app.ts`, "Domain routes" comment      | one `.route("/workspaces", <area>Routes({ db, mw }))` per area                                                     |
-| `apps/server/src/workspaces/routes.ts`, create handler | starter data of a new workspace, in the same transaction                                                           |
-| `packages/core/src/<area>.ts` (+ tests)                | pure domain logic, exported from `index.ts`                                                                        |
-| `apps/web/src/routes/<area>/`                          | screens; `WorkspaceOverviewPage` in `workspaces.tsx` is the placeholder start page                                 |
-| `apps/web/src/router.tsx`, "The app's own screens"     | routes as children of `workspaceRoute`                                                                             |
-| `apps/web/src/routes/workspace-nav.tsx`                | navigation links                                                                                                   |
-| `apps/web/src/i18n/de.ts`, `en.ts`                     | one section per screen, after the platform's                                                                       |
-| `apps/server/src/demo/dataset.ts`, `seed.ts`           | demo data per workspace, loaded through the API                                                                    |
-| `docs/domain/`, `docs/integrations/`                   | the app's documentation, linked from `docs/README.md`                                                              |
+| Where                                                     | What the app adds                                                                                                  |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `apps/server/src/db/schema.ts`, "Domain" section          | its tables, each in a workspace ([ADR 0027](adr/0027-workspace-as-isolation-boundary.md); `schema.test.ts` checks) |
+| `apps/server/src/<area>/routes.ts` (+ tests)              | one directory per area; routes under `/:workspaceId/…` with `requireWorkspaceRole`                                 |
+| `apps/server/src/app.ts`, "Domain routes" comment         | one `.route("/workspaces", <area>Routes({ db, mw }))` per area                                                     |
+| `apps/server/src/workspaces/create.ts`, `createWorkspace` | starter data of a new workspace, in the same transaction                                                           |
+| `packages/core/src/<area>.ts` (+ tests)                   | pure domain logic, exported from `index.ts`                                                                        |
+| `apps/web/src/routes/<area>/`                             | screens; `WorkspaceOverviewPage` in `workspaces.tsx` is the placeholder start page                                 |
+| `apps/web/src/router.tsx`, "The app's own screens"        | routes as children of `workspaceRoute`                                                                             |
+| `apps/web/src/routes/workspace-nav.tsx`                   | navigation links                                                                                                   |
+| `apps/web/src/i18n/de.ts`, `en.ts`                        | one section per screen, after the platform's                                                                       |
+| `apps/server/src/demo/dataset.ts`, `seed.ts`              | demo data per workspace, loaded through the API                                                                    |
+| `docs/domain/`, `docs/integrations/`                      | the app's documentation, linked from `docs/README.md`                                                              |
 
 Platform files outside these places (auth, lib, system, updater, CI, Dockerfile, compose) are
 changed in the template, not in the app — then merged. A fix that is found in an app goes to the
@@ -100,11 +102,16 @@ corepack pnpm install && corepack pnpm fix
 corepack pnpm test && corepack pnpm typecheck && corepack pnpm check
 ```
 
-Then a pull request as usual (`type: chore`), merged when CI is green. Conflicts are usually one
-of these:
+Then a pull request as usual (`type: chore`), merged when CI is green, **with a merge commit**
+(`gh pr merge --merge`), never squashed or rebased: only a real merge keeps the template's commits
+in the app's history, so the next `git merge template/main` starts from there instead of replaying
+(and conflicting with) everything it already brought. The same holds for a feature pull request
+that contains a template merge. Conflicts are usually one of these:
 
-- **A line the app renamed and the template changed** (it contains `leeroy` or
-  `Leeroy`): take the template's side, the rename script fixes the name.
+- **A line the app renamed and the template changed** (it contains the app name): take the template's side, the rename script fixes the name.
+- **The rename script renames too much**: it replaces every `app-template` and `App Template`,
+  also in the app's own text (a link to the template in the README, for example). Refer to the
+  template without those spellings ("the app template", `docs/template.md`).
 - **Migrations.** The template's `0000_init` is shared; every later template migration collides
   with the app's own numbering in `apps/server/drizzle/meta/_journal.json`. Keep the app's
   migrations, drop the template's new SQL file, snapshot and journal entry, keep its `schema.ts`

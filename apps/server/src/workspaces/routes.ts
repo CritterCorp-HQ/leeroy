@@ -3,6 +3,9 @@
  *
  * Roles: any member reads; only owners rename/delete the workspace and manage members and
  * invitations. Every workspace keeps at least one owner.
+ *
+ * Single-person mode (docs/platform.md#single-person-mode): every account has exactly one
+ * workspace, so creating and deleting workspaces and inviting people are refused.
  */
 
 import { MAX_WORKSPACE_NAME_LENGTH, normalizeWorkspaceName } from "@leeroy/core";
@@ -28,7 +31,7 @@ import {
   workspaces,
 } from "../db/schema.ts";
 import { jsonBody } from "../lib/validate.ts";
-import { createStarterData } from "./starter-data.ts";
+import { createWorkspace } from "./create.ts";
 
 const role = z.enum(memberRole.enumValues);
 const name = z
@@ -43,7 +46,7 @@ const name = z
     return normalized;
   });
 
-const createWorkspace = z.object({ name });
+const createWorkspaceBody = z.object({ name });
 const renameWorkspace = z.object({ name });
 const changeRole = z.object({ role });
 const createInvitation = z.object({
@@ -57,13 +60,16 @@ const createInvitation = z.object({
 export function workspaceRoutes({
   db,
   appUrl,
+  singlePerson,
   mw: { requireSession, requireUser, requireWorkspaceRole },
 }: {
   db: Database;
   appUrl: string;
+  singlePerson: boolean;
   mw: ReturnType<typeof authMiddleware>;
 }) {
   const lastOwnerError = { error: "last_owner" as const };
+  const singlePersonError = { error: "single_person" as const };
 
   return (
     new Hono<ApiEnv>()
@@ -82,22 +88,13 @@ export function workspaceRoutes({
           .orderBy(asc(workspaces.createdAt));
         return c.json(rows);
       })
-      .post("/", requireSession, jsonBody(createWorkspace), async (c) => {
+      .post("/", requireSession, jsonBody(createWorkspaceBody), async (c) => {
+        if (singlePerson) return c.json(singlePersonError, 403);
         const input = c.req.valid("json");
-        const userId = c.get("user").id;
-        // One transaction: a workspace never exists without its owner.
-        const workspace = await db.transaction(async (tx) => {
-          const [created] = await tx
-            .insert(workspaces)
-            .values({ name: input.name })
-            .returning({ id: workspaces.id, name: workspaces.name });
-          if (!created) throw new Error("workspace insert returned no row");
-          await tx
-            .insert(workspaceMembers)
-            .values({ workspaceId: created.id, userId, role: "owner" });
-          await createStarterData(tx, created.id);
-          return created;
-        });
+        const ownerId = c.get("user").id;
+        const workspace = await db.transaction((tx) =>
+          createWorkspace(tx, { name: input.name, ownerId }),
+        );
         return c.json({ ...workspace, role: "owner" as const }, 201);
       })
       .get("/:workspaceId", requireWorkspaceRole("viewer"), (c) =>
@@ -115,6 +112,7 @@ export function workspaceRoutes({
         },
       )
       .delete("/:workspaceId", requireWorkspaceRole("owner"), async (c) => {
+        if (singlePerson) return c.json(singlePersonError, 403);
         await db.delete(workspaces).where(eq(workspaces.id, c.get("workspace").id));
         return c.body(null, 204);
       })
@@ -130,29 +128,32 @@ export function workspaceRoutes({
               userId: users.id,
               name: users.name,
               email: users.email,
+              image: users.image,
               role: workspaceMembers.role,
             })
             .from(workspaceMembers)
             .innerJoin(users, eq(users.id, workspaceMembers.userId))
             .where(eq(workspaceMembers.workspaceId, c.get("workspace").id))
             .orderBy(asc(workspaceMembers.createdAt));
-          // E-mail addresses are for the UI only: a token gets the members without them.
-          type Member = Omit<(typeof rows)[number], "email"> & { email?: string };
+          // E-mail addresses and profile pictures are session UI fields.
+          type Member = Omit<(typeof rows)[number], "email" | "image"> & {
+            email?: string;
+            image?: string | null;
+          };
           const viaToken = c.get("token") !== undefined;
           const members: Member[] = viaToken
-            ? rows.map(({ email: _email, ...rest }) => rest)
+            ? rows.map(({ email: _email, image: _image, ...rest }) => rest)
             : rows;
           return c.json(members);
         },
       )
-      // Who can be assigned (owners and editors), for tokens too: names only, no email, no role
-      // (the MCP server resolves assignee names through it, LR-21).
+      // Who can be assigned (owners and editors). Tokens get IDs and names for MCP (LR-21).
       .get(
         "/:workspaceId/assignees",
         requireWorkspaceRole("viewer", "work_items:read"),
         async (c) => {
           const rows = await db
-            .select({ userId: users.id, name: users.name })
+            .select({ userId: users.id, name: users.name, image: users.image })
             .from(workspaceMembers)
             .innerJoin(users, eq(users.id, workspaceMembers.userId))
             .where(
@@ -162,7 +163,11 @@ export function workspaceRoutes({
               ),
             )
             .orderBy(asc(users.name), asc(users.id));
-          return c.json(rows);
+          type Assignee = Omit<(typeof rows)[number], "image"> & { image?: string | null };
+          const assignees: Assignee[] = c.get("token")
+            ? rows.map(({ image: _image, ...rest }) => rest)
+            : rows;
+          return c.json(assignees);
         },
       )
       .patch(
@@ -304,6 +309,7 @@ export function workspaceRoutes({
         requireWorkspaceRole("owner"),
         jsonBody(createInvitation),
         async (c) => {
+          if (singlePerson) return c.json(singlePersonError, 403);
           const input = c.req.valid("json");
           const { token, tokenHash } = newInvitationToken();
           const expiresAt = new Date(Date.now() + INVITATION_TTL_DAYS * 24 * 60 * 60 * 1000);

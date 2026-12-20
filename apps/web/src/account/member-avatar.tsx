@@ -1,0 +1,37 @@
+import { Avatar } from "@mantine/core";
+import { avatarColor } from "./avatar-color.ts";
+
+const initials = (name: string) =>
+  name
+    .split(/\s+/)
+    .map((part) => part[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
+
+export function MemberAvatar({
+  member,
+  size = 24,
+}: {
+  member:
+    | { name: string; userId?: string | null | undefined; image?: string | null | undefined }
+    | undefined;
+  size?: number;
+}) {
+  if (!member) return <Avatar size={size} radius="xl" variant="default" />;
+  const image = member.image;
+  const prefix = `/api/users/${encodeURIComponent(member.userId ?? "")}/avatar?v=`;
+  const src =
+    image?.startsWith(prefix) && /^\d+$/.test(image.slice(prefix.length)) ? image : undefined;
+  return (
+    <Avatar
+      size={size}
+      radius="xl"
+      src={src ?? null}
+      color={avatarColor(member.userId ?? member.name)}
+      title={member.name}
+    >
+      {initials(member.name)}
+    </Avatar>
+  );
+}

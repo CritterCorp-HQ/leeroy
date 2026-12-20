@@ -215,3 +215,32 @@ describe("admin system API", () => {
     expect((await member.post("/admin/system/check")).status).toBe(403);
   });
 });
+
+describe("version exposure", () => {
+  let database: Awaited<ReturnType<typeof createTestDatabase>>;
+  beforeAll(async () => {
+    database = await createTestDatabase();
+  });
+  afterAll(() => database.close());
+  beforeEach(() => database.reset());
+
+  const VERSION = "9.8.7-footer";
+
+  it("gives the version to signed-in users, with /me", async () => {
+    const { client } = createTestApp(database.db, { version: VERSION });
+    const user = client();
+    expect((await user.signUp("owner@example.com")).status).toBe(200);
+    const me = (await (await user.get("/me")).json()) as { version: string };
+    expect(me.version).toBe(VERSION);
+  });
+
+  it("carries no version in unauthenticated responses (only /health, for the updater)", async () => {
+    const { client } = createTestApp(database.db, { version: VERSION });
+    const anonymous = client();
+    const paths = ["/me", "/setup", "/intake/does-not-exist", "/admin/system", "/nope"];
+    for (const path of paths) {
+      expect(await (await anonymous.get(path)).text(), path).not.toContain(VERSION);
+    }
+    expect((await anonymous.get("/me")).status).toBe(401);
+  });
+});

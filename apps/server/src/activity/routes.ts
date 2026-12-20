@@ -15,12 +15,14 @@ import {
 import { type AnyColumn, and, desc, eq, inArray, lt, or } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
-import type { ApiEnv, authMiddleware } from "../auth/middleware.ts";
+import { type ApiEnv, type authMiddleware, canSeeAccountPicture } from "../auth/middleware.ts";
 import type { Database } from "../db/client.ts";
-import { activityEntries, areas, comments, workItems } from "../db/schema.ts";
+import { activityEntries, areas, comments, users, workItems } from "../db/schema.ts";
+import { revalidate } from "../lib/revalidate.ts";
 import { areaCondition } from "../lib/scope.ts";
 import { isUuid } from "../lib/uuid.ts";
 import { jsonBody, queryParams } from "../lib/validate.ts";
+import { workItemArchived } from "../work-items/relations.ts";
 import { memberActor } from "./actor.ts";
 import { recordCommentDeleted } from "./record.ts";
 
@@ -153,13 +155,37 @@ export const presentActor = (entry: {
   intakeId: entry.intakeId,
 });
 
+async function actorImages(
+  db: Pick<Database, "select">,
+  entries: readonly { userId: string | null }[],
+  viewerId: string | undefined,
+) {
+  const ids = [...new Set(entries.flatMap(({ userId }) => (userId ? [userId] : [])))];
+  const rows =
+    viewerId && ids.length
+      ? await db
+          .select({ id: users.id, image: users.image })
+          .from(users)
+          .where(and(inArray(users.id, ids), canSeeAccountPicture(db, users.id, viewerId)))
+      : [];
+  const images = new Map(rows.map(({ id, image }) => [id, image]));
+  return (entry: Parameters<typeof presentActor>[0]) => {
+    const image = entry.userId ? images.get(entry.userId) : undefined;
+    return { ...presentActor(entry), ...(image && { image }) };
+  };
+}
+
 export async function presentEntries(
   db: Pick<Database, "select">,
   workspaceId: string,
   scope: AreaScope,
   entries: Entry[],
+  viewerId?: string,
 ) {
-  const resolve = await itemResolver(db, workspaceId, scope, entries.flatMap(snapshotsOf));
+  const [resolve, actor] = await Promise.all([
+    itemResolver(db, workspaceId, scope, entries.flatMap(snapshotsOf)),
+    actorImages(db, entries, viewerId),
+  ]);
   const value = (entry: Entry, raw: unknown) => {
     if (raw === null || raw === undefined) return null;
     if (entry.field === "parent" || entry.field === "child")
@@ -177,7 +203,7 @@ export async function presentEntries(
     id: entry.id,
     kind: entry.kind,
     at: entry.createdAt.toISOString(),
-    actor: presentActor(entry),
+    actor: actor(entry),
     cascaded: entry.cascaded,
     ...(entry.cause && { cause: entry.cause }),
     ...(entry.kind === "comment_deleted" && { to: entry.toValue }),
@@ -198,18 +224,22 @@ export async function presentComments(
   scope: AreaScope,
   userId: string,
   rows: CommentRow[],
+  viewerId?: string,
 ) {
   const snapshotsOfParams = (row: CommentRow) =>
     Object.values(row.params ?? {}).flatMap((value) => {
       const item = (value as { item?: unknown } | null)?.item;
       return isSnapshot(item) ? [item] : [];
     });
-  const resolve = await itemResolver(db, workspaceId, scope, rows.flatMap(snapshotsOfParams));
+  const [resolve, actor] = await Promise.all([
+    itemResolver(db, workspaceId, scope, rows.flatMap(snapshotsOfParams)),
+    actorImages(db, rows, viewerId),
+  ]);
   return rows.map((row) => ({
     id: row.id,
     kind: "comment" as const,
     at: row.createdAt.toISOString(),
-    actor: presentActor(row),
+    actor: actor(row),
     mine: row.userId === userId,
     edited: isEditedMarkerShown(row.createdAt, row.editedAt),
     ...(row.editedAt && { editedAt: row.editedAt.toISOString() }),
@@ -240,7 +270,11 @@ export function activityRoutes({
   const findItem = async (workspaceId: string, itemId: string, scope: AreaScope) => {
     if (!isUuid(itemId)) return null;
     const [row] = await db
-      .select({ id: workItems.id, areaArchivedAt: areas.archivedAt })
+      .select({
+        id: workItems.id,
+        areaArchivedAt: areas.archivedAt,
+        archivedAt: workItems.archivedAt,
+      })
       .from(workItems)
       .innerJoin(areas, eq(areas.id, workItems.areaId))
       .where(
@@ -257,7 +291,11 @@ export function activityRoutes({
   const findComment = async (workspaceId: string, commentId: string, scope: AreaScope) => {
     if (!isUuid(commentId)) return null;
     const [row] = await db
-      .select({ comment: comments, areaArchivedAt: areas.archivedAt })
+      .select({
+        comment: comments,
+        areaArchivedAt: areas.archivedAt,
+        archivedAt: workItems.archivedAt,
+      })
       .from(comments)
       .innerJoin(workItems, eq(workItems.id, comments.workItemId))
       .innerJoin(areas, eq(areas.id, workItems.areaId))
@@ -276,6 +314,7 @@ export function activityRoutes({
     .get(
       "/:workspaceId/work-items/:workItemId/timeline",
       requireWorkspaceRole("viewer", "work_items:read"),
+      revalidate,
       queryParams(timelineQuery),
       async (c) => {
         const workspaceId = c.get("workspace").id;
@@ -326,6 +365,7 @@ export function activityRoutes({
             workspaceId,
             scope,
             page.flatMap((p) => ("entry" in p ? [p.entry] : [])),
+            c.get("token") ? undefined : c.get("user").id,
           ),
           presentComments(
             db,
@@ -333,6 +373,7 @@ export function activityRoutes({
             scope,
             c.get("user").id,
             page.flatMap((p) => ("comment" in p ? [p.comment] : [])),
+            c.get("token") ? undefined : c.get("user").id,
           ),
         ]);
         const byId = new Map<string, unknown>(
@@ -357,6 +398,7 @@ export function activityRoutes({
         const item = await findItem(workspaceId, c.req.param("workItemId"), scope);
         if (!item) return c.json(notFound, 404);
         if (item.areaArchivedAt) return c.json(areaArchived, 409);
+        if (item.archivedAt) return c.json(workItemArchived, 409);
         const actor = await memberActor(db, c.get("user"), c.get("token"));
         const [created] = await db
           .insert(comments)
@@ -372,7 +414,14 @@ export function activityRoutes({
           })
           .returning();
         if (!created) throw new Error("comment insert returned no row");
-        const [shaped] = await presentComments(db, workspaceId, scope, c.get("user").id, [created]);
+        const [shaped] = await presentComments(
+          db,
+          workspaceId,
+          scope,
+          c.get("user").id,
+          [created],
+          c.get("token") ? undefined : c.get("user").id,
+        );
         return c.json(shaped, 201);
       },
     )
@@ -389,13 +438,21 @@ export function activityRoutes({
         if (found.comment.messageKey !== null || found.comment.userId !== c.get("user").id)
           return c.json(notYours, 403);
         if (found.areaArchivedAt) return c.json(areaArchived, 409);
+        if (found.archivedAt) return c.json(workItemArchived, 409);
         const [updated] = await db
           .update(comments)
           .set({ body: c.req.valid("json").body, editedAt: new Date() })
           .where(eq(comments.id, found.comment.id))
           .returning();
         if (!updated) throw new Error("comment update returned no row");
-        const [shaped] = await presentComments(db, workspaceId, scope, c.get("user").id, [updated]);
+        const [shaped] = await presentComments(
+          db,
+          workspaceId,
+          scope,
+          c.get("user").id,
+          [updated],
+          c.get("token") ? undefined : c.get("user").id,
+        );
         return c.json(shaped);
       },
     )
@@ -416,6 +473,8 @@ export function activityRoutes({
         }
         // An archived area is read-only; only owners can still delete.
         if (found.areaArchivedAt && c.get("role") !== "owner") return c.json(areaArchived, 409);
+        // Likewise an archived work item.
+        if (found.archivedAt && c.get("role") !== "owner") return c.json(workItemArchived, 409);
         const actor = await memberActor(db, c.get("user"), c.get("token"));
         const now = new Date();
         await db.transaction(async (tx) => {

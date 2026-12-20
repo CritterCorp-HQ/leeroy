@@ -22,7 +22,8 @@
  * and scope all queries by `c.get("workspace").id`.
  */
 import type { ApiClaim, AreaScope } from "@leeroy/core";
-import { and, eq } from "drizzle-orm";
+import { type AnyColumn, and, eq, exists, or } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { createMiddleware } from "hono/factory";
 import type { Database } from "../db/client.ts";
 import { workspaceMembers, workspaces } from "../db/schema.ts";
@@ -91,6 +92,22 @@ export function bearerToken(headers: Headers): string | null {
 }
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const avatarViewer = alias(workspaceMembers, "avatar_viewer");
+
+/** Account pictures are visible to the account itself and people in any shared workspace. */
+export function canSeeAccountPicture(
+  db: Pick<Database, "select">,
+  userId: AnyColumn,
+  viewerId: string,
+) {
+  const sharedWorkspace = db
+    .select({ id: avatarViewer.workspaceId })
+    .from(avatarViewer)
+    .innerJoin(workspaceMembers, eq(avatarViewer.workspaceId, workspaceMembers.workspaceId))
+    .where(and(eq(avatarViewer.userId, viewerId), eq(workspaceMembers.userId, userId)));
+  return or(eq(userId, viewerId), exists(sharedWorkspace));
+}
 
 export function authMiddleware({
   auth,

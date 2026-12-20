@@ -35,6 +35,7 @@ import { useWorkspaceId } from "../routes/workspaces.tsx";
 import { MarkdownText } from "../structure/markdown.tsx";
 import { ok, okEmpty, useAccess } from "../structure/shared.tsx";
 import { MemberAvatar } from "./inline.tsx";
+import { backgroundRefresh, useRefreshOnWindowFocus } from "./refresh.ts";
 
 interface Actor {
   kind: "member" | "intake" | "ai" | "system";
@@ -42,6 +43,7 @@ interface Actor {
   userId: string | null;
   viaToken: string | null;
   intakeId: string | null;
+  image?: string;
 }
 interface ItemValue {
   id: string;
@@ -91,7 +93,8 @@ const PAGE = 100;
 function useTimeline(workItemId: string) {
   const { t } = useTranslation();
   const workspaceId = useWorkspaceId();
-  return useInfiniteQuery({
+  const timeline = useInfiniteQuery({
+    ...backgroundRefresh,
     queryKey: ["workspaces", workspaceId, "work-items", "timeline", workItemId],
     initialPageParam: undefined as string | undefined,
     queryFn: async ({ pageParam }) =>
@@ -104,6 +107,8 @@ function useTimeline(workItemId: string) {
       ) as Promise<{ entries: Entry[]; nextBefore: string | null }>,
     getNextPageParam: (last) => last.nextBefore ?? undefined,
   });
+  useRefreshOnWindowFocus(timeline.refetch);
+  return timeline;
 }
 
 function ActorAvatar({ actor }: { actor: Actor }) {
@@ -114,7 +119,10 @@ function ActorAvatar({ actor }: { actor: Actor }) {
   } as const;
   const avatar =
     actor.kind === "member" ? (
-      <MemberAvatar member={{ name: actor.name }} size={24} />
+      <MemberAvatar
+        member={{ name: actor.name, userId: actor.userId, image: actor.image }}
+        size={24}
+      />
     ) : (
       <Avatar size={24} radius="xl" variant="light" color="gray">
         {icon[actor.kind]}
@@ -233,6 +241,8 @@ function Sentence({ entry }: { entry: Entry }) {
     return String(value);
   };
   if (entry.kind === "created") return <>{t("activity.created")}</>;
+  if (entry.kind === "archived") return <>{t("activity.archived")}</>;
+  if (entry.kind === "restored") return <>{t("activity.restored")}</>;
   if (entry.kind === "comment_deleted") {
     const whose = (entry.to as { whose: "own" | "other" | "system" } | null)?.whose ?? "own";
     return <>{t(`activity.commentDeleted.${whose}`)}</>;

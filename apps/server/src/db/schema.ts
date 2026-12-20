@@ -8,6 +8,7 @@ import { sql } from "drizzle-orm";
 import {
   type AnyPgColumn,
   boolean,
+  customType,
   date,
   index,
   integer,
@@ -67,6 +68,17 @@ export const users = pgTable(
 );
 
 // better-auth's session, account (login methods, incl. the password hash) and verification tables.
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => "bytea" });
+
+export const userAvatars = pgTable("user_avatars", {
+  userId: text()
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  contentType: text().notNull(),
+  bytes: bytea().notNull(),
+  updatedAt: updatedAt(),
+});
+
 export const sessions = pgTable(
   "sessions",
   {
@@ -493,6 +505,8 @@ export const workItems = pgTable(
     originSubmitterName: text(),
     originSubmitterEmail: text(),
     originSubmittedAt: timestamp({ withTimezone: true }),
+    /** Archived (completed or cancelled work items only): hidden from lists, read-only; null = not. */
+    archivedAt: timestamp({ withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -664,7 +678,7 @@ export const activityEntries = pgTable(
     workItemId: uuid()
       .notNull()
       .references(() => workItems.id, { onDelete: "cascade" }),
-    /** `created`, `change` or `comment_deleted`. */
+    /** `created`, `change`, `comment_deleted`, `archived` or `restored`. */
     kind: text().notNull(),
     /** What `change` entries changed (`status`, `labels`, `relation`, …). */
     field: text(),

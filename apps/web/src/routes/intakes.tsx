@@ -91,7 +91,7 @@ const emptyDraft: Draft = {
   aiHints: "",
 };
 
-function EditDialog({ intake, onClose }: { intake: Intake | null; onClose: () => void }) {
+export function EditDialog({ intake, onClose }: { intake: Intake | null; onClose: () => void }) {
   const { t } = useTranslation();
   const workspaceId = useWorkspaceId();
   const queryClient = useQueryClient();
@@ -305,12 +305,10 @@ function EditDialog({ intake, onClose }: { intake: Intake | null; onClose: () =>
                 label={t(`intakes.ai.classify.${key}`)}
                 description={classifyOffered[key] ? undefined : t("intakes.ai.notOffered")}
                 checked={draft.aiClassify[key] && classifyOffered[key]}
-                onChange={(e) =>
-                  setDraft((d) => ({
-                    ...d,
-                    aiClassify: { ...d.aiClassify, [key]: e.currentTarget.checked },
-                  }))
-                }
+                onChange={(e) => {
+                  const checked = e.currentTarget.checked;
+                  setDraft((d) => ({ ...d, aiClassify: { ...d.aiClassify, [key]: checked } }));
+                }}
               />
             ))}
             <Textarea

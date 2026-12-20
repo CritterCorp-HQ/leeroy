@@ -43,6 +43,7 @@ import {
 } from "../structure/shared.tsx";
 import { CreateWorkItemModal } from "./create-modal.tsx";
 import { useCreateWorkItem } from "./mutations.ts";
+import { backgroundRefresh, useRefreshOnWindowFocus } from "./refresh.ts";
 import { WorkItemRow } from "./row.tsx";
 
 const COLLAPSED_BY_DEFAULT: StatusGroup[] = ["completed", "cancelled"];
@@ -57,6 +58,7 @@ export function WorkItemList({ area, subAreaId }: { area: Area; subAreaId?: stri
 
   const types = useWorkItemTypes();
   const items = useQuery({
+    ...backgroundRefresh,
     queryKey: queryKeys.items(workspaceId, area.id, subAreaId),
     queryFn: async () =>
       ok(
@@ -67,6 +69,7 @@ export function WorkItemList({ area, subAreaId }: { area: Area; subAreaId?: stri
         t,
       ),
   });
+  useRefreshOnWindowFocus(items.refetch);
   const create = useCreateWorkItem();
   const scales = useWeightScales();
   const { locale } = useFormat();
@@ -166,7 +169,7 @@ export function WorkItemList({ area, subAreaId }: { area: Area; subAreaId?: stri
       </Group>
     );
   }
-  if (items.isError || types.isError) return <Text c="red">{t("errors.generic")}</Text>;
+  if (items.isLoadingError || types.isError) return <Text c="red">{t("errors.generic")}</Text>;
 
   return (
     <Stack gap="md">

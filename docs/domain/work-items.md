@@ -106,8 +106,43 @@ inline in the label picker or on "Manage → Labels". Deleting a label removes i
 ## Roles, archive, deleting
 
 Owners and editors create, edit, move and delete work items and manage labels; viewers read.
-Deleting is permanent. Work items of an archived area are read-only. There is no work item archive:
-completed and cancelled serve that purpose.
+Deleting is permanent. Work items of an archived area are read-only. Finished work items can be
+archived, see below.
+
+## Archiving (LR-40)
+
+Reversible, behaves like Plane (ADR 0101). Archiving is manual; automatic archiving is a separate
+follow-up (LR-52).
+
+- **Only finished work:** a work item whose status group is `completed` or `cancelled` can be
+  archived; others are refused (409 `not_archivable`). Archiving an archived or restoring a
+  not archived work item is 409 too (`work_item_archived`, `not_archived`); so is anything in an
+  archived area (`area_archived`).
+- **Data:** `work_items.archived_at` (null = not archived). Archiving and restoring write the
+  activity kinds `archived` and `restored` ([activity](activity.md)).
+- **Hidden** from the area and project lists, boards, saved views and filters, search
+  (`GET /work-items?q=`), `find_work_items`, the counts of areas, sub-areas and projects, and from
+  the progress of a parent (its archived children don't count). The list takes `archived=true` for
+  only the archived ones (`archived=false` is the default). Intake duplicate checks look at open
+  work items only, which are never archived; public views (R8, planned) must leave them out as well.
+  What an area or sub-area delete removes still counts them (`archivedWorkItemCount`).
+- **Still reachable** by identifier and id: `GET /work-items/:id` (also the MCP `get_work_item`)
+  returns `archivedAt`; the timeline is readable.
+- **Read-only** while archived, enforced by the server (409 `work_item_archived`): field and status
+  changes, moving to another area or project, relations (either side), comments (authors can't edit
+  theirs; only owners delete, as in an archived area), becoming a parent (also by creating a child)
+  and changing or clearing the parent of a child. **Deleting** an archived work item stays possible.
+- **Children and relations stay as they are:** archiving a parent doesn't archive its children;
+  relations are kept and shown with `archived: true` (the UI marks them "archived").
+- **Who:** `POST /work-items/:id/archive` and `…/restore` need `work_items:write` and the editor or
+  owner role, checked by the shared authorization layer
+  ([ADR 0103](../adr/0103-api-tokens-and-mcp.md)); a token limited to areas reaches only its areas
+  (404 elsewhere). MCP: `archive_work_item` and `restore_work_item`.
+- **UI:** "Archive" in the menu of the detail view (and the row menu on the project page), disabled
+  with an explanation for open work items. An archived work item's detail shows a banner "Archived
+  on …" with "Restore"; its fields can't be edited. Each area has an "Archive" page
+  (`/workspaces/:workspaceId/areas/:areaId/archive`, button on the area page) listing its archived
+  work items (identifier, title, status, archived date) with restore.
 
 ## Editing
 
@@ -132,8 +167,8 @@ Parent/child and three relation kinds between work items of the same workspace, 
   neither. No automation: completing all children doesn't complete the parent.
 - **Deleting** a parent keeps its children (they lose their parent); other relations go with the
   deleted work item. Moving or changing the type leaves relations alone.
-- **Archived areas:** relations and parents involving their work items can't be added, changed or
-  removed (409); existing ones stay visible, marked "archived".
+- **Archived areas and archived work items:** relations and parents involving them can't be added,
+  changed or removed (409); existing ones stay visible, marked "archived".
 - Roles: owners and editors write, viewers read. Not adopted from Plane: date relations.
 
 API (session only): `PATCH /work-items/:id { parentId }`; `GET /work-items/:id` also returns
@@ -154,7 +189,10 @@ icon.
 
 - **Area and sub-area page:** the description (expanded while there are no work items), then the
   list grouped by status group (completed and cancelled collapsed), within a group by priority and
-  then number descending. Status, priority and assignee change in the row.
+  then number descending. Status, priority and assignee change in the row. Below the `sm` breakpoint (48em, phones) a row
+  has two lines: the title (at most two lines), then type icon, identifier, status as icon (name as
+  tooltip), priority icon, up to two labels with a "+n" badge for the rest, and the assignee
+  avatar on the right; the desktop row is unchanged.
 - **Quick create:** "+ New work item" at the end of each group (Enter creates, Esc closes).
   **C** opens the create dialog (Ctrl/Cmd+Enter saves, "Create more" keeps it open).
 - **Detail:** `/workspaces/:workspaceId/work-items/:workItemId` — a drawer over the list when
@@ -165,20 +203,21 @@ icon.
 Session only. Under `/api/workspaces/:workspaceId`; every id in a request is checked against the
 workspace (`400 invalid_reference` with the field).
 
-| Route                                               | Purpose                                                                                         |
-| --------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `GET /work-items?areaId=&subAreaId=`                | all matches, no pagination yet (`areaId`, `projectId`, `q`, `filter` or `viewId` required)      |
-| `POST /work-items`                                  | create                                                                                          |
-| `GET/PATCH/DELETE /work-items/:workItemId`          | one work item (the list omits the description)                                                  |
-| `GET /work-item-types`                              | types with statuses, rules, scale, work item count                                              |
-| `POST/PATCH/DELETE /work-item-types[/:typeId]`      | owners; `DELETE ?targetTypeId=`                                                                 |
-| `PUT /work-item-type-order`                         | the complete list of type ids                                                                   |
-| `POST/PATCH/DELETE …/:typeId/statuses[/:statusId]`  | owners; `DELETE ?targetStatusId=`                                                               |
-| `PUT …/:typeId/status-order`                        | the complete list of status ids                                                                 |
-| `GET …/:typeId/usage`                               | numbers for the dialogs                                                                         |
-| `GET/POST/PATCH/DELETE /weight-scales[/:id]`        | scales; steps as the complete list                                                              |
-| `PATCH /areas/:areaId`                              | also `allowedTypeIds`, `defaultTypeId`, `typeMigrations`, `weightScaleOverrides`, `stepMapping` |
-| `GET/POST /labels`, `PATCH/DELETE /labels/:labelId` | labels (with work item counts)                                                                  |
+| Route                                               | Purpose                                                                                                                        |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /work-items?areaId=&subAreaId=`                | all matches, no pagination yet (`areaId`, `projectId`, `q`, `filter` or `viewId` required); `archived=true` only archived ones |
+| `POST /work-items`                                  | create                                                                                                                         |
+| `POST /work-items/:workItemId/archive`, `…/restore` | archive a completed or cancelled work item / restore it (`work_items:write`)                                                   |
+| `GET/PATCH/DELETE /work-items/:workItemId`          | one work item (the list omits the description)                                                                                 |
+| `GET /work-item-types`                              | types with statuses, rules, scale, work item count                                                                             |
+| `POST/PATCH/DELETE /work-item-types[/:typeId]`      | owners; `DELETE ?targetTypeId=`                                                                                                |
+| `PUT /work-item-type-order`                         | the complete list of type ids                                                                                                  |
+| `POST/PATCH/DELETE …/:typeId/statuses[/:statusId]`  | owners; `DELETE ?targetStatusId=`                                                                                              |
+| `PUT …/:typeId/status-order`                        | the complete list of status ids                                                                                                |
+| `GET …/:typeId/usage`                               | numbers for the dialogs                                                                                                        |
+| `GET/POST/PATCH/DELETE /weight-scales[/:id]`        | scales; steps as the complete list                                                                                             |
+| `PATCH /areas/:areaId`                              | also `allowedTypeIds`, `defaultTypeId`, `typeMigrations`, `weightScaleOverrides`, `stepMapping`                                |
+| `GET/POST /labels`, `PATCH/DELETE /labels/:labelId` | labels (with work item counts)                                                                                                 |
 
 Claim names for tokens (ADR 0103): `work_items:read/write/delete`; types with `config:read` (a token limited to areas reads only its areas' types);
 scales with `config:read`/`config:write`; the work item conversions they cause need no additional `work_items:write`; an area's allowed types and default type go through `structure:write`; labels readable with `work_items:read`, created or changed with `work_items:write` and deleted with `work_items:delete` (all three require whole-workspace scope).

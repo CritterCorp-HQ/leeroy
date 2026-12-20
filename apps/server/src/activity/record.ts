@@ -216,6 +216,30 @@ export async function recordCreated(
   });
 }
 
+/** "Anna archived the work item" / "restored it": no values, the kind says what happened. */
+export async function recordArchived(
+  tx: Pick<Database, "insert">,
+  workspaceId: string,
+  workItemId: string,
+  actor: Actor,
+  kind: "archived" | "restored",
+  now = new Date(),
+) {
+  await tx.insert(activityEntries).values({
+    workspaceId,
+    workItemId,
+    kind,
+    actorKind: actor.kind,
+    userId: actor.userId,
+    apiTokenId: actor.apiTokenId,
+    intakeId: actor.intakeId,
+    actorName: actor.name,
+    apiTokenName: actor.apiTokenName,
+    createdAt: now,
+    touchedAt: now,
+  });
+}
+
 /**
  * The work items that refer to any of `ids` (children and related ones), without `ids`
  * themselves: the ones whose activity a deletion of `ids` has to record.

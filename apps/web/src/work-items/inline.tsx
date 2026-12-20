@@ -1,9 +1,10 @@
 /** Pickers that change one property of a work item in place (status, priority, assignee). */
 import { PRIORITIES, type Priority } from "@leeroy/core";
-import { Avatar, Badge, Group, Menu, Text, UnstyledButton } from "@mantine/core";
+import { Badge, Group, Menu, Text, UnstyledButton } from "@mantine/core";
 import { IconChevronDown, IconFlag, IconUserOff } from "@tabler/icons-react";
 import type { ComponentPropsWithRef, MouseEvent, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { MemberAvatar } from "../account/member-avatar.tsx";
 import { colorVar, type Member, type Status, StatusLabel } from "../structure/shared.tsx";
 
 export const PRIORITY_COLORS: Record<Priority, string> = {
@@ -146,28 +147,7 @@ export function PriorityMenu({
   );
 }
 
-const initials = (name: string) =>
-  name
-    .split(/\s+/)
-    .map((part) => part[0])
-    .join("")
-    .slice(0, 2)
-    .toUpperCase();
-
-export function MemberAvatar({
-  member,
-  size = 24,
-}: {
-  member: Pick<Member, "name"> | undefined;
-  size?: number;
-}) {
-  if (!member) return <Avatar size={size} radius="xl" variant="default" />;
-  return (
-    <Avatar size={size} radius="xl" color="blue" title={member.name}>
-      {initials(member.name)}
-    </Avatar>
-  );
-}
+export { MemberAvatar };
 
 /**
  * Owners and editors can be assigned; someone downgraded to viewer stays on the work item they

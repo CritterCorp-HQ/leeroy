@@ -108,6 +108,7 @@ export async function loadEvaluationContext(
             eq(workItems.workspaceId, intake.workspaceId),
             eq(workItems.areaId, intake.areaId),
             eq(workItems.typeId, intake.typeId),
+            isNull(workItems.archivedAt),
             inArray(statuses.group, ["backlog", "unstarted", "started"]),
             ...(intake.subAreaId ? [eq(workItems.subAreaId, intake.subAreaId)] : []),
           ),

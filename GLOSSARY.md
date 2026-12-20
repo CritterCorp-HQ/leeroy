@@ -19,6 +19,7 @@ and English names, which may change without touching code. Decisions:
 | weight         | Gewicht / Weight                  | Relative complexity of a work item, a step on a weight scale.                                                        |
 | weight scale   | Gewichtsskala / Weight scale      | Ordered steps with label and optional number: S/M/L, T-shirt sizes, Fibonacci, hours.                                |
 | relation       | Beziehung / Relation              | Parent/child, blocks/blocked by, relates to.                                                                         |
+| archive        | Archiv / Archive                  | Hides a completed or cancelled work item from lists and counts; read-only until restored. Reversible.                |
 | view           | Ansicht / View                    | A saved filter with display options (list or board), shared by the workspace.                                        |
 | intake         | Eingang / Intake                  | Capturing work items without signing in; a member triages what comes in.                                             |
 | public view    | Öffentliche Ansicht / Public view | A list of selected work items, readable without signing in, showing only the fields chosen for it.                   |

@@ -53,6 +53,25 @@ export function useCreateWorkItem() {
   });
 }
 
+/** Archives a completed or cancelled work item, or restores an archived one. */
+export function useArchiveWorkItem() {
+  const { t } = useTranslation();
+  const workspaceId = useWorkspaceId();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, archive }: { id: string; archive: boolean }) => {
+      const route = api.workspaces[":workspaceId"]["work-items"][":workItemId"];
+      const param = { workspaceId, workItemId: id };
+      return ok(
+        archive ? await route.archive.$post({ param }) : await route.restore.$post({ param }),
+        t,
+      );
+    },
+    onError: (error) => notifications.show({ color: "red", message: error.message }),
+    onSettled: () => invalidateStructure(queryClient, workspaceId),
+  });
+}
+
 export function useDeleteWorkItem() {
   const { t } = useTranslation();
   const workspaceId = useWorkspaceId();

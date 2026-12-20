@@ -248,3 +248,32 @@ describe("archived areas and scope", () => {
     ).toBe(201);
   });
 });
+
+describe("conditional GETs for background refresh", () => {
+  it.each(["list", "timeline"])("revalidates the %s after authorization", async (resource) => {
+    const { world, home, hl, item, create, comment } = await setup();
+    const path =
+      resource === "list"
+        ? `${home}/work-items?areaId=${hl.id}`
+        : `${home}/work-items/${item.id}/timeline`;
+    const initial = await world.viewer.get(path);
+    expect(initial.status).toBe(200);
+    expect(initial.headers.get("cache-control")).toBe("private, no-cache");
+    const etag = initial.headers.get("etag");
+    expect(etag).toBeTruthy();
+
+    const headers = { "If-None-Match": etag ?? "" };
+    const unchanged = await world.viewer.get(path, headers);
+    expect(unchanged.status).toBe(304);
+    expect(unchanged.headers.get("etag")).toBe(etag);
+    expect(unchanged.headers.get("cache-control")).toBe("private, no-cache");
+    expect(await unchanged.text()).toBe("");
+    expect((await world.outsider.get(path, headers)).status).toBe(404);
+
+    if (resource === "list") await create("Added elsewhere");
+    else await comment();
+    const changed = await world.viewer.get(path, headers);
+    expect(changed.status).toBe(200);
+    expect(changed.headers.get("etag")).not.toBe(etag);
+  });
+});

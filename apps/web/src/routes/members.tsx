@@ -18,6 +18,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { MemberAvatar } from "../account/member-avatar.tsx";
 import { api } from "../api.ts";
 import { useFormat } from "../i18n/format.ts";
 import { meQuery } from "../session.ts";
@@ -104,13 +105,16 @@ export function MembersPage() {
               return (
                 <Table.Tr key={member.userId}>
                   <Table.Td>
-                    {member.name}
-                    {isMe && (
-                      <Text span c="dimmed" size="sm">
-                        {" "}
-                        ({t("members.you")})
-                      </Text>
-                    )}
+                    <Group gap="xs" wrap="nowrap">
+                      <MemberAvatar member={member} />
+                      {member.name}
+                      {isMe && (
+                        <Text span c="dimmed" size="sm">
+                          {" "}
+                          ({t("members.you")})
+                        </Text>
+                      )}
+                    </Group>
                   </Table.Td>
                   <Table.Td>{member.email}</Table.Td>
                   <Table.Td>

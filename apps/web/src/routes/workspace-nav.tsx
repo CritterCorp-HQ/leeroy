@@ -15,6 +15,7 @@ import { Link, useRouterState } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ProjectNav } from "../projects/project-nav.tsx";
+import { useSinglePerson } from "../session.ts";
 import { AreaNav } from "../structure/area-nav.tsx";
 import { ViewNav } from "../views/view-nav.tsx";
 
@@ -30,6 +31,7 @@ type Section =
 
 export function WorkspaceNav({ workspaceId, name }: { workspaceId: string; name: string }) {
   const { t } = useTranslation();
+  const singlePerson = useSinglePerson();
   // Subscribes to navigation; reading `router.state` directly wouldn't re-render the links.
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const base = `/workspaces/${workspaceId}`;
@@ -101,12 +103,13 @@ export function WorkspaceNav({ workspaceId, name }: { workspaceId: string; name:
           "/workspaces/$workspaceId/intakes",
           isActive("intakes"),
         )}
-        {link(
-          t("workspace.members"),
-          icon(IconUsers),
-          "/workspaces/$workspaceId/members",
-          isActive("members"),
-        )}
+        {!singlePerson &&
+          link(
+            t("workspace.members"),
+            icon(IconUsers),
+            "/workspaces/$workspaceId/members",
+            isActive("members"),
+          )}
         {link(
           t("workspace.apiTokens"),
           icon(IconKey),

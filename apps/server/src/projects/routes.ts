@@ -111,7 +111,7 @@ export function projectRoutes({
     return row ?? null;
   };
 
-  /** Work items per project and status group; work items of archived areas are left out. */
+  /** Work items per project and status group; archived work items and those of archived areas are left out. */
   const groupCounts = async (workspaceId: string, scope: AreaScope) => {
     const rows = await db
       .select({
@@ -127,6 +127,7 @@ export function projectRoutes({
           eq(workItems.workspaceId, workspaceId),
           isNotNull(workItems.projectId),
           isNull(areas.archivedAt),
+          isNull(workItems.archivedAt),
           areaCondition(workItems.areaId, scope),
         ),
       )
@@ -157,6 +158,7 @@ export function projectRoutes({
         and(
           eq(workItems.workspaceId, workspaceId),
           eq(workItems.projectId, projectId),
+          isNull(workItems.archivedAt),
           areaCondition(workItems.areaId, scope),
         ),
       )

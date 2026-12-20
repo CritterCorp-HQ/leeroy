@@ -25,6 +25,7 @@ import {
   useWorkItemTypes,
   type WorkItem,
 } from "../structure/shared.tsx";
+import { backgroundRefresh, useRefreshOnWindowFocus } from "../work-items/refresh.ts";
 
 type ListViews = (typeof api.workspaces)[":workspaceId"]["views"]["$get"];
 export type SavedView = Extract<InferResponseType<ListViews>, unknown[]>[number];
@@ -69,7 +70,8 @@ export function useViews() {
 export function useFilteredItems(filter: WorkItemFilter) {
   const { t } = useTranslation();
   const workspaceId = useWorkspaceId();
-  return useQuery({
+  const items = useQuery({
+    ...backgroundRefresh,
     queryKey: viewKeys.items(workspaceId, filter),
     queryFn: async () =>
       ok(
@@ -82,6 +84,8 @@ export function useFilteredItems(filter: WorkItemFilter) {
       ) as Promise<WorkItem[]>,
     placeholderData: keepPreviousData,
   });
+  useRefreshOnWindowFocus(items.refetch);
+  return items;
 }
 
 export function useSaveView() {

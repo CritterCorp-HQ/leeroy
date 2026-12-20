@@ -25,17 +25,18 @@ import {
   statusBelongsToType,
   workItemIdentifier,
 } from "@leeroy/core";
-import { and, asc, eq, ilike, inArray, isNull, ne, or, sql } from "drizzle-orm";
-import { Hono } from "hono";
+import { and, asc, eq, ilike, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
+import { type Context, Hono } from "hono";
 import { z } from "zod";
 import { memberActor } from "../activity/actor.ts";
-import { recordCreated, relatedIds, trackChanges } from "../activity/record.ts";
-import type { ApiEnv, authMiddleware } from "../auth/middleware.ts";
+import { recordArchived, recordCreated, relatedIds, trackChanges } from "../activity/record.ts";
+import type { ApiEnv, authMiddleware, WorkspaceEnv } from "../auth/middleware.ts";
 import type { Database } from "../db/client.ts";
 import {
   areas,
   labels,
   projects,
+  statuses,
   subAreas,
   views,
   workItemLabels,
@@ -44,6 +45,7 @@ import {
 } from "../db/schema.ts";
 import { localToday, type Today } from "../lib/clock.ts";
 import { uniqueViolation } from "../lib/db-errors.ts";
+import { revalidate } from "../lib/revalidate.ts";
 import { calendarDate } from "../lib/schemas.ts";
 import { areaCondition } from "../lib/scope.ts";
 import { isUuid } from "../lib/uuid.ts";
@@ -58,7 +60,7 @@ import {
   planConversion,
 } from "../types/config.ts";
 import { filterParam } from "../views/filter.ts";
-import { checkParent, derived, detailExtras, loadGraph } from "./relations.ts";
+import { checkParent, derived, detailExtras, loadGraph, workItemArchived } from "./relations.ts";
 
 const id = z.string().refine(isUuid, "not an id");
 const title = z
@@ -131,6 +133,8 @@ const listQuery = z
     filter: filterParam.optional(),
     /** The filter of a saved view. */
     viewId: id.optional(),
+    /** `true`: only archived work items; otherwise (the default) only the ones not archived. */
+    archived: z.enum(["true", "false"]).optional(),
   })
   .refine((query) => !(query.areaId && query.projectId), "areaId and projectId exclude each other")
   .refine((query) => !(query.filter && query.viewId), "filter and viewId exclude each other")
@@ -181,6 +185,14 @@ const areaArchived = {
   error: "area_archived" as const,
   message: "The area is archived; its work items are read-only.",
 };
+const notArchivable = {
+  error: "not_archivable" as const,
+  message: "Only completed or cancelled work items can be archived.",
+};
+const notArchived = {
+  error: "not_archived" as const,
+  message: "The work item is not archived.",
+};
 const typeNotAllowed = {
   error: "type_not_allowed" as const,
   message: "The type is not allowed in this area.",
@@ -226,6 +238,7 @@ export function workItemRoutes({
     areaId: workItems.areaId,
     areaKey: areas.key,
     areaArchivedAt: areas.archivedAt,
+    archivedAt: workItems.archivedAt,
     subAreaId: workItems.subAreaId,
     projectId: workItems.projectId,
     number: workItems.number,
@@ -272,6 +285,7 @@ export function workItemRoutes({
       ({
         areaKey,
         areaArchivedAt,
+        archivedAt,
         description: _description,
         originIntakeName,
         originSubmitterName: _submitterName,
@@ -283,6 +297,7 @@ export function workItemRoutes({
         fromIntake: originIntakeName !== null,
         identifier: workItemIdentifier(areaKey, row.number),
         areaArchived: areaArchivedAt !== null,
+        archivedAt: archivedAt?.toISOString() ?? null,
         labelIds: labelRows.filter((l) => l.workItemId === row.id).map((l) => l.labelId),
       }),
     );
@@ -431,6 +446,46 @@ export function workItemRoutes({
     return { ok: true as const, stepId, noScale: false };
   };
 
+  /** Archives or restores the work item of the request (`/archive`, `/restore`). */
+  const setArchived = async (
+    // biome-ignore lint/suspicious/noExplicitAny: the path differs per route
+    c: Context<ApiEnv & WorkspaceEnv, any>,
+    archive: boolean,
+  ) => {
+    const workspaceId = c.get("workspace").id;
+    const scope = c.get("areaScope");
+    const item = await findItem(workspaceId, c.req.param("workItemId") ?? "", scope);
+    if (!item) return c.json(notFound, 404);
+    if (item.areaArchivedAt) return c.json(areaArchived, 409);
+    const actor = await memberActor(db, c.get("user"), c.get("token"));
+    const refused = await db.transaction(async (tx) => {
+      // Locked, so two requests (or an edit) can't both pass the check.
+      const [row] = await tx
+        .select({ archivedAt: workItems.archivedAt, group: statuses.group })
+        .from(workItems)
+        .innerJoin(statuses, eq(statuses.id, workItems.statusId))
+        .where(eq(workItems.id, item.id))
+        .for("update", { of: workItems });
+      if (!row) return c.json(notFound, 404);
+      if (archive && row.archivedAt) return c.json(workItemArchived, 409);
+      if (!archive && !row.archivedAt) return c.json(notArchived, 409);
+      if (archive && row.group !== "completed" && row.group !== "cancelled")
+        return c.json(notArchivable, 409);
+      const now = new Date();
+      await tx
+        .update(workItems)
+        .set({ archivedAt: archive ? now : null })
+        .where(eq(workItems.id, item.id));
+      await recordArchived(tx, workspaceId, item.id, actor, archive ? "archived" : "restored", now);
+      return null;
+    });
+    if (refused) return refused;
+    const updated = await findItem(workspaceId, item.id, scope);
+    if (!updated) throw new Error("archived work item not found");
+    const graph = await loadGraph(db, workspaceId);
+    return c.json({ ...(await presentOne(updated)), ...detailExtras(graph, updated.id, scope) });
+  };
+
   return (
     new Hono<ApiEnv>()
       .use("*", requireUser)
@@ -439,11 +494,12 @@ export function workItemRoutes({
       .get(
         "/:workspaceId/work-items",
         requireWorkspaceRole("viewer", "work_items:read"),
+        revalidate,
         queryParams(listQuery),
         async (c) => {
           const workspaceId = c.get("workspace").id;
           const scope = c.get("areaScope");
-          const { areaId, projectId, subAreaId, q, excludeId, viewId, ...query } =
+          const { areaId, projectId, subAreaId, q, excludeId, viewId, archived, ...query } =
             c.req.valid("query");
           if (areaId && !inScope(scope, areaId)) return c.json(notFound, 404);
           let filter = query.filter;
@@ -468,6 +524,9 @@ export function workItemRoutes({
                 ...(subAreaId ? [eq(workItems.subAreaId, subAreaId)] : []),
                 ...(search ? [search, isNull(areas.archivedAt)] : []),
                 ...(excludeId ? [ne(workItems.id, excludeId)] : []),
+                archived === "true"
+                  ? isNotNull(workItems.archivedAt)
+                  : isNull(workItems.archivedAt),
                 ...(archivedAreas ? [archivedAreas] : []),
                 areaCondition(workItems.areaId, scope),
               ),
@@ -487,8 +546,8 @@ export function workItemRoutes({
                 ...row,
                 statusGroup: graph.nodes.get(row.id)?.statusGroup ?? "backlog",
                 // Cancelled children count too (`childCount` leaves them out for progress).
-                childCount: (graph.children.get(row.id) ?? []).filter((n) =>
-                  inScope(scope, n.areaId),
+                childCount: (graph.children.get(row.id) ?? []).filter(
+                  (n) => inScope(scope, n.areaId) && !n.archived,
                 ).length,
               },
               filter,
@@ -561,6 +620,7 @@ export function workItemRoutes({
             const parent = (await loadGraph(db, workspaceId)).nodes.get(input.parentId);
             if (!parent || !inScope(scope, parent.areaId)) return c.json(notFound, 404);
             if (parent.areaArchived) return c.json(areaArchived, 409);
+            if (parent.archived) return c.json(workItemArchived, 409);
           }
 
           const actor = await memberActor(db, c.get("user"), c.get("token"));
@@ -626,6 +686,7 @@ export function workItemRoutes({
           const item = await findItem(workspaceId, c.req.param("workItemId"), scope);
           if (!item) return c.json(notFound, 404);
           if (item.areaArchivedAt) return c.json(areaArchived, 409);
+          if (item.archivedAt) return c.json(workItemArchived, 409);
           const input = c.req.valid("json");
 
           const config = await loadConfig(db, workspaceId);
@@ -777,6 +838,14 @@ export function workItemRoutes({
 
           const actor = await memberActor(db, c.get("user"), c.get("token"));
           const denied = await db.transaction(async (tx) => {
+            // Archiving may have happened since the work item was read: it decides, locked.
+            const [locked] = await tx
+              .select({ archivedAt: workItems.archivedAt })
+              .from(workItems)
+              .where(eq(workItems.id, item.id))
+              .for("update");
+            if (!locked) return c.json(notFound, 404);
+            if (locked.archivedAt) return c.json(workItemArchived, 409);
             const ids = [item.id];
             if (input.parentId !== undefined && item.parentId) ids.push(item.parentId);
             if (input.parentId) ids.push(input.parentId);
@@ -877,6 +946,17 @@ export function workItemRoutes({
             return c.body(null, 204);
           });
         },
+      )
+      // Archiving is reversible and an edit (`work_items:write`); only finished work can be archived.
+      .post(
+        "/:workspaceId/work-items/:workItemId/archive",
+        requireWorkspaceRole("editor", "work_items:write"),
+        (c) => setArchived(c, true),
+      )
+      .post(
+        "/:workspaceId/work-items/:workItemId/restore",
+        requireWorkspaceRole("editor", "work_items:write"),
+        (c) => setArchived(c, false),
       )
 
       // --- Labels --------------------------------------------------------------------

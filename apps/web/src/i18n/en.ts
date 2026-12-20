@@ -96,6 +96,11 @@ export const en: Translation = {
     editor: "Edit content",
     viewer: "Read only",
   },
+  footer: {
+    suite: "Part of CritterCorp",
+    source: "Source code",
+    version: "Version {{version}}",
+  },
   shell: {
     navigation: "Navigation",
     workspace: "Workspace",
@@ -146,6 +151,13 @@ export const en: Translation = {
     },
   },
   account: {
+    avatar: {
+      title: "Profile picture",
+      upload: "Upload picture",
+      change: "Change picture",
+      remove: "Remove picture",
+      failed: "The profile picture could not be saved.",
+    },
     title: "Account & security",
     signedInAs: "Signed in as {{name}} ({{email}})",
     password: {
@@ -551,6 +563,13 @@ export const en: Translation = {
     archive: "Archive",
     archived: "Archived",
     archiveSection: "Archive ({{count}})",
+    workItemArchive: "Archive",
+    workItemArchiveTitle: "Archived work items",
+    workItemArchiveBody:
+      "Completed and cancelled work items that were archived. They are read-only until you restore them.",
+    workItemArchiveEmpty: "Nothing archived yet.",
+    workItemArchiveBack: "Back to the area",
+    archivedAt: "Archived on",
     archivedBanner: "This area is archived",
     archivedBannerBody: "It is read-only and not shown in the navigation.",
     restore: "Restore",
@@ -668,6 +687,7 @@ export const en: Translation = {
     startDate: "Start",
     dueDate: "Due",
     labels: "Labels",
+    moreLabels: "More labels: {{names}}",
     new: "New work item",
     create: "Create",
     createTitle: "New work item in “{{area}}”",
@@ -688,11 +708,21 @@ export const en: Translation = {
     originBy: "by {{who}}",
     notFound: "This work item doesn't exist (any more).",
     areaArchived: "The area is archived, this work item is read-only.",
+    identifier: "Identifier",
+    archive: "Archive",
+    archiveDisabled:
+      "Only completed or cancelled work items can be archived. Set a matching status first.",
+    restore: "Restore",
+    archivedBanner: "Archived on {{date}}",
+    archivedBannerBody:
+      "This work item is read-only and doesn't appear in lists until it is restored.",
   },
   activity: {
     title: "Activity",
     loadOlder: "Load older",
     created: "created this work item",
+    archived: "archived this work item",
+    restored: "restored this work item",
     set: "set {{field}} to {{to}}",
     cleared: "removed {{field}} (was {{from}})",
     changed: "changed {{field}} from {{from}} to {{to}}",

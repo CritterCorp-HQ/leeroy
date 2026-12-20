@@ -56,8 +56,8 @@ stream. Owners and editors comment, viewers read.
 - **Deleting:** within one hour a comment disappears without a trace. Later its content is removed
   for good and an entry remains: "deleted their own comment", "deleted someone else's comment"
   (deliberately without naming the author), "deleted a system comment".
-- **Archived areas:** comments are read-only like the work item; only deleting by owners stays
-  possible. Comments don't change the work item's `updated_at`.
+- **Archived areas and archived work items:** comments are read-only like the work item; only
+  deleting by owners stays possible. Comments don't change the work item's `updated_at`.
 - **System comments** (intake, AI, system; LR-4) are stored as a message key plus parameters and
   rendered in the viewer's language (`systemComments.<key>` in the UI texts). A parameter that
   is a work item (`{ item: { id, identifier, title } }`) becomes a link; other parameters are
@@ -77,7 +77,9 @@ from `created_by` and `created_at`; earlier changes can't be reconstructed.
 100, at most 200; pass `nextBefore` as `before` for the next page. An entry is
 `{ id, kind, at, actor: { kind, name, userId, viaToken, intakeId }, cascaded, cause?, field?, from?, to? }`;
 a comment is `{ id, kind: "comment", at, actor, mine, edited, editedAt?, body }` or, for a system
-comment, `system: { key, params }` instead of `body`. The timeline mixes both.
+comment, `system: { key, params }` instead of `body`. The timeline mixes both. Besides `created`,
+`change` and `comment_deleted`, entries of kind `archived` and `restored` record archiving a work
+item ([work items](work-items.md#archiving-lr-40)); they carry no values.
 
 - `POST /work-items/:workItemId/comments` `{ body }` (`work_items:write`)
 - `PATCH /comments/:commentId` `{ body }` (`work_items:write`, the author only)

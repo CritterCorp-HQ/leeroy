@@ -27,9 +27,17 @@ import {
   Tooltip,
 } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
-import { IconAlertTriangle, IconCopy, IconDots, IconLink, IconTrash } from "@tabler/icons-react";
+import {
+  IconAlertTriangle,
+  IconArchive,
+  IconArchiveOff,
+  IconCopy,
+  IconDots,
+  IconLink,
+  IconTrash,
+} from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
 import { useFormat } from "../i18n/format.ts";
@@ -56,8 +64,9 @@ import {
 import { ActivitySection } from "./activity.tsx";
 import { ConversionDialog, type Target, useConversionPlan } from "./conversion.tsx";
 import { CreateWorkItemModal } from "./create-modal.tsx";
+import { useFieldDraft } from "./field-draft.ts";
 import { AssigneeMenu, PriorityMenu } from "./inline.tsx";
-import { useDeleteWorkItem, useUpdateWorkItem } from "./mutations.ts";
+import { useArchiveWorkItem, useDeleteWorkItem, useUpdateWorkItem } from "./mutations.ts";
 import {
   BlockedNotice,
   ChildrenSection,
@@ -92,8 +101,8 @@ export function WorkItemDetailView({
       </Group>
     );
   }
-  if (item.isError) return <Alert color="red">{t("workItems.notFound")}</Alert>;
-  return <Loaded item={item.data} onDeleted={onDeleted} />;
+  if (item.isLoadingError) return <Alert color="red">{t("workItems.notFound")}</Alert>;
+  return <Loaded key={workItemId} item={item.data} onDeleted={onDeleted} />;
 }
 
 function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => void }) {
@@ -109,33 +118,39 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
   const archivedProjects = useProjects(true);
   const update = useUpdateWorkItem();
   const remove = useDeleteWorkItem();
+  const archive = useArchiveWorkItem();
   const scales = useWeightScales();
   const plan = useConversionPlan(item);
   const [converting, setConverting] = useState<Target | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [creatingChild, setCreatingChild] = useState(false);
 
-  const readOnly = !canWrite || item.areaArchived;
+  // An archived work item is read-only like one of an archived area, but can still be deleted.
+  const locked = !canWrite || item.areaArchived;
+  const archived = item.archivedAt !== null;
+  const readOnly = locked || archived;
   const patch = (fields: Record<string, unknown>) => update.mutate({ id: item.id, patch: fields });
 
   // Title and description are edited locally and saved on blur or "Save".
-  const [title, setTitle] = useState(item.title);
-  const [description, setDescription] = useState(item.description);
-  useEffect(() => setTitle(item.title), [item.title]);
-  useEffect(() => setDescription(item.description), [item.description]);
-  const titleValid = normalizeTitle(title) !== null;
+  const [title, setTitle] = useFieldDraft(item.title);
+  const [description, setDescription] = useFieldDraft(item.description);
+  const normalizedTitle = normalizeTitle(title);
+  const titleValid = normalizedTitle !== null;
   const saveTitle = () => {
-    if (!readOnly && titleValid && title.trim() !== item.title) patch({ title });
-    else if (!titleValid) setTitle(item.title);
+    if (readOnly) return;
+    if (normalizedTitle === null || normalizedTitle === item.title) {
+      setTitle(null);
+    } else {
+      setTitle(normalizedTitle);
+      patch({ title: normalizedTitle });
+    }
   };
   const saveDescription = () => {
     if (!readOnly && description !== item.description) patch({ description });
   };
 
-  const [startDate, setStartDate] = useState(item.startDate ?? "");
-  const [dueDate, setDueDate] = useState(item.dueDate ?? "");
-  useEffect(() => setStartDate(item.startDate ?? ""), [item.startDate]);
-  useEffect(() => setDueDate(item.dueDate ?? ""), [item.dueDate]);
+  const [startDate, setStartDate] = useFieldDraft(item.startDate ?? "");
+  const [dueDate, setDueDate] = useFieldDraft(item.dueDate ?? "");
   const datesOk = isDateOrderValid(startDate || null, dueDate || null);
   const saveDate = (field: "startDate" | "dueDate", value: string) => {
     if (!datesOk || value === (item[field] ?? "")) return;
@@ -180,6 +195,8 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
         ...(target.typeId !== item.typeId && { typeId: target.typeId }),
       });
   };
+  const group = status?.group;
+  const archivable = group === "completed" || group === "cancelled";
   const copy = (text: string) => {
     navigator.clipboard?.writeText(text);
     notifications.show({ color: "teal", message: t("workItems.copied") });
@@ -190,6 +207,28 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
       {item.areaArchived && (
         <Alert color="gray" icon={<IconAlertTriangle size={16} />}>
           {t("workItems.areaArchived")}
+        </Alert>
+      )}
+      {item.archivedAt !== null && (
+        <Alert
+          color="gray"
+          icon={<IconArchive size={16} />}
+          title={t("workItems.archivedBanner", { date: dateTime(item.archivedAt) })}
+        >
+          <Group justify="space-between">
+            <Text size="sm">{t("workItems.archivedBannerBody")}</Text>
+            {!locked && (
+              <Button
+                size="compact-sm"
+                variant="default"
+                leftSection={<IconArchiveOff size={14} />}
+                loading={archive.isPending}
+                onClick={() => archive.mutate({ id: item.id, archive: false })}
+              >
+                {t("workItems.restore")}
+              </Button>
+            )}
+          </Group>
         </Alert>
       )}
       <BlockedNotice item={item} />
@@ -230,7 +269,31 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
             >
               {t("workItems.copyLink")}
             </Menu.Item>
-            {!readOnly && (
+            {!locked &&
+              (archived ? (
+                <Menu.Item
+                  leftSection={<IconArchiveOff size={14} />}
+                  onClick={() => archive.mutate({ id: item.id, archive: false })}
+                >
+                  {t("workItems.restore")}
+                </Menu.Item>
+              ) : (
+                <>
+                  <Menu.Item
+                    leftSection={<IconArchive size={14} />}
+                    disabled={!archivable}
+                    onClick={() => archive.mutate({ id: item.id, archive: true })}
+                  >
+                    {t("workItems.archive")}
+                  </Menu.Item>
+                  {!archivable && (
+                    <Text size="xs" c="dimmed" px="sm" py={4} maw={260}>
+                      {t("workItems.archiveDisabled")}
+                    </Text>
+                  )}
+                </>
+              ))}
+            {!locked && (
               <Menu.Item
                 color="red"
                 leftSection={<IconTrash size={14} />}
@@ -320,7 +383,8 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
               onCreate={() => setCreatingChild(true)}
             />
             <RelationsSection item={item} readOnly={readOnly} />
-            <ActivitySection workItemId={item.id} areaArchived={item.areaArchived} />
+            {/* An archived work item is as read-only for comments as one of an archived area. */}
+            <ActivitySection workItemId={item.id} areaArchived={item.areaArchived || archived} />
           </Stack>
         </Grid.Col>
         <Grid.Col span={{ base: 12, md: 4 }}>
@@ -395,7 +459,9 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
             </Property>
             <Property label={t("workItems.area")}>
               {readOnly ? (
-                <Text size="sm">{area ? <AreaTitle area={area} /> : null}</Text>
+                <Text size="sm" component="div">
+                  {area ? <AreaTitle area={area} /> : null}
+                </Text>
               ) : (
                 <Select
                   allowDeselect={false}

@@ -95,7 +95,7 @@ function ItemLine({
         </Box>
       )}
       {area && <KeyBadge areaKey={area.key} color={area.color} />}
-      {item.areaArchived && (
+      {(item.areaArchived || item.archived) && (
         <Text size="xs" c="dimmed" style={{ flexShrink: 0 }}>
           {t("relations.archived")}
         </Text>
@@ -346,7 +346,7 @@ export function ChildrenSection({
         >
           {item.children.map((child, index) => {
             const type = types.data?.find((x) => x.id === child.typeId);
-            const rowWritable = canWrite && !child.areaArchived && !readOnly;
+            const rowWritable = canWrite && !child.areaArchived && !child.archived && !readOnly;
             return (
               <Box
                 key={child.id}
@@ -485,7 +485,7 @@ export function RelationsSection({ item, readOnly }: { item: WorkItemDetail; rea
                   }}
                 >
                   <ItemLine item={other} onOpen={() => open(other.id)}>
-                    {!readOnly && !other.areaArchived && (
+                    {!readOnly && !other.areaArchived && !other.archived && (
                       <ActionIcon
                         variant="subtle"
                         color="gray"

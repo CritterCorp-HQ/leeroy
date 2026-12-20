@@ -44,7 +44,7 @@ AI assistants use the same tokens through the [MCP server](mcp.md) at `/api/v1/m
 | Claim               | Opens                                                                                                                                                                                                                                                                    |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `work_items:read`   | List, search and read work items (with parent, children, relations); read labels, the timeline (activity and comments) of a work item, who can be assigned (`GET /assignees`: name and id only) and the members (`GET /members`: id, name and role; no e-mail addresses) |
-| `work_items:write`  | Create and change work items, set parent, project and relations; create and change labels                                                                                                                                                                                |
+| `work_items:write`  | Create and change work items, set parent, project and relations; archive and restore work items; create and change labels                                                                                                                                                |
 | `work_items:delete` | Delete work items and labels                                                                                                                                                                                                                                             |
 | `structure:read`    | Read areas, sub-areas and projects                                                                                                                                                                                                                                       |
 | `structure:write`   | Manage sub-areas of the token's areas. Areas and projects: only with a whole-workspace token                                                                                                                                                                             |
@@ -56,6 +56,12 @@ token" ([activity](../domain/activity.md#api)). `GET /members` answers a token w
 `[{ userId, name, role }]` for every member of the workspace, also for a token limited to areas and
 for a viewer's token; the same route answers a signed-in session with the e-mail address too (the
 UI needs it). Changing or removing members stays for sessions.
+
+Archiving (`POST /work-items/:id/archive`) and restoring (`…/restore`) a work item need
+`work_items:write`; only completed or cancelled work items can be archived (409 `not_archivable`).
+Archived work items are left out of `GET /work-items` unless `archived=true` is given (then only
+they are listed); `GET /work-items/:id` still returns them with `archivedAt`, and changing them is
+refused (409 `work_item_archived`, [work items](../domain/work-items.md#archiving-lr-40)).
 
 Putting a work item into a project, setting a parent and adding or removing a relation need
 `work_items:write` (reading them `work_items:read`). Filtering work items and reading saved views

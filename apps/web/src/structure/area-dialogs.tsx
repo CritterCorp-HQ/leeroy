@@ -267,13 +267,12 @@ function AreaForm({
                     label={type.name}
                     checked={isAllowed}
                     disabled={isAllowed && allowed.length === 1}
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      const checked = e.currentTarget.checked;
                       setAllowed((list) =>
-                        e.currentTarget.checked
-                          ? [...list, type.id]
-                          : list.filter((id) => id !== type.id),
-                      )
-                    }
+                        checked ? [...list, type.id] : list.filter((id) => id !== type.id),
+                      );
+                    }}
                     style={{ minWidth: 140 }}
                   />
                   {isAllowed && type.weightScale && (
@@ -531,7 +530,7 @@ export function DeleteAreaDialog({
         <Stack gap="md">
           <Alert color="red" icon={<IconAlertTriangle size={16} />}>
             {t("areas.deleteWarning", {
-              count: area.workItemCount,
+              count: area.workItemCount + area.archivedWorkItemCount,
               subAreas: area.subAreas.length,
             })}
           </Alert>
@@ -603,7 +602,11 @@ export function DeleteSubAreaDialog({
       onExitTransitionEnd={() => remove.reset()}
     >
       <Stack gap="md">
-        <Text size="sm">{t("subAreas.deleteBody", { count: subArea?.workItemCount ?? 0 })}</Text>
+        <Text size="sm">
+          {t("subAreas.deleteBody", {
+            count: (subArea?.workItemCount ?? 0) + (subArea?.archivedWorkItemCount ?? 0),
+          })}
+        </Text>
         {remove.isError && (
           <Alert color="red" icon={<IconAlertTriangle size={16} />}>
             {remove.error.message}
