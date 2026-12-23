@@ -93,7 +93,7 @@ are hidden behind a hint.
 ## Milestones
 
 A **milestone** groups work items of one area or sub-area towards a goal, like a release
-([ADR 0112](../adr/0112-milestones.md)). It is defined by its content, not by a period.
+([ADR 0113](../adr/0113-milestones.md)). It is defined by its content, not by a period.
 
 - **Belongs to** exactly one area or one sub-area, chosen on creation and fixed afterwards. An
   area milestone takes work items of the area and all its sub-areas, a sub-area milestone only

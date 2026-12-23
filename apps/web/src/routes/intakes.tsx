@@ -5,7 +5,6 @@ import {
   DUPLICATE_MODES,
   FIELD_MODES,
   MAX_FORM_EXPLANATION_LENGTH,
-  MAX_INTAKE_HINTS_LENGTH,
 } from "@leeroy/core";
 import {
   ActionIcon,
@@ -44,6 +43,7 @@ import { api } from "../api.ts";
 import { useFormat } from "../i18n/format.ts";
 import { notify } from "../notify.tsx";
 import { allowedTypesOf, ok, okEmpty, useAreas, useWorkItemTypes } from "../structure/shared.tsx";
+import { AiOptionsFields, type CLASSIFY, noClassify } from "./ai-options.tsx";
 import { IntakeForm } from "./intake-form.tsx";
 import classes from "./intakes.module.css";
 import { useCurrentWorkspace, useWorkspaceId } from "./workspaces.tsx";
@@ -78,9 +78,6 @@ interface Draft {
   aiClassify: Record<(typeof CLASSIFY)[number], boolean>;
   aiHints: string;
 }
-
-const CLASSIFY = ["subArea", "labels", "priority", "weight", "dates"] as const;
-const noClassify = { subArea: false, labels: false, priority: false, weight: false, dates: false };
 
 const emptyDraft: Draft = {
   name: "",
@@ -139,12 +136,6 @@ export function EditDialog({ intake, onClose }: { intake: Intake | null; onClose
       .map((s) => ({ value: `${a.id}/${s.id}`, label: `${a.name} › ${s.name}` })),
   ]);
 
-  const aiAvailable = useQuery({
-    queryKey: ["workspaces", workspaceId, "ai", "available"],
-    queryFn: async () =>
-      ok(await api.workspaces[":workspaceId"].ai.$get({ param: { workspaceId } }), t),
-  });
-  const navigate = useNavigate();
   const forbidden = (attribute: "labels" | "priority" | "weight" | "startDate" | "dueDate") =>
     (type?.attributes as Record<string, string> | undefined)?.[attribute] === "forbidden";
   const classifyOffered: Record<(typeof CLASSIFY)[number], boolean> = {
@@ -154,7 +145,6 @@ export function EditDialog({ intake, onClose }: { intake: Intake | null; onClose
     weight: !forbidden("weight"),
     dates: !forbidden("startDate") && !forbidden("dueDate"),
   };
-  const aiOn = draft.aiDuplicateMode !== null || CLASSIFY.some((key) => draft.aiClassify[key]);
 
   const save = useMutation({
     mutationFn: async () => {
@@ -276,59 +266,12 @@ export function EditDialog({ intake, onClose }: { intake: Intake | null; onClose
             value={draft.formExplanation}
             onChange={(e) => set("formExplanation", e.currentTarget.value)}
           />
-          <Stack gap="xs" mt="xs">
-            <Text fw={600}>{t("intakes.ai.title")}</Text>
-            <Text size="xs" c="dimmed">
-              {t("intakes.ai.intro")}
-            </Text>
-            {!aiAvailable.data?.available && (
-              <Alert color="warning" icon={<IconAlertTriangle size={16} />}>
-                {t("intakes.ai.unavailable")}{" "}
-                <Anchor
-                  component="button"
-                  type="button"
-                  onClick={() =>
-                    navigate({ to: "/workspaces/$workspaceId/settings", params: { workspaceId } })
-                  }
-                >
-                  {t("intakes.ai.settings")}
-                </Anchor>
-              </Alert>
-            )}
-            <Select
-              clearable
-              disabled={!aiAvailable.data?.available && !aiOn}
-              label={t("intakes.ai.duplicate")}
-              description={t("intakes.ai.duplicateHint")}
-              data={DUPLICATE_MODES.map((m) => ({ value: m, label: t(`intakes.ai.modes.${m}`) }))}
-              value={draft.aiDuplicateMode}
-              onChange={(value) =>
-                set("aiDuplicateMode", (value as Draft["aiDuplicateMode"] | null) ?? null)
-              }
-            />
-            {CLASSIFY.map((key) => (
-              <Switch
-                key={key}
-                disabled={!classifyOffered[key] || (!aiAvailable.data?.available && !aiOn)}
-                label={t(`intakes.ai.classify.${key}`)}
-                description={classifyOffered[key] ? undefined : t("intakes.ai.notOffered")}
-                checked={draft.aiClassify[key] && classifyOffered[key]}
-                onChange={(e) => {
-                  const checked = e.currentTarget.checked;
-                  setDraft((d) => ({ ...d, aiClassify: { ...d.aiClassify, [key]: checked } }));
-                }}
-              />
-            ))}
-            <Textarea
-              label={t("intakes.ai.hints")}
-              description={t("intakes.ai.hintsHint")}
-              autosize
-              minRows={2}
-              maxLength={MAX_INTAKE_HINTS_LENGTH}
-              value={draft.aiHints}
-              onChange={(e) => set("aiHints", e.currentTarget.value)}
-            />
-          </Stack>
+          <AiOptionsFields
+            modes={DUPLICATE_MODES}
+            value={draft}
+            offered={classifyOffered}
+            onChange={(patch) => setDraft((d) => ({ ...d, ...patch }))}
+          />
           <Group grow>
             {(["nameMode", "emailMode"] as const).map((key) => (
               <Select

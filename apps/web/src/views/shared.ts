@@ -14,6 +14,7 @@ import { api } from "../api.ts";
 import { useMilestones } from "../milestones/shared.tsx";
 import { notify } from "../notify.tsx";
 import { useProjects } from "../projects/shared.tsx";
+import { useGitHubConnections } from "../routes/github.tsx";
 import { useWorkspaceId } from "../routes/workspaces.tsx";
 import {
   type Area,
@@ -161,6 +162,7 @@ export function useReferenceData() {
     queryFn: async () =>
       ok(await api.workspaces[":workspaceId"].intakes.$get({ param: { workspaceId } }), t),
   });
+  const repositories = useGitHubConnections();
   const types = useWorkItemTypes();
   const areas = useAreas();
   const archivedAreas = useAreas(true);
@@ -186,6 +188,7 @@ export function useReferenceData() {
       milestones: milestones.data ?? [],
       members: members.data ?? [],
       intakes: intakes.data ?? [],
+      repositories: repositories.data ?? [],
       scales: scales.data ?? [],
       statusById: new Map(
         typeList.flatMap((type) => type.statuses.map((status) => [status.id, { status, type }])),
@@ -204,6 +207,7 @@ export function useReferenceData() {
     members.data,
     members.isSuccess,
     intakes.data,
+    repositories.data,
     scales.data,
   ]);
 }

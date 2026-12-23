@@ -4,11 +4,9 @@
  * see them read-only and never the link. Sessions only: no token claims, no MCP tools.
  */
 import {
-  type ClassifyOptions,
   DEFAULT_DAILY_LIMIT,
   DUPLICATE_MODES,
   FIELD_MODES,
-  hasAiOptions,
   isFormEmoji,
   MAX_DAILY_LIMIT,
   MAX_FORM_EXPLANATION_LENGTH,
@@ -22,6 +20,7 @@ import {
 import { and, asc, count, desc, eq, gt, inArray } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
+import { checkAiOptions } from "../ai/check-options.ts";
 import type { AiClient } from "../ai/client.ts";
 import type { ApiEnv, authMiddleware } from "../auth/middleware.ts";
 import type { Database } from "../db/client.ts";
@@ -32,7 +31,7 @@ import type { SecretBox } from "../lib/secret-box.ts";
 import type { SlidingWindowLimiter } from "../lib/sliding-window.ts";
 import { isUuid } from "../lib/uuid.ts";
 import { jsonBody } from "../lib/validate.ts";
-import { effectiveScale, findType, isAllowedInArea, loadConfig } from "../types/config.ts";
+import { findType, isAllowedInArea, loadConfig } from "../types/config.ts";
 import { INTAKE_JOB } from "./public.ts";
 import { hashIntakeToken, newIntakeToken } from "./token.ts";
 
@@ -258,67 +257,6 @@ export function intakeRoutes({
     return null;
   }
 
-  /**
-   * The AI options: only while the workspace has an enabled AI connection, and only what the type
-   * allows (what it forbids can't be switched on) and the target offers (a sub-area intake
-   * doesn't classify the sub-area).
-   */
-  async function checkAi(
-    workspaceId: string,
-    intake: {
-      areaId: string;
-      subAreaId: string | null;
-      typeId: string;
-      aiDuplicateMode: string | null;
-      aiClassify: ClassifyOptions;
-    },
-  ) {
-    const mode = DUPLICATE_MODES.find((m) => m === intake.aiDuplicateMode) ?? null;
-    if (!hasAiOptions(mode, intake.aiClassify)) return null;
-    if (!(await ai.available(workspaceId)))
-      return {
-        status: 409 as const,
-        body: {
-          error: "ai_unavailable" as const,
-          message: "Switch on the AI connection of the workspace first.",
-        },
-      };
-    if (intake.aiClassify.subArea && intake.subAreaId !== null)
-      return {
-        status: 400 as const,
-        body: invalidRef("aiClassify", "A sub-area intake doesn't classify the sub-area."),
-      };
-    const config = await loadConfig(db, workspaceId);
-    const type = findType(config, intake.typeId);
-    if (!type) return { status: 400 as const, body: invalidRef("typeId") };
-    const forbidden = [
-      ...(intake.aiClassify.labels && type.attributes.labels === "forbidden" ? ["labels"] : []),
-      ...(intake.aiClassify.priority && type.attributes.priority === "forbidden"
-        ? ["priority"]
-        : []),
-      ...(intake.aiClassify.dates &&
-      (type.attributes.startDate === "forbidden" || type.attributes.dueDate === "forbidden")
-        ? ["dates"]
-        : []),
-      ...(intake.aiClassify.weight &&
-      (type.attributes.weight === "forbidden" ||
-        effectiveScale(config, intake.areaId, type.id) === null)
-        ? ["weight"]
-        : []),
-    ];
-    if (forbidden.length > 0)
-      return {
-        status: 422 as const,
-        body: {
-          error: "attribute_forbidden" as const,
-          message: `Type "${type.name}" does not allow: ${forbidden.join(", ")}.`,
-          type: { id: type.id, name: type.name },
-          forbidden,
-        },
-      };
-    return null;
-  }
-
   const seal = (token: string) => secrets.seal(token);
 
   return (
@@ -347,7 +285,7 @@ export function intakeRoutes({
           if ((existing?.n ?? 0) >= MAX_INTAKES_PER_WORKSPACE) return c.json(limitReached, 409);
           const failure = await checkTarget(workspaceId, input);
           if (failure) return c.json(failure.body, failure.status);
-          const aiFailure = await checkAi(workspaceId, input);
+          const aiFailure = await checkAiOptions({ db, ai }, workspaceId, input);
           if (aiFailure) return c.json(aiFailure.body, aiFailure.status);
           const token = newIntakeToken();
           try {
@@ -406,7 +344,7 @@ export function intakeRoutes({
             input.aiDuplicateMode !== undefined ||
             input.aiClassify !== undefined
           ) {
-            const aiFailure = await checkAi(workspaceId, {
+            const aiFailure = await checkAiOptions({ db, ai }, workspaceId, {
               areaId: intake.areaId,
               subAreaId: intake.subAreaId,
               typeId: input.typeId ?? intake.typeId,

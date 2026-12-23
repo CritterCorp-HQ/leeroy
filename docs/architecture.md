@@ -88,7 +88,8 @@ docs/                you are here
   feature to handle; `done` jobs are deleted after the kind's retention. On shutdown the worker
   waits for running jobs and releases the rest. Backoff, lease and retention rules are pure
   (`packages/core/src/jobs.ts`); tests and the demo drive the worker with `tick()`/`drain()` and an
-  injected clock. The queue knows nothing about its jobs.
+  injected clock. The queue knows nothing about its jobs. Recurring work
+  registers a scheduler (`worker.every`) that enqueues what is due (ADR 0112).
 - **Web app**: built by Vite into `apps/web/dist` and served by the server when `WEB_DIST` is set
   (always in the Docker image). Unknown `/api/*` paths return 404 JSON; all other paths fall back
   to `index.html` for client-side routing.

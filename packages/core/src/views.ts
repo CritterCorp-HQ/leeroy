@@ -143,6 +143,10 @@ export interface WorkItemFilter {
   fromIntake?: boolean;
   /** Came in through one of these intakes; `null`: not through an intake. */
   intakeIds?: (string | null)[];
+  /** Mirrors a GitHub issue, or doesn't. */
+  fromGithub?: boolean;
+  /** Mirrors an issue of one of these repositories (GitHub's ids); `null`: of none. */
+  githubRepoIds?: (string | null)[];
 }
 
 export const FILTER_KEYS = [
@@ -167,6 +171,8 @@ export const FILTER_KEYS = [
   "hasChildren",
   "fromIntake",
   "intakeIds",
+  "fromGithub",
+  "githubRepoIds",
 ] as const satisfies readonly (keyof WorkItemFilter)[];
 export type FilterKey = (typeof FILTER_KEYS)[number];
 
@@ -195,6 +201,8 @@ export interface FilterableItem {
   originIntakeId?: string | null;
   /** Came in through an intake, also one that was deleted since. */
   fromIntake?: boolean;
+  /** The repository of the mirrored GitHub issue; `null` if there is none. */
+  githubRepoId?: string | null;
 }
 
 export interface FilterContext {
@@ -261,6 +269,9 @@ export function matchesFilter(
     const matches = filter.intakeIds.some((id) => (id === null ? !fromIntake : origin === id));
     if (!matches) return false;
   }
+  const repoId = item.githubRepoId ?? null;
+  if (filter.fromGithub !== undefined && (repoId !== null) !== filter.fromGithub) return false;
+  if (!oneOf(filter.githubRepoIds, repoId)) return false;
   return true;
 }
 
@@ -366,6 +377,7 @@ export function parseFilter(value: unknown): ParseResult<WorkItemFilter> {
       case "labelIds":
       case "weightStepIds":
       case "intakeIds":
+      case "githubRepoIds":
         result = parseList(raw, key, nullableId);
         break;
       case "statusGroups":
@@ -383,6 +395,7 @@ export function parseFilter(value: unknown): ParseResult<WorkItemFilter> {
       case "hasParent":
       case "hasChildren":
       case "fromIntake":
+      case "fromGithub":
         result =
           typeof raw === "boolean"
             ? { ok: true, value: raw }

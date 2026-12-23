@@ -40,7 +40,8 @@ happened. Consequences of a type or area change on the **same** work item are or
 
 ## Actors
 
-`member`, `intake`, `ai`, `system`. A change through an API token is the token's member, shown
+`member`, `intake`, `ai`, `system`, `github` (changes and comments that came from a
+[GitHub connection](github.md)). A change through an API token is the token's member, shown
 "Anna via API token 'Home Assistant'" (the token name is visible to every member). A member who
 left keeps their entries; if the account is deleted the entry keeps the name, marked "deleted
 account".
@@ -58,7 +59,7 @@ stream. Owners and editors comment, viewers read.
   (deliberately without naming the author), "deleted a system comment".
 - **Archived areas and archived work items:** comments are read-only like the work item; only
   deleting by owners stays possible. Comments don't change the work item's `updated_at`.
-- **System comments** (intake, AI, system; LR-4) are stored as a message key plus parameters and
+- **System comments** (intake, AI, system, GitHub; LR-4) are stored as a message key plus parameters and
   rendered in the viewer's language (`systemComments.<key>` in the UI texts). A parameter that
   is a work item (`{ item: { id, identifier, title } }`) becomes a link; other parameters are
   shown as written. They are not editable, owners delete them, and only the server writes them

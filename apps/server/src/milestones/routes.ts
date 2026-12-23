@@ -1,5 +1,5 @@
 /**
- * Milestones within an area (docs/domain/structure.md, "Milestones", ADR 0112), under
+ * Milestones within an area (docs/domain/structure.md, "Milestones", ADR 0113), under
  * `/workspaces/:workspaceId/…`.
  *
  * A milestone belongs to one area or sub-area and never reaches beyond it, so a token limited to

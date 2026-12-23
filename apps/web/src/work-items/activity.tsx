@@ -16,6 +16,7 @@ import {
   Tooltip,
 } from "@mantine/core";
 import {
+  IconBrandGithub,
   IconDots,
   IconInbox,
   IconKey,
@@ -38,7 +39,7 @@ import { MemberAvatar } from "./inline.tsx";
 import { backgroundRefresh, useRefreshOnWindowFocus } from "./refresh.ts";
 
 interface Actor {
-  kind: "member" | "intake" | "ai" | "system";
+  kind: "member" | "intake" | "ai" | "system" | "github";
   name: string;
   userId: string | null;
   viaToken: string | null;
@@ -71,6 +72,8 @@ interface Entry {
   edited?: boolean;
   editedAt?: string;
   body?: string;
+  /** Comments from GitHub: where they were written. */
+  sourceUrl?: string;
   system?: { key: string; params: Record<string, unknown> };
 }
 
@@ -116,6 +119,7 @@ function ActorAvatar({ actor }: { actor: Actor }) {
     intake: <IconInbox size={14} />,
     ai: <IconRobot size={14} />,
     system: <IconSettings size={14} />,
+    github: <IconBrandGithub size={14} />,
   } as const;
   const avatar =
     actor.kind === "member" ? (
@@ -142,7 +146,7 @@ function ActorAvatar({ actor }: { actor: Actor }) {
 function ActorName({ actor }: { actor: Actor }) {
   const { t } = useTranslation();
   if (actor.kind === "ai") return <b>{t("activity.actor.ai")}</b>;
-  if (actor.kind === "system") return <b>{actor.name}</b>;
+  if (actor.kind === "system" || actor.kind === "github") return <b>{actor.name}</b>;
   if (actor.kind === "intake")
     return (
       <b>
@@ -455,7 +459,8 @@ function EvaluationText({ params }: { params: Record<string, unknown> }) {
 function SystemText({ system }: { system: NonNullable<Entry["system"]> }) {
   const { t } = useTranslation();
   const { dateTime } = useFormat();
-  if (system.key === "intake.evaluation") return <EvaluationText params={system.params} />;
+  if (system.key === "intake.evaluation" || system.key === "github.evaluation")
+    return <EvaluationText params={system.params} />;
   const params: Record<string, string> = {};
   const items: ItemValue[] = [];
   for (const [name, value] of Object.entries(system.params)) {
@@ -592,6 +597,16 @@ function CommentRow({
           <SystemText system={system} />
         ) : (
           <MarkdownText>{entry.body ?? ""}</MarkdownText>
+        )}
+        {entry.sourceUrl && (
+          <Anchor
+            href={entry.sourceUrl}
+            target="_blank"
+            rel="noopener noreferrer nofollow"
+            size="xs"
+          >
+            {t("activity.onGitHub")}
+          </Anchor>
         )}
       </Stack>
     </Group>

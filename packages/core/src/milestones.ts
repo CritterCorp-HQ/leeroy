@@ -1,4 +1,4 @@
-/** Rules for milestones within an area (docs/domain/structure.md, "Milestones", ADR 0112). Pure. */
+/** Rules for milestones within an area (docs/domain/structure.md, "Milestones", ADR 0113). Pure. */
 import { emptyGroupCounts, type GroupCounts } from "./projects.ts";
 import type { StatusGroup } from "./work-items.ts";
 

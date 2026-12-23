@@ -120,6 +120,21 @@ export async function errorMessage(
       return t("errors.noScale");
     case "invalid_dates":
       return t("errors.invalidDates");
+    case "already_connected":
+      return t("github.errors.alreadyConnected");
+    case "access_in_use":
+      return t("github.errors.accessInUse");
+    case "github_issues_disabled":
+      return t("github.errors.issuesDisabled");
+    case "github_unauthorized":
+    case "github_forbidden":
+    case "github_not_found":
+    case "github_rate_limited":
+    case "github_unreachable":
+    case "github_invalid_response":
+      return t(
+        `github.syncErrors.${body.error.slice("github_".length) as "unauthorized" | "forbidden" | "not_found" | "rate_limited" | "unreachable" | "invalid_response"}`,
+      );
     default:
       return res.status === 403 ? t("errors.forbidden") : t("errors.generic");
   }
