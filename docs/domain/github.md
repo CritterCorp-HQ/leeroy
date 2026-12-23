@@ -8,12 +8,13 @@ Issues of GitHub repositories become work items and stay linked. Decisions:
 Under **Manage → GitHub** an owner adds
 
 1. an **access**: a name and a [fine-grained personal access
-token](https://github.com/settings/personal-access-tokens) with the repository permission
+   token](https://github.com/settings/personal-access-tokens) with the repository permission
    **Issues: read and write** (GitHub adds "Metadata: read"). A token covers one account or
    organization; a workspace has several accesses if it needs them. The token is stored sealed
    and never shown again.
 2. a **repository connection**: access, repository (`owner/name` or its address), area
-   (optionally a sub-area), type and the status new issues start in. A repository is connected
+   (optionally a sub-area), type, the status new issues start in, and where work items go whose
+   issue is closed as completed, and as not planned or duplicate. A repository is connected
    once per workspace; several repositories may feed one area. Repository and target are fixed:
    for another one, delete the connection and add a new one.
 
@@ -41,6 +42,28 @@ catches up.
   it.
 - The activity shows **GitHub** as the actor.
 
+## Comments
+
+Comments flow **GitHub → Leeroy only**, with the GitHub author and a link to the original, and
+with the time they were written. Existing comments of imported issues come along; bot comments
+don't. Later edits and deletions are not followed, a comment deleted in Leeroy stays deleted.
+Replies are written on GitHub.
+
+## Closing and reopening
+
+| On one side                                  | On the other                                                                  |
+| -------------------------------------------- | ----------------------------------------------------------------------------- |
+| Work item to a `completed` status            | Issue closed as "completed"                                                   |
+| Work item to a `cancelled` status            | Issue closed as "not planned"                                                 |
+| Work item reopened                           | Issue reopened                                                                |
+| Issue closed as "completed"                  | Work item to the connection's status for that, unless it is completed already |
+| Issue closed as "not planned" or "duplicate" | Work item to the connection's status for that, unless it is cancelled already |
+| Issue reopened                               | Work item to the start status, unless it is open already                      |
+
+Opening and closing is **the only thing ever written to GitHub**; no comment is posted. If both
+sides changed since the last sync, **Leeroy wins**. A change the sync made is recorded as known on
+both sides, so it never travels back (`reconcileIssueState` in `packages/core`).
+
 ## Origin
 
 The work item shows `GitHub: owner/name#12 by @login` with a link and the issue's state. Only the
@@ -50,15 +73,18 @@ views take `fromGithub` and `githubRepoIds` (GitHub's repository ids; `null`: of
 
 ## Edge cases
 
-| Case                                   | What happens                                                                                      |
-| -------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| Issue deleted or transferred           | The work item stays, gets a system comment and is no longer synced.                               |
-| Transferred into a connected repo      | It becomes a new work item there.                                                                 |
-| Work item deleted                      | The issue stays untouched and is not imported again.                                              |
-| Work item moved or type changed        | The link belongs to the work item and stays.                                                      |
-| Connection deleted                     | Work items and links stay. Connecting the repository again finds them instead of importing twice. |
-| Repository renamed                     | Followed: the connection knows the repository by GitHub's id.                                     |
-| Type or status of a connection deleted | The connection moves along, like an intake.                                                       |
+| Case                                   | What happens                                                                                                      |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Issue deleted or transferred           | The work item stays, gets a system comment and is no longer synced.                                               |
+| Transferred into a connected repo      | It becomes a new work item there.                                                                                 |
+| Work item deleted                      | The issue stays untouched and is not imported again.                                                              |
+| Work item moved or type changed        | The link belongs to the work item and stays.                                                                      |
+| Work item archived                     | Reopening the issue restores it in the start status. Comments on an issue that stays closed arrive once restored. |
+| Type changed                           | Without the configured status in the type: the first status of the group; reopening uses the type's default.      |
+| Connection paused, area archived       | Both directions stop; resuming catches up.                                                                        |
+| Connection deleted                     | Work items and links stay. Connecting the repository again finds them instead of importing twice.                 |
+| Repository renamed                     | Followed: the connection knows the repository by GitHub's id.                                                     |
+| Type or status of a connection deleted | The connection moves along, like an intake.                                                                       |
 
 A closed issue's deletion is noticed with some delay: closed, linked issues are checked a few
 per run.

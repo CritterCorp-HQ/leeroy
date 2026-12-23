@@ -2,7 +2,11 @@
  * GitHub connections (docs/domain/github.md, ADR 0112): the rules that need no I/O.
  */
 import { MAX_NAME_LENGTH, normalizeName } from "./structure.ts";
-import { MAX_TITLE_LENGTH, MAX_WORK_ITEM_DESCRIPTION_LENGTH } from "./work-items.ts";
+import {
+  MAX_TITLE_LENGTH,
+  MAX_WORK_ITEM_DESCRIPTION_LENGTH,
+  type StatusGroup,
+} from "./work-items.ts";
 
 /** How often a connection is synced. */
 export const GITHUB_SYNC_INTERVAL_MS = 5 * 60_000;
@@ -61,3 +65,41 @@ export function shortenGitHubText(text: string, url: string, max: number): strin
 
 export const githubDescription = (text: string, url: string) =>
   shortenGitHubText(text, url, MAX_WORK_ITEM_DESCRIPTION_LENGTH);
+
+/**
+ * What an issue and its work item can say about being done: open, or closed as one of GitHub's
+ * two reasons. `duplicate` counts as not planned.
+ */
+export type IssueState = "open" | "completed" | "not_planned";
+
+export const issueStateOfGroup = (group: StatusGroup): IssueState =>
+  group === "completed" ? "completed" : group === "cancelled" ? "not_planned" : "open";
+
+export const issueStateOfGitHub = (state: "open" | "closed", reason: string | null): IssueState =>
+  state === "open"
+    ? "open"
+    : reason === "not_planned" || reason === "duplicate"
+      ? "not_planned"
+      : "completed";
+
+/**
+ * Who follows whom. `synced` is the work item's state and `seen` the issue's at the last sync,
+ * `item` and `issue` are theirs now. If both changed, Leeroy wins; if the side to change already
+ * matches, nothing happens. A change the sync made itself is recorded as synced and seen, so it
+ * never travels back.
+ */
+export function reconcileIssueState({
+  synced,
+  seen,
+  item,
+  issue,
+}: {
+  synced: IssueState;
+  seen: IssueState;
+  item: IssueState;
+  issue: IssueState;
+}): "close_or_reopen_issue" | "move_work_item" | "nothing" {
+  if (item !== synced) return item === issue ? "nothing" : "close_or_reopen_issue";
+  if (issue !== seen) return item === issue ? "nothing" : "move_work_item";
+  return "nothing";
+}

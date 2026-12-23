@@ -888,6 +888,10 @@ export const githubConnections = pgTable(
     statusId: uuid()
       .notNull()
       .references(() => statuses.id),
+    /** Where work items go whose issue is closed as completed, and as not planned or duplicate.
+     * Null once the status is deleted: the first status of the group then. */
+    completedStatusId: uuid().references(() => statuses.id, { onDelete: "set null" }),
+    cancelledStatusId: uuid().references(() => statuses.id, { onDelete: "set null" }),
     paused: boolean().notNull().default(false),
     nextSyncAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     lastSyncAt: timestamp({ withTimezone: true }),
@@ -925,6 +929,12 @@ export const githubIssues = pgTable(
     authorLogin: text().notNull(),
     /** `open` or `closed`, as last seen. */
     state: text().notNull(),
+    /** GitHub's `state_reason` as last seen. */
+    stateReason: text(),
+    /** The work item's `IssueState` at the last sync: whether Leeroy changed since. */
+    syncedItemState: text().notNull().default("open"),
+    /** All comments still have to be fetched (imported, reconnected or was read-only). */
+    commentsPending: boolean().notNull().default(false),
     /** `deleted` or `transferred`: no longer synced. */
     gone: text(),
     /** SHA-256 of title and text as last seen, to notice later edits. */
@@ -937,4 +947,17 @@ export const githubIssues = pgTable(
     uniqueIndex("github_issues_issue").on(t.workspaceId, t.repoId, t.number),
     uniqueIndex("github_issues_work_item").on(t.workItemId),
   ],
+);
+
+/** The GitHub comments that arrived, so each arrives once, also after it was deleted here. */
+export const githubComments = pgTable(
+  "github_comments",
+  {
+    workspaceId: workspaceId(),
+    issueId: uuid()
+      .notNull()
+      .references(() => githubIssues.id, { onDelete: "cascade" }),
+    githubId: text().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.issueId, t.githubId] }), index().on(t.workspaceId)],
 );

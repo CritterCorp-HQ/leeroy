@@ -15,6 +15,15 @@ export interface FakeIssue {
   deleted?: boolean;
   /** `owner/name` it was transferred to. */
   transferredTo?: string;
+  comments?: number;
+}
+export interface FakeComment {
+  id: number;
+  issue: number;
+  body: string;
+  user: { login: string; type: string };
+  created_at: string;
+  updated_at: string;
 }
 
 export interface FakeRepository {
@@ -22,6 +31,7 @@ export interface FakeRepository {
   fullName: string;
   hasIssues: boolean;
   issues: FakeIssue[];
+  discussion: FakeComment[];
   /** Old names, which GitHub redirects. */
   former: string[];
 }
@@ -34,6 +44,9 @@ export function createFakeGitHub({ pageSize = 100 } = {}) {
   /** Every request, as `METHOD /path?query`. */
   const requests: string[] = [];
   const tokens = new Set(["good-token"]);
+  /** Everything written to GitHub. */
+  const writes: Record<string, unknown>[] = [];
+  let commentId = 1000;
   const state: { failure: (() => Response) | null } = { failure: null };
 
   const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
@@ -71,6 +84,19 @@ export function createFakeGitHub({ pageSize = 100 } = {}) {
     if (rest === "")
       return json({ id: repo.id, full_name: repo.fullName, has_issues: repo.hasIssues });
 
+    const commentShape = (c: FakeComment) => ({
+      ...c,
+      html_url: `https://github.com/${repo.fullName}/issues/${c.issue}#issuecomment-${c.id}`,
+      issue_url: `https://api.github.com/repos/${repo.fullName}/issues/${c.issue}`,
+    });
+    if (rest === "issues/comments") {
+      const since = url.searchParams.get("since") ?? "";
+      return json(repo.discussion.filter((c) => c.updated_at >= since).map(commentShape));
+    }
+    const ofIssue = /^issues\/(\d+)\/comments$/.exec(rest);
+    if (ofIssue)
+      return json(repo.discussion.filter((c) => c.issue === Number(ofIssue[1])).map(commentShape));
+
     if (rest === "issues") {
       const wanted = url.searchParams.get("state");
       const since = url.searchParams.get("since");
@@ -97,6 +123,12 @@ export function createFakeGitHub({ pageSize = 100 } = {}) {
       const issue = repo.issues.find((i) => i.number === Number(single[1]));
       if (!issue) return missing();
       if (issue.deleted) return json({ message: "This issue was deleted" }, 410);
+      if (method === "PATCH") {
+        const patch = JSON.parse(String(init?.body));
+        writes.push({ repository: repo.fullName, number: issue.number, ...patch });
+        Object.assign(issue, patch, { updated_at: new Date().toISOString() });
+        return json(shape(repo, issue));
+      }
       if (issue.transferredTo) {
         // `fetch` follows the redirect and answers with the issue in its new home.
         const target = find(issue.transferredTo);
@@ -110,13 +142,35 @@ export function createFakeGitHub({ pageSize = 100 } = {}) {
   return {
     fetch,
     requests,
+    writes,
     tokens,
+    comment(repo: FakeRepository, issue: FakeIssue, body: string, user = person("octocat")) {
+      const now = new Date().toISOString();
+      const comment = {
+        id: ++commentId,
+        issue: issue.number,
+        body,
+        user,
+        created_at: now,
+        updated_at: now,
+      };
+      repo.discussion.push(comment);
+      issue.comments = (issue.comments ?? 0) + 1;
+      return comment;
+    },
     /** Answer everything with this until set to null. */
     failWith(response: (() => Response) | null) {
       state.failure = response;
     },
     repository(fullName: string, id = repositories.length + 1) {
-      const repo: FakeRepository = { id, fullName, hasIssues: true, issues: [], former: [] };
+      const repo: FakeRepository = {
+        id,
+        fullName,
+        hasIssues: true,
+        issues: [],
+        discussion: [],
+        former: [],
+      };
       repositories.push(repo);
       return repo;
     },

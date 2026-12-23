@@ -9,25 +9,41 @@ import {
   type GitHubErrorCode,
   githubDescription,
   githubTitle,
+  type IssueState,
+  issueStateOfGitHub,
+  issueStateOfGroup,
   issueUrl,
+  MAX_COMMENT_LENGTH,
+  reconcileIssueState,
+  type StatusGroup,
+  shortenGitHubText,
 } from "@leeroy/core";
 import { and, asc, eq, inArray, isNull, lte, notExists, or, sql } from "drizzle-orm";
 import type { Logger } from "pino";
 import { githubActor } from "../activity/actor.ts";
-import { recordCreated, recordSystemComment } from "../activity/record.ts";
+import {
+  recordArchived,
+  recordCreated,
+  recordSystemComment,
+  trackChanges,
+} from "../activity/record.ts";
 import type { Database } from "../db/client.ts";
 import {
   areas,
+  comments,
   githubAccesses,
+  githubComments,
   githubConnections,
   githubIssues,
   jobs,
+  statuses,
   subAreas,
   workItems,
 } from "../db/schema.ts";
 import {
   createGitHubClient,
   type GitHubClient,
+  type GitHubComment,
   GitHubError,
   type GitHubIssue,
   isBot,
@@ -131,7 +147,9 @@ async function importIssue(db: Database, connection: Connection, issue: GitHubIs
         number: issue.number,
         repository: connection.repository,
         authorLogin: loginOf(issue.user),
-        state: issue.state,
+        // Open until the work item has followed: an issue closed before its import moves it.
+        state: "open",
+        commentsPending: (issue.comments ?? 0) > 0,
         contentHash: contentHash(issue),
         checkedAt: now,
       })
@@ -170,7 +188,7 @@ async function updateIssue(db: Database, link: IssueLink, issue: GitHubIssue) {
   await db.transaction(async (tx) => {
     await tx
       .update(githubIssues)
-      .set({ authorLogin: loginOf(issue.user), state: issue.state, contentHash: hash })
+      .set({ authorLogin: loginOf(issue.user), contentHash: hash })
       .where(eq(githubIssues.id, link.id));
     // Title and text belong to Leeroy: a later edit is only mentioned.
     if (link.workItemId && hash !== link.contentHash)
@@ -201,6 +219,216 @@ async function loseIssue(db: Database, link: IssueLink, reason: "deleted" | "tra
   });
 }
 
+/** The work items of a repository's links, with what decides about their state. */
+const linkedItems = (db: Pick<Database, "select">, workspaceId: string, repoId: string) =>
+  db
+    .select({
+      link: githubIssues,
+      typeId: workItems.typeId,
+      group: statuses.group,
+      archivedAt: workItems.archivedAt,
+      areaArchivedAt: areas.archivedAt,
+    })
+    .from(githubIssues)
+    .innerJoin(workItems, eq(workItems.id, githubIssues.workItemId))
+    .innerJoin(statuses, eq(statuses.id, workItems.statusId))
+    .innerJoin(areas, eq(areas.id, workItems.areaId))
+    .where(
+      and(
+        eq(githubIssues.workspaceId, workspaceId),
+        eq(githubIssues.repoId, repoId),
+        isNull(githubIssues.gone),
+      ),
+    );
+
+/**
+ * The work item follows its issue: closed to the configured status, reopened to the start status
+ * (restored if archived). Decided again with the work item locked, so a change made in Leeroy in
+ * the meantime wins.
+ */
+async function moveWorkItem(
+  db: Database,
+  connection: Connection,
+  link: IssueLink,
+  to: { issue: IssueState; reason: string | null },
+  now: Date,
+) {
+  const config = await loadConfig(db, connection.workspaceId);
+  const workItemId = link.workItemId as string;
+  await db.transaction(async (tx) => {
+    const [row] = await tx
+      .select({ typeId: workItems.typeId, archivedAt: workItems.archivedAt, group: statuses.group })
+      .from(workItems)
+      .innerJoin(statuses, eq(statuses.id, workItems.statusId))
+      .where(eq(workItems.id, workItemId))
+      .for("update", { of: workItems });
+    if (!row || issueStateOfGroup(row.group) !== link.syncedItemState) return;
+    let synced: IssueState = issueStateOfGroup(row.group);
+    const type = findType(config, row.typeId);
+    // Only reopening brings an archived work item back; a closed one stays as it is.
+    if (type && (!row.archivedAt || to.issue === "open")) {
+      const group: StatusGroup | null =
+        to.issue === "open" ? null : to.issue === "completed" ? "completed" : "cancelled";
+      const configured =
+        to.issue === "open"
+          ? connection.statusId
+          : to.issue === "completed"
+            ? connection.completedStatusId
+            : connection.cancelledStatusId;
+      // The type may have changed: then the first status of the group, or the type's default.
+      const status =
+        type.statuses.find((s) => s.id === configured) ??
+        type.statuses.find((s) => (group ? s.group === group : s.isDefault));
+      if (status) {
+        if (row.archivedAt) {
+          await tx.update(workItems).set({ archivedAt: null }).where(eq(workItems.id, workItemId));
+          await recordArchived(
+            tx,
+            connection.workspaceId,
+            workItemId,
+            githubActor(),
+            "restored",
+            now,
+          );
+        }
+        await trackChanges(
+          tx,
+          connection.workspaceId,
+          githubActor(),
+          [workItemId],
+          () =>
+            tx.update(workItems).set({ statusId: status.id }).where(eq(workItems.id, workItemId)),
+          { now: new Date(now.getTime() + 1) },
+        );
+        synced = issueStateOfGroup(status.group);
+      }
+    }
+    await tx
+      .update(githubIssues)
+      .set({
+        state: to.issue === "open" ? "open" : "closed",
+        stateReason: to.reason,
+        syncedItemState: synced,
+      })
+      .where(eq(githubIssues.id, link.id));
+  });
+}
+
+/** Brings issues and work items to the same open or closed state (see `reconcileIssueState`). */
+async function syncStates(
+  db: Database,
+  github: GitHubClient,
+  connection: Connection,
+  issues: ReadonlyMap<number, GitHubIssue>,
+  now: Date,
+) {
+  for (const row of await linkedItems(db, connection.workspaceId, connection.repoId)) {
+    // Read-only in Leeroy: nothing moves until the area is restored.
+    if (row.areaArchivedAt) continue;
+    const { link } = row;
+    const found = issues.get(link.number);
+    const state = found?.state ?? (link.state as "open" | "closed");
+    const reason = found ? (found.state_reason ?? null) : link.stateReason;
+    const item = issueStateOfGroup(row.group);
+    const issue = issueStateOfGitHub(state, reason);
+    const action = reconcileIssueState({
+      synced: link.syncedItemState as IssueState,
+      seen: issueStateOfGitHub(link.state as "open" | "closed", link.stateReason),
+      item,
+      issue,
+    });
+    if (action === "move_work_item") {
+      await moveWorkItem(db, connection, link, { issue, reason }, now);
+      continue;
+    }
+    let next = { state, stateReason: reason, syncedItemState: item };
+    if (action === "close_or_reopen_issue") {
+      try {
+        await github.setIssueState(connection.repository, link.number, item);
+      } catch (error) {
+        if (!(error instanceof GitHubError) || error.code !== "not_found") throw error;
+        await loseIssue(db, link, "deleted");
+        continue;
+      }
+      next = {
+        state: item === "open" ? "open" : "closed",
+        stateReason: item === "open" ? "reopened" : item,
+        syncedItemState: item,
+      };
+    }
+    if (
+      next.state !== link.state ||
+      next.stateReason !== link.stateReason ||
+      next.syncedItemState !== link.syncedItemState
+    )
+      await db.update(githubIssues).set(next).where(eq(githubIssues.id, link.id));
+  }
+}
+
+/** A comment of GitHub as a comment of the work item, once. */
+async function addComment(db: Database, link: IssueLink, comment: GitHubComment) {
+  if (isBot(comment.user)) return;
+  const body = shortenGitHubText(
+    imagesAsLinks(comment.body ?? "").trim(),
+    comment.html_url,
+    MAX_COMMENT_LENGTH,
+  );
+  if (body === "") return;
+  await db.transaction(async (tx) => {
+    const [first] = await tx
+      .insert(githubComments)
+      .values({ workspaceId: link.workspaceId, issueId: link.id, githubId: String(comment.id) })
+      .onConflictDoNothing()
+      .returning({ id: githubComments.githubId });
+    if (!first) return;
+    await tx.insert(comments).values({
+      workspaceId: link.workspaceId,
+      workItemId: link.workItemId as string,
+      actorKind: "github",
+      actorName: loginOf(comment.user),
+      body,
+      params: { url: comment.html_url },
+      createdAt: new Date(comment.created_at),
+    });
+  });
+}
+
+/**
+ * New comments of linked issues, and all comments of those still waiting for them. While a work
+ * item is read-only (archived, or its area), its issue only notes that comments wait.
+ */
+async function syncComments(db: Database, github: GitHubClient, connection: Connection) {
+  const rows = await linkedItems(db, connection.workspaceId, connection.repoId);
+  const readOnly = (row: (typeof rows)[number]) => !!row.archivedAt || !!row.areaArchivedAt;
+  const byNumber = new Map(rows.map((row) => [row.link.number, row]));
+
+  const updated = connection.syncedUntil
+    ? await github.updatedComments(connection.repository, connection.syncedUntil)
+    : [];
+  for (const comment of updated) {
+    const row = byNumber.get(Number(comment.issue_url.split("/").pop()));
+    if (!row || row.link.commentsPending) continue;
+    if (!readOnly(row)) await addComment(db, row.link, comment);
+    else if (!isBot(comment.user)) {
+      await db
+        .update(githubIssues)
+        .set({ commentsPending: true })
+        .where(eq(githubIssues.id, row.link.id));
+      row.link.commentsPending = true;
+    }
+  }
+
+  for (const row of rows) {
+    if (!row.link.commentsPending || readOnly(row)) continue;
+    for (const comment of await github.comments(connection.repository, row.link.number))
+      await addComment(db, row.link, comment);
+    await db
+      .update(githubIssues)
+      .set({ commentsPending: false })
+      .where(eq(githubIssues.id, row.link.id));
+  }
+}
+
 /** One run of a connection; throws `GitHubError` or `ConfigurationFailure`. */
 async function syncRepository(
   db: Database,
@@ -226,6 +454,9 @@ async function syncRepository(
     eq(githubIssues.repoId, connection.repoId),
   );
   if (renamed) await db.update(githubIssues).set({ repository: name }).where(ofRepository);
+  // Connected (again): the comments of work items that are there already are caught up.
+  if (!connection.syncedUntil)
+    await db.update(githubIssues).set({ commentsPending: true }).where(ofRepository);
 
   const open = await github.openIssues(name);
   const updated = connection.syncedUntil
@@ -270,6 +501,9 @@ async function syncRepository(
     if (isBot(issue.user) || (issue.state === "closed" && !isNew)) continue;
     await importIssue(db, current, issue, now);
   }
+
+  await syncStates(db, github, current, issues, now);
+  await syncComments(db, github, current);
 }
 
 export interface SyncDeps {

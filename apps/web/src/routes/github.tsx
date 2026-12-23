@@ -151,6 +151,8 @@ interface Draft {
   target: string | null;
   typeId: string | null;
   statusId: string | null;
+  completedStatusId: string | null;
+  cancelledStatusId: string | null;
   paused: boolean;
 }
 
@@ -178,6 +180,8 @@ export function ConnectionDialog({
             : connection.areaId,
           typeId: connection.typeId,
           statusId: connection.statusId,
+          completedStatusId: connection.completedStatusId,
+          cancelledStatusId: connection.cancelledStatusId,
           paused: connection.paused,
         }
       : {
@@ -186,6 +190,8 @@ export function ConnectionDialog({
           target: null,
           typeId: null,
           statusId: null,
+          completedStatusId: null,
+          cancelledStatusId: null,
           paused: false,
         },
   );
@@ -201,7 +207,11 @@ export function ConnectionDialog({
       .filter((s) => !s.archivedAt)
       .map((s) => ({ value: `${a.id}/${s.id}`, label: `${a.name} › ${s.name}` })),
   ]);
-  const statuses = (type?.statuses ?? []).map((s) => ({ value: s.id, label: s.name }));
+  const statusesOf = (group?: "completed" | "cancelled") =>
+    (type?.statuses ?? [])
+      .filter((s) => !group || s.group === group)
+      .map((s) => ({ value: s.id, label: s.name }));
+  const statuses = statusesOf();
 
   const save = useMutation({
     mutationFn: async () => {
@@ -209,6 +219,8 @@ export function ConnectionDialog({
         accessId: draft.accessId as string,
         typeId: draft.typeId as string,
         statusId: draft.statusId as string,
+        completedStatusId: draft.completedStatusId as string,
+        cancelledStatusId: draft.cancelledStatusId as string,
         paused: draft.paused,
       };
       if (connection)
@@ -239,7 +251,9 @@ export function ConnectionDialog({
     draft.repository.trim() !== "" &&
     draft.target !== null &&
     draft.typeId !== null &&
-    draft.statusId !== null;
+    draft.statusId !== null &&
+    draft.completedStatusId !== null &&
+    draft.cancelledStatusId !== null;
   return (
     <Modal
       opened
@@ -274,7 +288,14 @@ export function ConnectionDialog({
           data={targets}
           value={draft.target}
           onChange={(value) =>
-            setDraft((d) => ({ ...d, target: value, typeId: null, statusId: null }))
+            setDraft((d) => ({
+              ...d,
+              target: value,
+              typeId: null,
+              statusId: null,
+              completedStatusId: null,
+              cancelledStatusId: null,
+            }))
           }
         />
         <Select
@@ -282,7 +303,18 @@ export function ConnectionDialog({
           label={t("github.connection.type")}
           data={allowed.map((x) => ({ value: x.id, label: x.name }))}
           value={draft.typeId}
-          onChange={(value) => setDraft((d) => ({ ...d, typeId: value, statusId: null }))}
+          onChange={(value) => {
+            // Preselect the first status of each target group.
+            const next = allowed.find((x) => x.id === value);
+            const first = (group: string) => next?.statuses.find((s) => s.group === group)?.id;
+            setDraft((d) => ({
+              ...d,
+              typeId: value,
+              statusId: null,
+              completedStatusId: first("completed") ?? null,
+              cancelledStatusId: first("cancelled") ?? null,
+            }));
+          }}
         />
         <Select
           required
@@ -291,6 +323,20 @@ export function ConnectionDialog({
           data={statuses}
           value={draft.statusId}
           onChange={(value) => set("statusId", value)}
+        />
+        <Select
+          required
+          label={t("github.connection.completedStatus")}
+          data={statusesOf("completed")}
+          value={draft.completedStatusId}
+          onChange={(value) => set("completedStatusId", value)}
+        />
+        <Select
+          required
+          label={t("github.connection.cancelledStatus")}
+          data={statusesOf("cancelled")}
+          value={draft.cancelledStatusId}
+          onChange={(value) => set("cancelledStatusId", value)}
         />
         <Switch
           label={t("github.connection.paused")}
