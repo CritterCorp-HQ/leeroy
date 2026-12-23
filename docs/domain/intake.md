@@ -74,7 +74,10 @@ A submission is stored unchanged in `intake_submissions` (`pending`), answered w
 (`intake.submission`, [ADR 0107](../adr/0107-background-jobs-in-postgresql.md)) creates the work
 item in the intake's area (and sub-area) with its type and status, the text as description and the
 origin; `created_by` is `NULL`, the activity entry "created" has the intake as actor. After a restart
-pending submissions are taken up again. If the work item can't be created, the submission is `failed`
+pending submissions are taken up again.
+
+**Images** in a submission become links, in the description and wherever a system comment quotes it
+(as for [GitHub](github.md)): an embedded image would tell its host who reads and when. If the work item can't be created, the submission is `failed`
 in the log, where owners **process it again** or **discard** it.
 
 ## AI evaluation

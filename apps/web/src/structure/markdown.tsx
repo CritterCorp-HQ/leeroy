@@ -9,6 +9,47 @@ import remarkGfm from "remark-gfm";
 import { useWorkspaceId } from "../routes/workspaces.tsx";
 import { remarkWorkItemReferences, WorkItemReference } from "../work-items/references.tsx";
 
+/** As much of hast as the plugin touches. */
+interface Element {
+  type: string;
+  tagName?: string;
+  value?: string;
+  properties?: { src?: unknown; alt?: unknown; href?: unknown };
+  children?: Element[] | undefined;
+}
+
+/** Images of this instance are shown; `data:` ones carry their content and ask nobody. */
+function isOwnImage(src: string) {
+  if (src.startsWith("data:")) return true;
+  try {
+    return new URL(src, window.location.origin).origin === window.location.origin;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * An image from elsewhere would tell its host who reads and when. The content security policy
+ * blocks it; this shows its address as a link instead of a broken image.
+ */
+function externalImagesAsLinks() {
+  const visit = (node: Element, inLink: boolean) => {
+    node.children = node.children?.map((child): Element => {
+      const src = String(child.properties?.src ?? "");
+      if (child.tagName === "img" && !isOwnImage(src)) {
+        const label: Element[] = [{ type: "text", value: String(child.properties?.alt || src) }];
+        // A link can't hold a link; an address that was refused leaves only the text.
+        return inLink || src === ""
+          ? { type: "element", tagName: "span", properties: {}, children: label }
+          : { type: "element", tagName: "a", properties: { href: src }, children: label };
+      }
+      visit(child, inLink || child.tagName === "a");
+      return child;
+    });
+  };
+  return (tree: unknown) => visit(tree as Element, false);
+}
+
 export function MarkdownText({
   children,
   references = false,
@@ -52,6 +93,7 @@ function Rendered({
     <Typography>
       <Markdown
         remarkPlugins={plugins}
+        rehypePlugins={[externalImagesAsLinks]}
         components={{
           a: ({ node: _node, ...props }) => (
             <a {...props} target="_blank" rel="noopener noreferrer nofollow" />

@@ -22,6 +22,7 @@ import type { Database } from "../db/client.ts";
 import { areas, intakeSubmissions, intakes, subAreas, workItems } from "../db/schema.ts";
 import { GiveUpError, type JobHandler } from "../jobs/worker.ts";
 import { localToday } from "../lib/clock.ts";
+import { imagesAsLinks } from "../lib/markdown.ts";
 import { findType, isAllowedInArea, loadConfig } from "../types/config.ts";
 import { INTAKE_JOB } from "./public.ts";
 
@@ -90,7 +91,7 @@ async function createWorkItem(
         typeId: type.id,
         statusId: status.id,
         title,
-        description: submission.text,
+        description: imagesAsLinks(submission.text),
         createdBy: null,
         originIntakeId: intake.id,
         originIntakeName: intake.name,
@@ -149,12 +150,13 @@ async function recordRepeat(
       "intake.repeat_report",
       {
         intake: intake.name,
-        title: submission.title,
-        text: submission.text,
-        name: submission.name ?? "",
+        // The message is Markdown: nothing quoted in it may load from elsewhere.
+        title: imagesAsLinks(submission.title),
+        text: imagesAsLinks(submission.text),
+        name: imagesAsLinks(submission.name ?? ""),
         email: submission.email ?? "",
         time: submission.createdAt.toISOString(),
-        reason,
+        reason: imagesAsLinks(reason),
       },
     );
     await tx
