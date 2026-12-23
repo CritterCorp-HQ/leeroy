@@ -1,6 +1,6 @@
 /**
- * Images in content from GitHub become links: an embedded image would tell whoever hosts it the
- * reader's IP address (LR-50). Only the image syntax is rewritten; code and all other text stay
+ * Images in content from outside (GitHub, intakes) become links: an embedded image would tell
+ * whoever hosts it the reader's IP address (LR-50, LR-54). Only the image syntax is rewritten; code and all other text stay
  * as they were written.
  */
 import type { Nodes, Root } from "mdast";

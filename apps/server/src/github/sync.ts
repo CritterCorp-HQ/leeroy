@@ -51,9 +51,9 @@ import {
   isPullRequest,
   loginOf,
 } from "../integrations/github/client.ts";
-import { imagesAsLinks } from "../integrations/github/markdown.ts";
 import { enqueueJob } from "../jobs/queue.ts";
 import type { JobHandler } from "../jobs/worker.ts";
+import { imagesAsLinks } from "../lib/markdown.ts";
 import type { SecretBox } from "../lib/secret-box.ts";
 import { findType, isAllowedInArea, loadConfig } from "../types/config.ts";
 import { GITHUB_EVALUATE_JOB } from "./evaluation.ts";

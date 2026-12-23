@@ -457,6 +457,32 @@ describe("duplicate check", () => {
     );
   });
 
+  it("turns images of a submission into links, in the description and in the repeat report", async () => {
+    const s = await setup();
+    const intake = await s.create({ aiDuplicateMode: "skip" });
+    const text = `![pixel](https://evil.example/p.png) <img src="https://evil.example/q.png">`;
+    const linked =
+      "[pixel](<https://evil.example/p.png>) [https://evil.example/q.png](<https://evil.example/q.png>)";
+    await s.run((await s.submit(intake.token, { title: "Bild", text })).id);
+    expect((await s.itemOf("Bild"))?.description).toBe(linked);
+
+    const known = await s.existing("Heizung kaputt");
+    s.setReply(() => ({ duplicate: { identifier: known.identifier, reason: text } }));
+    const submission = await s.submit(intake.token, {
+      title: "![t](https://evil.example/t.png)",
+      text,
+      name: "![n](https://evil.example/n.png)",
+    });
+    await s.run(submission.id);
+    const [comment] = await commentsOf(known.id);
+    expect(comment?.params).toMatchObject({
+      title: "[t](<https://evil.example/t.png>)",
+      text: linked,
+      name: "[n](<https://evil.example/n.png>)",
+      reason: linked,
+    });
+  });
+
   it("only accepts identifiers from the offered list", async () => {
     const s = await setup();
     const intake = await s.create({ aiDuplicateMode: "skip" });

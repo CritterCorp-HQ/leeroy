@@ -50,7 +50,8 @@ source.
   stays in the field; nothing is cut off.
 - Raw HTML is shown as text, images as links with their alt text. Pasted formatted text is taken
   over, pasted Markdown is recognised.
-- Without write access and for archived work items the text is rendered, not edited.
+- Without write access and for archived work items the text is rendered, not edited. Images from
+  elsewhere are shown as links there too; the content security policy blocks loading them.
 
 ## Starter data
 
