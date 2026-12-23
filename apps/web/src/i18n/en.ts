@@ -620,8 +620,10 @@ export const en: Translation = {
     keyHint:
       "2–{{max}} uppercase letters or digits, starting with a letter. Prefixes work item numbers (HL-42).",
     keyInvalid: "Two to five uppercase letters or digits, the first one a letter.",
+    keyUsedBefore:
+      "The key {{key}} was used before. Old identifiers may then point to another work item.",
     keyChangeWarning:
-      "The identifiers of all work items in this area change from {{old}}-… to {{next}}-…; the old key is free again at once. Links keep working.",
+      "The identifiers of all work items in this area change from {{old}}-… to {{next}}-…; the old key is free again at once. Links and old identifiers keep working.",
     emoji: "Emoji",
     color: "Color",
     description: "Description",
@@ -945,6 +947,9 @@ export const en: Translation = {
     "ai.failed": "AI evaluation failed: {{error}}",
     "intake.repeat_report":
       "Reported again through “{{intake}}” on {{time}}.\n\n**{{title}}**\n\n{{text}}\n\nFrom: {{name}} {{email}}\n\nReason for the match: {{reason}}",
+  },
+  references: {
+    archived: "archived",
   },
   relations: {
     parent: "Parent",

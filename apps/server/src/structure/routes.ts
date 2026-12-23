@@ -36,6 +36,7 @@ import { uniqueViolation } from "../lib/db-errors.ts";
 import { isUuid } from "../lib/uuid.ts";
 import { jsonBody, queryParams } from "../lib/validate.ts";
 import { applyAreaTypes, areaTypeFields, hasAreaTypeChange } from "../types/area-types.ts";
+import { rememberAreaKey } from "../work-items/identifiers.ts";
 
 const name = z
   .string()
@@ -393,12 +394,27 @@ export function structureRoutes({
               ...(fields.color !== undefined && { color: fields.color }),
               ...(archived !== undefined && { archivedAt: archived ? new Date() : null }),
             };
-            const [updated] = await db
-              .update(areas)
-              // Only types changed: touch `updatedAt` so the statement has something to set.
-              .set(Object.keys(changes).length > 0 ? changes : { updatedAt: new Date() })
-              .where(and(eq(areas.workspaceId, workspaceId), eq(areas.id, area.id)))
-              .returning(areaFields);
+            const thisArea = and(eq(areas.workspaceId, workspaceId), eq(areas.id, area.id));
+            const [updated] = await db.transaction(async (tx) => {
+              if (fields.key !== undefined) {
+                // Locked, so two key changes can't both remember the same old one.
+                const [before] = await tx
+                  .select({ key: areas.key })
+                  .from(areas)
+                  .where(thisArea)
+                  .for("update");
+                if (before && before.key !== fields.key)
+                  await rememberAreaKey(tx, workspaceId, area.id, before.key);
+              }
+              return (
+                tx
+                  .update(areas)
+                  // Only types changed: touch `updatedAt` so the statement has something to set.
+                  .set(Object.keys(changes).length > 0 ? changes : { updatedAt: new Date() })
+                  .where(thisArea)
+                  .returning(areaFields)
+              );
+            });
             const allowed = await allowedTypesByArea(workspaceId);
             return c.json({ ...updated, allowedTypes: allowed.get(area.id) ?? [] });
           } catch (error) {

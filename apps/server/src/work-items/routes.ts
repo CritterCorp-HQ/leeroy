@@ -24,6 +24,7 @@ import {
   normalizeLabelName,
   normalizeTitle,
   PRIORITIES,
+  parseIdentifier,
   statusBelongsToType,
   workItemIdentifier,
 } from "@leeroy/core";
@@ -43,6 +44,7 @@ import {
   statuses,
   subAreas,
   views,
+  workItemFormerIdentifiers,
   workItemLabels,
   workItems,
   workspaceMembers,
@@ -64,6 +66,7 @@ import {
   planConversion,
 } from "../types/config.ts";
 import { filterParam } from "../views/filter.ts";
+import { rememberIdentifier, resolveIdentifiers } from "./identifiers.ts";
 import { checkParent, derived, detailExtras, loadGraph, workItemArchived } from "./relations.ts";
 
 const id = z.string().refine(isUuid, "not an id");
@@ -126,6 +129,7 @@ const patchWorkItem = z.object({
   parentId: id.nullable().optional(),
 });
 const MAX_SEARCH_HITS = 20;
+const MAX_REFERENCES = 500;
 /** One of `areaId`, `projectId`, `milestoneId`, a search `q`, a `filter` or a `viewId` is required. */
 const listQuery = z
   .object({
@@ -171,6 +175,11 @@ const patchLabel = z.object({
   description: labelDescription.optional(),
 });
 
+const references = z.object({
+  identifiers: z.array(z.string().max(20)).max(MAX_REFERENCES).default([]),
+  ids: z.array(id).max(MAX_REFERENCES).default([]),
+});
+
 const notFound = { error: "not_found" as const };
 
 /** Work items of archived areas only when the filter names their area. */
@@ -179,20 +188,11 @@ const archivedAreaCondition = (areaIds: readonly string[] | undefined) =>
     ? or(isNull(areas.archivedAt), inArray(areas.id, [...areaIds]))
     : isNull(areas.archivedAt);
 
-/** Identifier (`HL-42`) or title; `%` and `_` in the query match literally. */
-function searchCondition(q: string) {
+/** The title, or the work item an identifier names; `%` and `_` in the query match literally. */
+function searchCondition(q: string, identified: string | undefined) {
   const escaped = q.replace(/[\\%_]/g, (char) => `\\${char}`);
-  const identifier = /^([A-Za-z0-9]+)-(\d+)$/.exec(q);
   const byTitle = ilike(workItems.title, `%${escaped}%`);
-  return identifier
-    ? or(
-        and(
-          eq(areas.key, (identifier[1] as string).toUpperCase()),
-          eq(workItems.number, Number(identifier[2])),
-        ),
-        byTitle,
-      )
-    : byTitle;
+  return identified ? or(eq(workItems.id, identified), byTitle) : byTitle;
 }
 const areaArchived = {
   error: "area_archived" as const,
@@ -592,7 +592,14 @@ export function workItemRoutes({
             if (!view) return c.json(notFound, 404);
             filter = view.filter;
           }
-          const search = q ? searchCondition(q) : undefined;
+          /** The work item an identifier names, also a former one (ADR 0114). */
+          const identify = async (text: string) => {
+            const ref = parseIdentifier(text);
+            if (!ref) return undefined;
+            const found = await resolveIdentifiers(db, workspaceId, [ref]);
+            return found.values().next().value;
+          };
+          const search = q ? searchCondition(q, await identify(q)) : undefined;
           // A filter leaves out archived areas unless it names them; a list by area doesn't.
           const archivedAreas =
             filter && !areaId ? archivedAreaCondition(filter.areaIds) : undefined;
@@ -622,10 +629,12 @@ export function workItemRoutes({
           }));
           if (!filter) return c.json(listed);
           const context = { today: today(), userId: c.get("user").id };
+          const named = filter.text ? await identify(filter.text) : undefined;
           const matches = (row: (typeof listed)[number]) =>
             matchesFilter(
               {
                 ...row,
+                ...(row.id === named && { alias: filter.text as string }),
                 statusGroup: graph.nodes.get(row.id)?.statusGroup ?? "backlog",
                 // Cancelled children count too (`childCount` leaves them out for progress).
                 childCount: (graph.children.get(row.id) ?? []).filter(
@@ -636,6 +645,78 @@ export function workItemRoutes({
               context,
             );
           return c.json(listed.filter(matches));
+        },
+      )
+      // What identifiers and ids in a text refer to (ADR 0114); unknown ones are left out.
+      .post(
+        "/:workspaceId/work-item-references",
+        requireWorkspaceRole("viewer", "work_items:read"),
+        jsonBody(references),
+        async (c) => {
+          const workspaceId = c.get("workspace").id;
+          const { identifiers, ids } = c.req.valid("json");
+          const named = await resolveIdentifiers(
+            db,
+            workspaceId,
+            identifiers.map(parseIdentifier).filter((ref) => ref !== null),
+          );
+          const wanted = [...new Set([...ids.map((x) => x.toLowerCase()), ...named.values()])];
+          const rows =
+            wanted.length === 0
+              ? []
+              : await selectItems().where(
+                  and(
+                    eq(workItems.workspaceId, workspaceId),
+                    inArray(workItems.id, wanted),
+                    areaCondition(workItems.areaId, c.get("areaScope")),
+                  ),
+                );
+          const byId = new Map(rows.map((row) => [row.id, row]));
+          const answer = (ref: string, itemId: string | undefined) => {
+            const row = itemId ? byId.get(itemId) : undefined;
+            if (!row) return [];
+            return [
+              {
+                ref,
+                id: row.id,
+                identifier: workItemIdentifier(row.areaKey, row.number),
+                title: row.title,
+                typeId: row.typeId,
+                statusId: row.statusId,
+                archived: row.archivedAt !== null || row.areaArchivedAt !== null,
+              },
+            ];
+          };
+          return c.json([
+            ...identifiers.flatMap((ref) => {
+              const parsed = parseIdentifier(ref);
+              return answer(
+                ref,
+                parsed ? named.get(workItemIdentifier(parsed.key, parsed.number)) : undefined,
+              );
+            }),
+            ...ids.flatMap((ref) => answer(ref, ref.toLowerCase())),
+          ]);
+        },
+      )
+      // Keys that former identifiers carry: using one again makes old references ambiguous.
+      .get(
+        "/:workspaceId/former-area-keys",
+        requireWorkspaceRole("editor"),
+        queryParams(z.object({ areaId: id.optional() })),
+        async (c) => {
+          const { areaId } = c.req.valid("query");
+          const rows = await db
+            .selectDistinct({ key: workItemFormerIdentifiers.key })
+            .from(workItemFormerIdentifiers)
+            .innerJoin(workItems, eq(workItems.id, workItemFormerIdentifiers.workItemId))
+            .where(
+              and(
+                eq(workItemFormerIdentifiers.workspaceId, c.get("workspace").id),
+                ...(areaId ? [ne(workItems.areaId, areaId)] : []),
+              ),
+            );
+          return c.json(rows.map((row) => row.key));
         },
       )
       .post(
@@ -971,6 +1052,7 @@ export function workItemRoutes({
               actor,
               [item.id, item.parentId, input.parentId],
               async () => {
+                if (moving) await rememberIdentifier(tx, workspaceId, item.id);
                 await tx
                   .update(workItems)
                   .set({

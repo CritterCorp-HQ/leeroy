@@ -263,7 +263,7 @@ export function ProjectPage({ projectId }: { projectId: string }) {
             {t("projects.description")}
           </Button>
           <Collapse expanded={expanded}>
-            <MarkdownText>{data.description}</MarkdownText>
+            <MarkdownText references>{data.description}</MarkdownText>
           </Collapse>
         </Stack>
       )}

@@ -279,6 +279,7 @@ function CreateForm({
           />
           {shows("description") && (
             <MarkdownEditor
+              references
               label={t("workItems.description")}
               value={description}
               onChange={setDescription}

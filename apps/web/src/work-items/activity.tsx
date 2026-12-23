@@ -473,7 +473,7 @@ function SystemText({ system }: { system: NonNullable<Entry["system"]> }) {
   }
   return (
     <>
-      <MarkdownText>
+      <MarkdownText references>
         {t(`systemComments.${system.key}` as never, { ...params, defaultValue: system.key })}
       </MarkdownText>
       {items.length > 0 && (
@@ -596,7 +596,7 @@ function CommentRow({
         ) : system ? (
           <SystemText system={system} />
         ) : (
-          <MarkdownText>{entry.body ?? ""}</MarkdownText>
+          <MarkdownText references>{entry.body ?? ""}</MarkdownText>
         )}
         {entry.sourceUrl && (
           <Anchor

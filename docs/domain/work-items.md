@@ -8,8 +8,27 @@ noted ([ADR 0101](../adr/0101-plane-as-reference-product.md)).
 
 Numbers count per area (`HL-42`) from `areas.work_item_counter`, which only goes up: numbers of
 deleted or moved work items are never reused. Moving a work item to another area (`PATCH { areaId }`)
-gives it the next number there; the old identifier isn't kept, and its sub-area is cleared. Moving
-into or out of an archived area is rejected.
+gives it the next number there; its sub-area is cleared. Moving into or out of an archived area is
+rejected.
+
+**Former identifiers** ([ADR 0114](../adr/0114-work-item-references.md)): a work item keeps every
+identifier it had, after a move and after a change of its area's key. They work wherever a work item
+is searched by identifier (search, the text filter, MCP). If a key was used again and an identifier
+exists twice, the current work item wins. Deleting a work item deletes its former identifiers.
+
+## References in texts
+
+An identifier in Markdown text is shown as a link with the status icon and the current identifier;
+title, status, type and "archived" are shown on hover and focus. A click opens the work item in the
+same tab, Cmd/Ctrl+click in a new one. A bare URL of a work item of the same workspace looks the
+same.
+
+- **Where:** descriptions of work items, areas, sub-areas, projects and milestones, and comments, for
+  signed-in members. Not in titles, not on the public intake form.
+- **What counts:** upper case and a whole word (`LR-42`, `(LR-42).`), not `lr-42` or `XLR-42b`;
+  nothing in inline code, code blocks, URLs or links.
+- Unknown and deleted identifiers stay plain text. No relation or activity is created.
+- While editing, references are visible in the preview only.
 
 ## Starter data
 

@@ -10,6 +10,7 @@ export * from "./milestones.ts";
 export * from "./password.ts";
 export * from "./projects.ts";
 export * from "./quick-create.ts";
+export * from "./references.ts";
 export * from "./relations.ts";
 export * from "./structure.ts";
 export * from "./views.ts";

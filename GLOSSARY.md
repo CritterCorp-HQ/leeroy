@@ -9,6 +9,7 @@ and English names, which may change without touching code. Decisions:
 | --------------------- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
 | workspace             | Arbeitsbereich / Workspace        | The shared space and boundary of all data; members with roles.                                                       |
 | work item             | Work Item / Work item             | Something that needs doing (or looking into). The basic element.                                                     |
+| former identifier     | — (not shown)                     | An identifier a work item had before a move or key change; it keeps working unless the key is used again.            |
 | area                  | Bereich / Area                    | What work is about (Homelab, House, …). Every work item is in exactly one. Plane: project.                           |
 | sub-area              | Unterbereich / Sub-area           | A part of one area (Backup, Monitoring, …). A work item is in at most one. Plane: module.                            |
 | project               | Projekt / Project                 | A goal that groups work items from several areas. A work item is in at most one.                                     |

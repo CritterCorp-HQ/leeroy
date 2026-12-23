@@ -21,7 +21,7 @@ import {
   TextInput,
 } from "@mantine/core";
 import { IconAlertTriangle } from "@tabler/icons-react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
@@ -93,6 +93,19 @@ function AreaForm({
   const normalizedName = normalizeName(name);
   const normalizedKey = normalizeAreaKey(key);
   const keyChanged = !!area && normalizedKey !== null && normalizedKey !== area.key;
+
+  const formerKeys = useQuery({
+    queryKey: ["workspaces", workspaceId, "former-area-keys", area?.id ?? null],
+    staleTime: 0,
+    queryFn: async () =>
+      ok(
+        await api.workspaces[":workspaceId"]["former-area-keys"].$get({
+          param: { workspaceId },
+          query: area ? { areaId: area.id } : {},
+        }),
+        t,
+      ),
+  });
 
   // Allowed types, default type and scale overrides (editing only; a new area allows all types).
   const { isOwner } = useAccess();
@@ -231,6 +244,11 @@ function AreaForm({
             setKey(e.currentTarget.value.toUpperCase());
           }}
         />
+        {formerKeys.data?.includes(normalizedKey ?? "") && normalizedKey !== area?.key && (
+          <Alert color="warning" icon={<IconAlertTriangle size={16} />}>
+            {t("areas.keyUsedBefore", { key: normalizedKey })}
+          </Alert>
+        )}
         {keyChanged && (
           <Alert color="warning" icon={<IconAlertTriangle size={16} />}>
             {t("areas.keyChangeWarning", { old: area?.key, next: normalizedKey })}

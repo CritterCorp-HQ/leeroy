@@ -555,6 +555,27 @@ export const workItems = pgTable(
   ],
 );
 
+/**
+ * Identifiers a work item had before it moved to another area or its area's key changed (ADR
+ * 0114). Several work items can have had the same one, after a key was used again.
+ */
+export const workItemFormerIdentifiers = pgTable(
+  "work_item_former_identifiers",
+  {
+    workspaceId: workspaceId(),
+    workItemId: uuid()
+      .notNull()
+      .references(() => workItems.id, { onDelete: "cascade" }),
+    key: text().notNull(),
+    number: integer().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.workItemId, t.key, t.number] }),
+    index().on(t.workspaceId, t.key, t.number),
+  ],
+);
+
 export const workItemLabels = pgTable(
   "work_item_labels",
   {

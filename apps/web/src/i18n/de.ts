@@ -623,8 +623,10 @@ export const de = {
     keyHint:
       "2–{{max}} Großbuchstaben oder Ziffern, beginnt mit einem Buchstaben. Steht vor der Nummer der Work Items (HL-42).",
     keyInvalid: "Zwei bis fünf Großbuchstaben oder Ziffern, das erste ein Buchstabe.",
+    keyUsedBefore:
+      "Das Kürzel {{key}} wurde schon einmal verwendet. Alte Kennungen können dann auf ein anderes Work Item zeigen.",
     keyChangeWarning:
-      "Die Kennungen aller Work Items dieses Bereichs ändern sich von {{old}}-… zu {{next}}-…; das alte Kürzel ist sofort wieder frei. Links bleiben gültig.",
+      "Die Kennungen aller Work Items dieses Bereichs ändern sich von {{old}}-… zu {{next}}-…; das alte Kürzel ist sofort wieder frei. Links und alte Kennungen bleiben gültig.",
     emoji: "Emoji",
     color: "Farbe",
     description: "Beschreibung",
@@ -952,6 +954,9 @@ export const de = {
     "ai.failed": "KI-Bewertung fehlgeschlagen: {{error}}",
     "intake.repeat_report":
       "Erneut gemeldet über „{{intake}}“ am {{time}}.\n\n**{{title}}**\n\n{{text}}\n\nVon: {{name}} {{email}}\n\nGrund für die Zuordnung: {{reason}}",
+  },
+  references: {
+    archived: "archiviert",
   },
   relations: {
     parent: "Übergeordnet",

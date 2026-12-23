@@ -179,6 +179,7 @@ export type FilterKey = (typeof FILTER_KEYS)[number];
 /** What the filter needs to know about a work item. */
 export interface FilterableItem {
   identifier: string;
+  alias?: string;
   title: string;
   areaId: string;
   subAreaId: string | null;
@@ -225,7 +226,9 @@ export function matchesFilter(
     if (
       text !== "" &&
       !item.title.toLowerCase().includes(text) &&
-      !item.identifier.toLowerCase().includes(text)
+      !item.identifier.toLowerCase().includes(text) &&
+      // A former identifier that names this work item (ADR 0114).
+      item.alias?.toLowerCase() !== text
     )
       return false;
   }

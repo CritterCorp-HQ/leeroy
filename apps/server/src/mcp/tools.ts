@@ -221,12 +221,10 @@ async function workItemId({ call }: ToolContext, ref: string): Promise<string> {
   if (isUuid(wanted)) return wanted.toLowerCase();
   if (!/^[A-Za-z0-9]+-\d+$/.test(wanted))
     throw new ToolError(`"${ref}" is neither a work item identifier (like HL-42) nor an id.`);
-  // The search leaves archived work items out unless asked for them; an identifier finds both.
-  const find = (query: Record<string, string>) => call<Item[]>("GET", "/work-items", { query });
-  const isWanted = (h: Item) => h.identifier.toLowerCase() === wanted.toLowerCase();
-  const hit =
-    (await find({ q: wanted })).find(isWanted) ??
-    (await find({ q: wanted, archived: "true" })).find(isWanted);
+  // Also resolves former identifiers and finds archived work items (ADR 0114).
+  const [hit] = await call<{ id: string }[]>("POST", "/work-item-references", {
+    body: { identifiers: [wanted.toUpperCase()] },
+  });
   if (!hit)
     throw new ToolError(`not_found: no work item ${wanted} (or it is outside the token's scope).`);
   return hit.id;

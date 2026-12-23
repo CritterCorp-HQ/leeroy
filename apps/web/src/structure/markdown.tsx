@@ -5,18 +5,66 @@
  */
 import { Box, Tabs, Text, Textarea, Typography } from "@mantine/core";
 import { useTranslation } from "react-i18next";
-import Markdown from "react-markdown";
+import Markdown, { type Options } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { useWorkspaceId } from "../routes/workspaces.tsx";
+import { remarkWorkItemReferences, WorkItemReference } from "../work-items/references.tsx";
 
-export function MarkdownText({ children }: { children: string }) {
+export function MarkdownText({
+  children,
+  references = false,
+}: {
+  children: string;
+  /**
+   * Link work item identifiers (ADR 0114). Only for signed-in members of a workspace; off by
+   * default, so a public page can't inherit it by accident.
+   */
+  references?: boolean;
+}) {
+  return references ? (
+    <LinkedMarkdown>{children}</LinkedMarkdown>
+  ) : (
+    <Rendered plugins={[remarkGfm]}>{children}</Rendered>
+  );
+}
+
+function LinkedMarkdown({ children }: { children: string }) {
+  const workspaceId = useWorkspaceId();
+  return (
+    <Rendered
+      plugins={[
+        remarkGfm,
+        [remarkWorkItemReferences, { origin: window.location.origin, workspaceId }],
+      ]}
+    >
+      {children}
+    </Rendered>
+  );
+}
+
+function Rendered({
+  children,
+  plugins,
+}: {
+  children: string;
+  plugins: NonNullable<Options["remarkPlugins"]>;
+}) {
   return (
     <Typography>
       <Markdown
-        remarkPlugins={[remarkGfm]}
+        remarkPlugins={plugins}
         components={{
           a: ({ node: _node, ...props }) => (
             <a {...props} target="_blank" rel="noopener noreferrer nofollow" />
           ),
+          span: ({ node: _node, children, ...props }) => {
+            const target = (props as { "data-work-item"?: string })["data-work-item"];
+            return target ? (
+              <WorkItemReference target={target}>{children}</WorkItemReference>
+            ) : (
+              <span {...props}>{children}</span>
+            );
+          },
         }}
       >
         {children}
@@ -38,6 +86,7 @@ export function MarkdownEditor({
   required,
   error,
   warning,
+  references = false,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -52,6 +101,8 @@ export function MarkdownEditor({
   error?: string | undefined;
   /** An orange hint, e.g. "required field missing" on an existing work item. */
   warning?: string | undefined;
+  /** As `MarkdownText`: link work items in the preview. */
+  references?: boolean;
 }) {
   const { t } = useTranslation();
   return (
@@ -94,7 +145,7 @@ export function MarkdownEditor({
         </Tabs.Panel>
         <Tabs.Panel value="preview" pt="xs" mih={minRows * 24}>
           {value.trim() ? (
-            <MarkdownText>{value}</MarkdownText>
+            <MarkdownText references={references}>{value}</MarkdownText>
           ) : (
             <Text c="dimmed" size="sm">
               {t("markdown.empty")}

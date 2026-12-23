@@ -14,6 +14,7 @@ import {
   Alert,
   Anchor,
   Badge,
+  Box,
   Button,
   Grid,
   Group,
@@ -46,7 +47,7 @@ import { isAssignableMilestone, MilestoneLink, useMilestones } from "../mileston
 import { notify } from "../notify.tsx";
 import { ProjectIcon, useProjects } from "../projects/shared.tsx";
 import { useWorkspaceId } from "../routes/workspaces.tsx";
-import { MarkdownEditor } from "../structure/markdown.tsx";
+import { MarkdownEditor, MarkdownText } from "../structure/markdown.tsx";
 import { LabelPicker } from "../structure/pickers.tsx";
 import {
   type Area,
@@ -357,15 +358,29 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
                 }}
               />
             )}
-            {shows("description") && (
+            {shows("description") && readOnly && (
+              <Box>
+                <Text size="sm" fw={500} mb={4}>
+                  {t("workItems.description")}
+                </Text>
+                {description.trim() ? (
+                  <MarkdownText references>{description}</MarkdownText>
+                ) : (
+                  <Text size="sm" c="dimmed">
+                    {t("markdown.empty")}
+                  </Text>
+                )}
+              </Box>
+            )}
+            {shows("description") && !readOnly && (
               <MarkdownEditor
+                references
                 quiet
                 label={t("workItems.description")}
                 value={description}
                 onChange={setDescription}
                 onBlur={saveDescription}
                 maxLength={MAX_WORK_ITEM_DESCRIPTION_LENGTH}
-                disabled={readOnly}
                 required={rules?.description === "required"}
                 warning={
                   missing.includes("description") && description.trim() === ""
