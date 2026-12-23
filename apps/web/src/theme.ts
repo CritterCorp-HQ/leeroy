@@ -4,7 +4,9 @@ import {
   Badge,
   Button,
   CloseButton,
+  Drawer,
   Input,
+  Modal,
   mergeThemeOverrides,
   NavLink,
   Select,
@@ -19,8 +21,16 @@ const input = brand.components?.Input;
 const badge = brand.components?.Badge;
 export const quietBorder = "1px solid var(--quiet-stroke, var(--mantine-color-gray-4))";
 
+/**
+ * The scroll lock behind an overlay would also swallow pinch gestures, leaving somebody who is
+ * zoomed in no way back out.
+ */
+const overlayDefaults = { removeScrollProps: { allowPinchZoom: true } };
+
 export const theme = mergeThemeOverrides(brand, {
   components: {
+    Modal: Modal.extend({ defaultProps: overlayDefaults }),
+    Drawer: Drawer.extend({ defaultProps: overlayDefaults }),
     NavLink: NavLink.extend({
       classNames: { root: classes.navigation },
     }),

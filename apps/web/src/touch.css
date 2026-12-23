@@ -1,0 +1,9 @@
+/*
+ * iOS zooms into a focused field whose text is smaller than 16px and stays zoomed. Larger fields
+ * keep their size; `:root` outranks Mantine's own class selector.
+ */
+@media (pointer: coarse) {
+  :root :is(input, textarea, select, [contenteditable="true"]) {
+    font-size: max(16px, var(--input-fz, var(--mantine-font-size-sm)));
+  }
+}
