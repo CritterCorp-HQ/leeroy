@@ -369,6 +369,7 @@ export function ConnectionDialog({
         <AiOptionsFields
           modes={GITHUB_DUPLICATE_MODES}
           intro={t("github.aiIntro")}
+          hintsLabel={t("github.aiHints")}
           value={draft}
           offered={classifyOffered}
           onChange={(patch) => setDraft((d) => ({ ...d, ...patch }))}

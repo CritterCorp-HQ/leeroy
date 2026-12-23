@@ -610,7 +610,9 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
             )}
             <Text size="xs" c="dimmed" mt="sm">
               {t("workItems.createdBy", {
-                name: members.data?.find((m) => m.userId === item.createdBy)?.name ?? "–",
+                name:
+                  members.data?.find((m) => m.userId === item.createdBy)?.name ??
+                  (item.createdBy === null && item.github ? "GitHub" : "–"),
                 date: date(item.createdAt),
               })}
             </Text>

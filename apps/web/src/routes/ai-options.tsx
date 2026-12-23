@@ -29,6 +29,7 @@ export function AiOptionsFields<Mode extends DuplicateMode>({
   value,
   offered,
   intro,
+  hintsLabel,
   onChange,
 }: {
   /** The duplicate modes this target can use. */
@@ -37,6 +38,7 @@ export function AiOptionsFields<Mode extends DuplicateMode>({
   /** What the type and target allow the AI to set. */
   offered: Record<(typeof CLASSIFY)[number], boolean>;
   intro?: string;
+  hintsLabel?: string;
   onChange: (patch: Partial<AiOptions<Mode>>) => void;
 }) {
   const { t } = useTranslation();
@@ -90,7 +92,7 @@ export function AiOptionsFields<Mode extends DuplicateMode>({
         />
       ))}
       <Textarea
-        label={t("intakes.ai.hints")}
+        label={hintsLabel ?? t("intakes.ai.hints")}
         description={t("intakes.ai.hintsHint")}
         autosize
         minRows={2}
