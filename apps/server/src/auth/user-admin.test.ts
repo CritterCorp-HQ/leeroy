@@ -144,8 +144,6 @@ describe("disabling a user", () => {
     expect((await bob.get("/me")).status).toBe(401);
     expect((await bob.get("/workspaces")).status).toBe(401);
     expect((await bob.get("/account/sessions")).status).toBe(401);
-    expect((await bob.get("/auth/get-session")).status).toBe(200);
-    expect(await (await bob.get("/auth/get-session")).json()).toBeNull();
     expect(await database.db.select().from(sessions).where(eq(sessions.userId, bobId))).toEqual([]);
     // Olga is untouched.
     expect((await owner.get("/me")).status).toBe(200);

@@ -104,6 +104,9 @@ docs/                you are here
 
 From the template ([ADR 0007](adr/0007-authentication-with-better-auth.md)):
 
+- **better-auth's endpoints** under `/api/auth/*`: only the ones the web app calls answer
+  (`AUTH_PATHS` in `auth/auth.ts`), the rest are 404, so a new better-auth version adds nothing
+  unnoticed. A new call from the web app needs an entry there.
 - **Authentication**: better-auth (email + password, optional TOTP second factor, cookie sessions
   in PostgreSQL) under
   `/api/auth/*`. The first account becomes the instance owner; afterwards sign-up needs an

@@ -22,7 +22,8 @@ budgets when their last owner goes.
   session row's `id`, an opaque value that authenticates nothing (the cookie carries a different,
   secret `token`). There is no user id in any URL: every statement filters by `id` **and** the
   signed-in user, so another user's session answers 404 and can't be listed or ended. better-auth's
-  own `/api/auth/list-sessions` returns the secret tokens; it is blocked.
+  own `/api/auth/list-sessions` returns the secret tokens; it is blocked. (Since LR-31 every better-auth
+  endpoint the web app doesn't call is: allow-list `AUTH_PATHS` in `auth/auth.ts`.)
 - **Lifetime.** Idle timeout stays at **7 days** (sliding; `last active` is refreshed at most once
   per hour, so the list is accurate to the hour). New: an **absolute maximum of 30 days** since
   sign-in, however busy the session is. better-auth has no such limit, so it is checked in

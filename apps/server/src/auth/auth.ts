@@ -60,6 +60,25 @@ const signInEmail = (ctx: { path: string; body?: unknown }) => {
   return typeof email === "string" && email.trim() !== "" ? email : undefined;
 };
 
+/**
+ * The better-auth endpoints reachable over HTTP: the ones the web app calls. Everything else
+ * answers 404, so that neither an endpoint we don't use (`update-user` stores names of any length,
+ * `list-sessions` shows session tokens) nor one a new better-auth version adds is open unnoticed.
+ */
+export const AUTH_PATHS: ReadonlySet<string> = new Set([
+  "/sign-up/email",
+  "/sign-in/email",
+  "/sign-out",
+  "/change-password",
+  "/two-factor/enable",
+  "/two-factor/disable",
+  "/two-factor/verify-totp",
+  "/two-factor/verify-backup-code",
+  "/two-factor/generate-backup-codes",
+]);
+
+export const MAX_USER_NAME_LENGTH = 100;
+
 /** Endpoints that set a new password, and the body field that carries it. */
 const NEW_PASSWORD_FIELD: Record<string, string> = {
   "/sign-up/email": "password",
@@ -147,18 +166,19 @@ function buildAuth(
     },
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
-        if (
-          ctx.path === "/update-user" &&
-          (ctx.body as { image?: unknown } | undefined)?.image !== undefined
-        ) {
-          throw new APIError("BAD_REQUEST", {
-            message: "Use account settings to change your profile picture.",
-          });
-        }
-        // better-auth's own session list contains the secret tokens; ours (`/api/account/sessions`)
-        // doesn't, so the built-in one is not reachable (ADR 0024).
-        if (ctx.path === "/list-sessions") {
+        // `ctx.request` is set for HTTP only; our own `auth.api` calls go through.
+        if (ctx.request && !AUTH_PATHS.has(ctx.path)) {
           throw new APIError("NOT_FOUND", { message: "Not found" });
+        }
+        if (ctx.path === "/sign-up/email") {
+          const name = (ctx.body as { name?: unknown } | undefined)?.name;
+          const length = typeof name === "string" ? name.trim().length : 0;
+          if (length === 0 || length > MAX_USER_NAME_LENGTH) {
+            throw new APIError("BAD_REQUEST", {
+              code: "INVALID_NAME",
+              message: `The name must be 1–${MAX_USER_NAME_LENGTH} characters.`,
+            });
+          }
         }
         // better-auth's own endpoints (change password, two-factor settings, get-session, ...)
         // read sessions themselves. Make them see what `requireSession` sees: no session of a
@@ -229,7 +249,8 @@ function buildAuth(
       },
       user: {
         create: {
-          before: async (user) => {
+          before: async (input) => {
+            const user = { ...input, name: input.name.trim() };
             const [{ n } = { n: 0 }] = await db.select({ n: count() }).from(users);
             if (n === 0) {
               // Two simultaneous first sign-ups both get here; the unique index

@@ -178,8 +178,8 @@ describe("revoking sessions", () => {
     expect(await list(laptop)).toHaveLength(2);
     expect((await laptop.get("/me")).status).toBe(200);
 
-    // better-auth's token-based revoke can't be pointed at foreign sessions without a token.
-    await bob.post("/auth/revoke-session", { token: "not-a-real-token" });
+    // better-auth's token-based revoke isn't reachable at all.
+    expect((await bob.post("/auth/revoke-session", { token: "x" })).status).toBe(404);
     expect(await list(laptop)).toHaveLength(2);
     expect(await list(bob)).toHaveLength(1);
   });
@@ -200,7 +200,11 @@ describe("session lifetime", () => {
       .where(eq(sessions.userAgent, "Safari/19 (iPhone)"));
 
     // better-auth's own endpoints don't honour it either.
-    expect(await (await phone.get("/auth/get-session")).json()).toBeNull();
+    const change = {
+      currentPassword: "correct horse battery",
+      newPassword: "another long password",
+    };
+    expect((await phone.post("/auth/change-password", change)).status).toBe(401);
     expect((await phone.get("/me")).status).toBe(401);
     expect((await laptop.get("/me")).status).toBe(200);
     // And the dead session is gone.

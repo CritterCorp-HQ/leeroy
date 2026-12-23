@@ -11,7 +11,7 @@ import { activityRoutes } from "./activity/routes.ts";
 import { type AiClient, createAiClient } from "./ai/client.ts";
 import { aiRoutes } from "./ai/routes.ts";
 import { apiTokenRoutes } from "./api-tokens/routes.ts";
-import type { Auth } from "./auth/auth.ts";
+import { type Auth, MAX_USER_NAME_LENGTH } from "./auth/auth.ts";
 import { avatarRoutes } from "./auth/avatars.ts";
 import { acceptInvitation, findOpenInvitation } from "./auth/invitations.ts";
 import { type ApiAccess, authMiddleware, type SessionEnv } from "./auth/middleware.ts";
@@ -72,7 +72,7 @@ export interface AppDeps {
 export const MAX_API_BODY_BYTES = 1024 * 1024;
 
 const signUpViaInvitation = z.object({
-  name: z.string().trim().min(1).max(100),
+  name: z.string().trim().min(1).max(MAX_USER_NAME_LENGTH),
   email: z.email(),
   password: z.string().min(8).max(128),
 });
