@@ -220,7 +220,10 @@ export async function presentEntries(
 
 type CommentRow = typeof comments.$inferSelect;
 
-/** The API shape of comments; items in system comments' parameters are resolved like entries'. */
+/**
+ * The API shape of comments; items in system comments' parameters are resolved like entries'.
+ * API tokens don't get the e-mail address a system comment quotes (intake repeat report, LR-41).
+ */
 export async function presentComments(
   db: Pick<Database, "select">,
   workspaceId: string,
@@ -228,6 +231,7 @@ export async function presentComments(
   userId: string,
   rows: CommentRow[],
   viewerId?: string,
+  forToken = false,
 ) {
   const snapshotsOfParams = (row: CommentRow) =>
     Object.values(row.params ?? {}).flatMap((value) => {
@@ -258,6 +262,7 @@ export async function presentComments(
             params: Object.fromEntries(
               Object.entries(row.params ?? {}).map(([name, value]) => {
                 const item = (value as { item?: unknown } | null)?.item;
+                if (forToken && name === "email") return [name, ""];
                 return [name, isSnapshot(item) ? { item: resolve(item) } : value];
               }),
             ),
@@ -381,6 +386,7 @@ export function activityRoutes({
             c.get("user").id,
             page.flatMap((p) => ("comment" in p ? [p.comment] : [])),
             c.get("token") ? undefined : c.get("user").id,
+            c.get("token") !== undefined,
           ),
         ]);
         const byId = new Map<string, unknown>(

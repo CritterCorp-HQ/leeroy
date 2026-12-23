@@ -62,6 +62,10 @@ token" ([activity](../domain/activity.md#api)). `GET /members` answers a token w
 for a viewer's token; the same route answers a signed-in session with the e-mail address too (the
 UI needs it). Changing or removing members stays for sessions.
 
+Tokens get no e-mail address of an intake submitter either: `origin.submitterEmail` is `null` and
+the `email` parameter of the repeat-report system comment in the timeline is empty, so the MCP
+tools don't pass it on.
+
 Archiving (`POST /work-items/:id/archive`) and restoring (`…/restore`) a work item need
 `work_items:write`; only completed or cancelled work items can be archived (409 `not_archivable`).
 Archived work items are left out of `GET /work-items` unless `archived=true` is given (then only
