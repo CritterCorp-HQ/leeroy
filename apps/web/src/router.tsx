@@ -42,6 +42,7 @@ import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { Footer } from "./footer.tsx";
 import { LanguageMenu, LanguageSubMenu } from "./language-menu.tsx";
+import { MilestonePage } from "./milestones/milestone-page.tsx";
 import { ProjectPage } from "./projects/project-page.tsx";
 import { ProjectsPage } from "./projects/projects-page.tsx";
 import { queryClient } from "./query-client.ts";
@@ -483,6 +484,14 @@ const projectRoute = createRoute({
     return <ProjectPage key={projectId} projectId={projectId} />;
   },
 });
+const milestoneRoute = createRoute({
+  getParentRoute: () => workspaceRoute,
+  path: "/milestones/$milestoneId",
+  component: function Milestone() {
+    const { milestoneId } = milestoneRoute.useParams();
+    return <MilestonePage key={milestoneId} milestoneId={milestoneId} />;
+  },
+});
 const typesRoute = createRoute({
   getParentRoute: () => workspaceRoute,
   path: "/types",
@@ -580,6 +589,8 @@ const workItemRoute = createRoute({
                   })
             }
           />
+        ) : "milestoneId" in peek ? (
+          <MilestonePage milestoneId={peek.milestoneId} />
         ) : "projectId" in peek ? (
           <ProjectPage projectId={peek.projectId} />
         ) : (
@@ -634,6 +645,7 @@ export const router = createRouter({
         subAreaRoute,
         projectsRoute,
         projectRoute,
+        milestoneRoute,
         allItemsRoute,
         viewRoute,
         workItemRoute,
@@ -660,6 +672,7 @@ declare module "@tanstack/history" {
     peek?:
       | { areaId: string; subAreaId?: string }
       | { projectId: string }
+      | { milestoneId: string }
       | { view: { viewId?: string; search: ViewSearch } };
   }
 }

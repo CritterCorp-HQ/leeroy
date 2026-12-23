@@ -18,6 +18,7 @@ attribute are alternatives (OR). An empty filter matches every work item. `null`
 | `areaIds`       | Areas                                                                    |
 | `subAreaIds`    | Sub-areas, `null` = no sub-area                                          |
 | `projectIds`    | Projects, `null` = no project                                            |
+| `milestoneIds`  | Milestones, `null` = no milestone                                        |
 | `typeIds`       | Types                                                                    |
 | `statusIds`     | Statuses (of any type)                                                   |
 | `statusGroups`  | `backlog`, `unstarted`, `started`, `completed`, `cancelled`              |
@@ -47,13 +48,13 @@ nothing.
 
 ## Display
 
-| Option            | Values                                                                                                      | Default        |
-| ----------------- | ----------------------------------------------------------------------------------------------------------- | -------------- |
-| `layout`          | `list`, `board`                                                                                             | `list`         |
-| `groupBy`         | `status_group`, `status`, `priority`, `assignee`, `area`, `sub_area`, `project`, `type`, `none` (list only) | `status_group` |
-| `orderBy`         | `priority`, `due_date`, `start_date`, `created_at`, `updated_at`, `weight`, `title`                         | `priority`     |
-| `subItems`        | `flat`, `nested` (list only), `hidden`                                                                      | `flat`         |
-| `showEmptyGroups` | `true`/`false`                                                                                              | `true`         |
+| Option            | Values                                                                                                                   | Default        |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------ | -------------- |
+| `layout`          | `list`, `board`                                                                                                          | `list`         |
+| `groupBy`         | `status_group`, `status`, `priority`, `assignee`, `area`, `sub_area`, `project`, `milestone`, `type`, `none` (list only) | `status_group` |
+| `orderBy`         | `priority`, `due_date`, `start_date`, `created_at`, `updated_at`, `weight`, `title`                                      | `priority`     |
+| `subItems`        | `flat`, `nested` (list only), `hidden`                                                                                   | `flat`         |
+| `showEmptyGroups` | `true`/`false`                                                                                                           | `true`         |
 
 - **Grouping by status** across types: statuses with the same name and group share a group or
   column ("In Progress" of task and epic), ordered by status group. Only statuses of the types

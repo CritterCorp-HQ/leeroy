@@ -129,7 +129,11 @@ export function ProgressBar({
 export const todayDate = () => new Intl.DateTimeFormat("sv-SE").format(new Date());
 
 /** A project's dates; a target date in the past is red while the project isn't over. */
-export function ProjectDates({ project }: { project: Project }) {
+export function ProjectDates({
+  project,
+}: {
+  project: Pick<Project, "startDate" | "targetDate" | "status">;
+}) {
   const { t } = useTranslation();
   const { calendarDate } = useFormat();
   if (!project.startDate && !project.targetDate) return null;

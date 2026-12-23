@@ -22,6 +22,7 @@ import type { Database } from "../db/client.ts";
 import {
   areas,
   labels,
+  milestones,
   projects,
   statuses,
   subAreas,
@@ -133,6 +134,16 @@ export function viewRoutes({
               .select({ id: projects.id })
               .from(projects)
               .where(and(eq(projects.workspaceId, workspaceId), inArray(projects.id, ids))),
+          ),
+      ],
+      [
+        "milestoneIds",
+        () =>
+          countIn(refs.milestoneIds, (ids) =>
+            db
+              .select({ id: milestones.id })
+              .from(milestones)
+              .where(and(eq(milestones.workspaceId, workspaceId), inArray(milestones.id, ids))),
           ),
       ],
       [

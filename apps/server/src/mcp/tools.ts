@@ -4,12 +4,27 @@
  * routes a tool calls (`routes`) is what `tools/list` derives its claim filter from; the routes
  * themselves still decide, so a tool called without its claim is refused there.
  */
-import { COLOR_NAMES, PRIORITIES, RELATION_VIEWS, STATUS_GROUPS } from "@leeroy/core";
+import {
+  COLOR_NAMES,
+  PRIORITIES,
+  PROJECT_STATUSES,
+  projectProgress,
+  RELATION_VIEWS,
+  STATUS_GROUPS,
+} from "@leeroy/core";
 import { z } from "zod";
 import { calendarDate } from "../lib/schemas.ts";
 import { isUuid } from "../lib/uuid.ts";
 import { type InternalCall, ToolError } from "./client.ts";
-import { type Area, idOrName, type Lookup, matches, pickOne, type WorkItemType } from "./lookup.ts";
+import {
+  type Area,
+  idOrName,
+  type Lookup,
+  type Milestone,
+  matches,
+  pickOne,
+  type WorkItemType,
+} from "./lookup.ts";
 import { presentComment, presentTimelineEntry, type TimelineEntry } from "./timeline.ts";
 
 export interface ToolContext {
@@ -63,6 +78,7 @@ interface Item {
   areaId: string;
   subAreaId: string | null;
   projectId: string | null;
+  milestoneId: string | null;
   priority: string;
   assigneeId: string | null;
   weightStepId: string | null;
@@ -85,13 +101,14 @@ interface Item {
 
 /** Names for the ids of work items; left out where the token can't read them. */
 async function namer({ lookup }: ToolContext) {
-  const [areas, projects, types, labels, assignees, scales] = await Promise.all([
+  const [areas, projects, types, labels, assignees, scales, milestones] = await Promise.all([
     lookup.optional(() => lookup.allAreas()),
     lookup.optional(() => lookup.projects()),
     lookup.optional(() => lookup.types()),
     lookup.optional(() => lookup.labels()),
     lookup.optional(() => lookup.assignees()),
     lookup.optional(() => lookup.scales()),
+    lookup.optional(() => lookup.milestones()),
   ]);
   const subAreas = new Map((areas ?? []).flatMap((a) => a.subAreas.map((s) => [s.id, s.name])));
   const statuses = new Map((types ?? []).flatMap((t) => t.statuses.map((s) => [s.id, s])));
@@ -99,6 +116,7 @@ async function namer({ lookup }: ToolContext) {
     new Map((list ?? []).map((x) => [x.id, x.name]));
   const typeNames = name(types);
   const projectNames = name(projects);
+  const milestoneNames = name(milestones);
   const labelNames = name(labels);
   const assigneeNames = name(assignees);
 
@@ -142,6 +160,7 @@ async function namer({ lookup }: ToolContext) {
     area: { id: item.areaId, key: item.identifier.slice(0, item.identifier.lastIndexOf("-")) },
     subArea: ref(item.subAreaId, subAreas),
     project: ref(item.projectId, projectNames),
+    milestone: ref(item.milestoneId, milestoneNames),
     priority: item.priority,
     assignee: ref(item.assigneeId, assigneeNames),
     weight: weightOf(item),
@@ -230,6 +249,7 @@ const findInput = z.object({
     .optional()
     .describe("Sub-area name or id; without `area` in every area"),
   project: many(z.string()).optional().describe("Project name or id"),
+  milestone: many(z.string()).optional().describe('Milestone name or id, or "none"'),
   type: many(z.string()).optional().describe("Type name or id"),
   status: many(z.string())
     .optional()
@@ -283,6 +303,14 @@ async function buildFilter(args: z.infer<typeof findInput>, context: ToolContext
   if (args.project !== undefined) {
     const projects = [...(await lookup.projects()), ...(await lookup.projects(true))];
     filter.projectIds = asList(args.project).flatMap((p) => allMatching("project", p, projects));
+  }
+  if (args.milestone !== undefined) {
+    const wanted = asList(args.milestone).filter((m) => m.trim().toLowerCase() !== "none");
+    const all = wanted.every(idOrName) ? [] : await lookup.milestones();
+    const milestones = all.filter((m) => !areaIds || areaIds.includes(m.areaId));
+    filter.milestoneIds = asList(args.milestone).flatMap((m) =>
+      m.trim().toLowerCase() === "none" ? [null] : allMatching("milestone", m, milestones),
+    );
   }
   let typeIds: string[] | undefined;
   if (args.type !== undefined) {
@@ -438,6 +466,10 @@ const createInput = z.object({
   ...fields,
   subArea: z.string().optional().describe("Sub-area name or id, of the area"),
   project: z.string().optional().describe("Project name or id"),
+  milestone: z
+    .string()
+    .optional()
+    .describe("Milestone of the area (or of the sub-area), by name or id"),
   assignee: z.string().optional().describe("Member name or id (owners and editors only)"),
   weight: z.string().optional().describe("Step of the type's weight scale, by label or id"),
   labels: z.array(z.string()).max(100).optional().describe("Label names or ids; they must exist"),
@@ -480,6 +512,8 @@ const createWorkItem: Tool = {
     if (args.subArea !== undefined)
       body.subAreaId = (await lookup.subArea(areaId, args.subArea)).id;
     if (args.project !== undefined) body.projectId = (await lookup.project(args.project)).id;
+    if (args.milestone !== undefined)
+      body.milestoneId = await milestoneId(context, args.milestone, areaId);
     if (args.assignee !== undefined) body.assigneeId = await lookup.assignee(args.assignee);
     if (args.weight !== undefined)
       body.weightStepId = await resolveWeight(context, target, args.weight);
@@ -489,6 +523,10 @@ const createWorkItem: Tool = {
     return (await namer(context)).written(created);
   },
 };
+
+async function milestoneId({ lookup }: ToolContext, value: string, areaId: string) {
+  return idOrName(value) ? value.trim().toLowerCase() : (await lookup.milestone(value, areaId)).id;
+}
 
 async function labelIds({ lookup }: ToolContext, values: string[]) {
   if (values.every(idOrName)) return values.map((v) => v.toLowerCase());
@@ -503,6 +541,9 @@ const updateInput = z.object({
   ...fields,
   subArea: nullableString.describe("Sub-area name or id of the (new) area; null removes"),
   project: nullableString.describe("Project name or id; null removes"),
+  milestone: nullableString.describe(
+    "Milestone of the (new) area or sub-area, by name or id; null removes. Leaving its area or sub-area removes it anyway",
+  ),
   assignee: nullableString.describe("Member name or id; null removes"),
   startDate: calendarDate.nullable().optional().describe("null removes"),
   dueDate: calendarDate.nullable().optional().describe("null removes"),
@@ -556,6 +597,9 @@ const updateWorkItem: Tool = {
         args.subArea === null ? null : (await lookup.subArea(areaId, args.subArea)).id;
     if (args.project !== undefined)
       body.projectId = args.project === null ? null : (await lookup.project(args.project)).id;
+    if (args.milestone !== undefined)
+      body.milestoneId =
+        args.milestone === null ? null : await milestoneId(context, args.milestone, areaId);
     if (args.assignee !== undefined)
       body.assigneeId = args.assignee === null ? null : await lookup.assignee(args.assignee);
     if (args.weight !== undefined)
@@ -808,6 +852,122 @@ const listTypes: Tool = {
   },
 };
 
+// --- milestones ----------------------------------------------------------------------------------
+
+async function presentMilestones({ lookup }: ToolContext, milestones: readonly Milestone[]) {
+  const areas = (await lookup.optional(() => lookup.allAreas())) ?? [];
+  return milestones.map((m) => {
+    const area = areas.find((a) => a.id === m.areaId);
+    const subArea = area?.subAreas.find((s) => s.id === m.subAreaId);
+    return {
+      id: m.id,
+      name: m.name,
+      area: { id: m.areaId, ...(area && { key: area.key }) },
+      subArea: m.subAreaId && { id: m.subAreaId, ...(subArea && { name: subArea.name }) },
+      status: m.status,
+      startDate: m.startDate,
+      targetDate: m.targetDate,
+      description: m.description,
+      progress: projectProgress(m.counts),
+      archived: m.archivedAt !== null,
+    };
+  });
+}
+
+const listMilestones: Tool = {
+  name: "list_milestones",
+  description:
+    "List the milestones: goals within one area or sub-area that group work items, with their progress (done of total; cancelled work items don't count). " +
+    "A milestone of an area takes work items of the area and its sub-areas, one of a sub-area only that sub-area's.",
+  input: z.object({
+    area: z.string().optional().describe("Area key (like HL), name or id"),
+    includeArchived: z.boolean().optional().describe("Also archived milestones"),
+  }),
+  readOnly: true,
+  routes: ["GET /workspaces/:workspaceId/milestones"],
+  async run(args: { area?: string; includeArchived?: boolean }, context) {
+    const areaId = args.area === undefined ? undefined : await context.lookup.areaId(args.area);
+    const found = (await context.lookup.milestones()).filter(
+      (m) =>
+        (areaId === undefined || m.areaId === areaId) &&
+        (args.includeArchived === true || m.archivedAt === null),
+    );
+    return { milestones: await presentMilestones(context, found) };
+  },
+};
+
+const milestoneFields = {
+  description: z.string().optional().describe("Markdown description"),
+  status: z.enum(PROJECT_STATUSES).optional().describe("Set by hand; progress never changes it"),
+};
+
+const createMilestoneInput = z.object({
+  area: z.string().describe("Area key (like HL), name or id"),
+  subArea: z
+    .string()
+    .optional()
+    .describe("Sub-area name or id; without it the milestone is the whole area's. Fixed later"),
+  name: z.string().describe("1–80 characters, unique within the area"),
+  ...milestoneFields,
+  startDate: calendarDate.optional(),
+  targetDate: calendarDate.optional(),
+});
+
+const createMilestone: Tool = {
+  name: "create_milestone",
+  description:
+    "Create a milestone on an area or sub-area. Its area and sub-area can't be changed afterwards. Put work items into it with update_work_item.",
+  input: createMilestoneInput,
+  readOnly: false,
+  routes: ["POST /workspaces/:workspaceId/milestones"],
+  async run(args: z.infer<typeof createMilestoneInput>, context) {
+    const { lookup } = context;
+    const { area, subArea, ...rest } = args;
+    const areaId = await lookup.areaId(area);
+    const subAreaId =
+      subArea === undefined
+        ? undefined
+        : idOrName(subArea)
+          ? subArea.trim().toLowerCase()
+          : (await lookup.subArea(areaId, subArea)).id;
+    const created = await context.call<Milestone>("POST", "/milestones", {
+      body: { ...rest, areaId, ...(subAreaId && { subAreaId }) },
+    });
+    return (await presentMilestones(context, [created]))[0];
+  },
+};
+
+const updateMilestoneInput = z.object({
+  milestone: z.string().describe("Milestone name or id"),
+  area: z
+    .string()
+    .optional()
+    .describe("Area of the milestone, when several areas have one of this name"),
+  name: z.string().optional(),
+  ...milestoneFields,
+  startDate: calendarDate.nullable().optional().describe("null removes"),
+  targetDate: calendarDate.nullable().optional().describe("null removes"),
+});
+
+const updateMilestone: Tool = {
+  name: "update_milestone",
+  description:
+    "Change fields of a milestone; only the fields you give change. Setting a status never changes work items. Archiving and deleting are done in the app.",
+  input: updateMilestoneInput,
+  readOnly: false,
+  routes: ["PATCH /workspaces/:workspaceId/milestones/:milestoneId"],
+  async run(args: z.infer<typeof updateMilestoneInput>, context) {
+    const { milestone, area, ...body } = args;
+    const areaId = area === undefined ? undefined : await context.lookup.areaId(area);
+    const id = idOrName(milestone)
+      ? milestone.trim().toLowerCase()
+      : (await context.lookup.milestone(milestone, areaId)).id;
+    if (Object.keys(body).length === 0) throw new ToolError("Nothing to change: give a field.");
+    const updated = await context.call<Milestone>("PATCH", `/milestones/${id}`, { body });
+    return (await presentMilestones(context, [updated]))[0];
+  },
+};
+
 // --- comments, activity, members -----------------------------------------------------------------
 
 interface Timeline {
@@ -928,6 +1088,9 @@ const listMembers: Tool = {
 export const TOOLS: readonly Tool[] = [
   listStructure,
   listTypes,
+  listMilestones,
+  createMilestone,
+  updateMilestone,
   findWorkItems,
   getWorkItem,
   createWorkItem,

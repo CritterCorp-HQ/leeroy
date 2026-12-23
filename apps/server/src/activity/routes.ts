@@ -197,6 +197,9 @@ export async function presentEntries(
         item: isSnapshot(relation.item) ? resolve(relation.item) : null,
       };
     }
+    // A milestone of an area outside the token's scope isn't named.
+    if (entry.field === "milestone")
+      return inScope(scope, (raw as { areaId: string }).areaId) ? raw : null;
     return raw;
   };
   return entries.map((entry) => ({

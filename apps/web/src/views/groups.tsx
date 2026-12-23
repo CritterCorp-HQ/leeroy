@@ -242,6 +242,32 @@ function candidates(
           always: true,
           dropPatch: null,
         });
+    case "milestone":
+      // Names are unique within an area only, so each is named with its area.
+      return ref.milestones
+        .map((milestone) => {
+          const area = ref.allAreas.find((a) => a.id === milestone.areaId);
+          const name = area ? `${area.name} › ${milestone.name}` : milestone.name;
+          const archived = milestone.archivedAt !== null || milestone.readOnly;
+          return {
+            key: milestone.id,
+            name,
+            title: label(
+              area ? <AreaIcon area={area} size={16} /> : null,
+              milestone.archivedAt ? t("projects.archivedMark", { name }) : name,
+              archived,
+            ),
+            always: !archived && (filter.areaIds?.includes(milestone.areaId) ?? true),
+            dropPatch: null,
+          };
+        })
+        .concat({
+          key: NO_GROUP,
+          name: t("views.noMilestone"),
+          title: label(null, t("views.noMilestone"), true),
+          always: true,
+          dropPatch: null,
+        });
     case "type":
       return relevantTypes(filter, ref, present).map((type) => ({
         key: type.id,

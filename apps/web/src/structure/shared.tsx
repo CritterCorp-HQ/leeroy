@@ -183,6 +183,15 @@ export const queryKeys = {
     "project",
     projectId,
   ],
+  milestones: (workspaceId: string) => ["workspaces", workspaceId, "milestones"],
+  milestoneItems: (workspaceId: string, milestoneId: string, archived = false) => [
+    "workspaces",
+    workspaceId,
+    "work-items",
+    "milestone",
+    milestoneId,
+    archived,
+  ],
   item: (workspaceId: string, itemId: string) => ["workspaces", workspaceId, "work-items", itemId],
 };
 
@@ -194,6 +203,7 @@ export const invalidateStructure = (queryClient: QueryClient, workspaceId: strin
     queryClient.invalidateQueries({ queryKey: ["workspaces", workspaceId, "work-items"] }),
     queryClient.invalidateQueries({ queryKey: ["workspaces", workspaceId, "labels"] }),
     queryClient.invalidateQueries({ queryKey: ["workspaces", workspaceId, "projects"] }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.milestones(workspaceId) }),
     invalidateConfig(queryClient, workspaceId),
   ]);
 

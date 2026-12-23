@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
+import { useMilestones } from "../milestones/shared.tsx";
 import { useWorkspaceId } from "../routes/workspaces.tsx";
 import { ok, queryKeys, useAccess } from "../structure/shared.tsx";
 import { QuickCreateInput, useQuickDialog } from "./quick-create.tsx";
@@ -55,7 +56,10 @@ function Content({
 }) {
   const { t } = useTranslation();
   const workspaceId = useWorkspaceId();
-  const { areaId, subAreaId, projectId, workItemId } = useParams({ strict: false }) as {
+  const { areaId, subAreaId, projectId, milestoneId, workItemId } = useParams({
+    strict: false,
+  }) as {
+    milestoneId?: string;
     areaId?: string;
     subAreaId?: string;
     projectId?: string;
@@ -74,11 +78,19 @@ function Content({
     enabled: workItemId !== undefined,
   });
 
+  const milestones = useMilestones();
+  const milestone = milestones.data?.find((m) => m.id === milestoneId);
+
   return (
     <QuickCreateInput
       global
-      loading={item.isLoading}
-      place={{ areaId: areaId ?? item.data?.areaId, subAreaId, projectId }}
+      loading={item.isLoading || (milestoneId !== undefined && milestones.isPending)}
+      place={{
+        areaId: areaId ?? milestone?.areaId ?? item.data?.areaId,
+        subAreaId: subAreaId ?? milestone?.subAreaId ?? undefined,
+        projectId,
+        milestoneId,
+      }}
       onOpenDialog={onOpenDialog}
     />
   );

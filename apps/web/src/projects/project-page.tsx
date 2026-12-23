@@ -307,7 +307,11 @@ export function ProjectPage({ projectId }: { projectId: string }) {
             opened={creating}
             onClose={() => setCreating(false)}
           />
-          <AddExistingModal project={data} opened={adding} onClose={() => setAdding(false)} />
+          <AddExistingModal
+            target={{ kind: "project", id: data.id, name: data.name }}
+            opened={adding}
+            onClose={() => setAdding(false)}
+          />
         </>
       )}
       {editing && <ProjectDialog project={data} opened onClose={() => setEditing(false)} />}

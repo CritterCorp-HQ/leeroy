@@ -90,6 +90,43 @@ finished ones behind "n done", quick create per group, **C** with the project pr
 existing" (search by title or identifier) and "Remove from project". Work items of archived areas
 are hidden behind a hint.
 
+## Milestones
+
+A **milestone** groups work items of one area or sub-area towards a goal, like a release
+([ADR 0113](../adr/0113-milestones.md)). It is defined by its content, not by a period.
+
+- **Belongs to** exactly one area or one sub-area, chosen on creation and fixed afterwards. An
+  area milestone takes work items of the area and all its sub-areas, a sub-area milestone only
+  those of its sub-area (`milestoneAccepts` in `packages/core`); the server rejects anything else.
+- **A work item** is in at most one milestone (`work_items.milestone_id`), independently of its
+  project. Parent and child don't inherit it.
+- **Fields:** name (required, ≤ 80 characters, unique within the whole area case-insensitively,
+  sub-areas and archived milestones included; a conflict is a 409), description (Markdown),
+  optional start and target date (target ≥ start). No emoji or color.
+- **Status:** the six project statuses, set by hand only.
+- **Progress:** "x of y done" by number of work items, y = all except cancelled. Archived
+  completed work items keep counting (`milestoneCounts`), unlike for projects.
+- **Leaving the scope:** a work item moving to another area, or out of its milestone's sub-area,
+  loses the milestone. The UI announces it, the activity records it.
+- **Sub-area deleted:** its milestones become milestones of the area and keep their work items.
+  **Area deleted:** its milestones are deleted with it.
+- **Archive:** any status, any time, reversible. An archived milestone can't be newly assigned;
+  work items keep it, marked as archived. **Delete** is permanent and keeps the work items.
+- **Area or sub-area archived:** its milestones are read-only and can't be newly assigned.
+- **Completing** (completed or cancelled) with open work items: the app offers to keep them
+  (preselected), take them out, or move them to another milestone that takes all of them. The API
+  sets the status without asking.
+- **Roles:** owners and editors create, edit, archive, restore and delete; viewers read.
+
+### Screens
+
+Area and sub-area pages have a section above the list with the open milestones; completed,
+cancelled and archived ones are collapsed. The area page shows its sub-areas' milestones too, a
+sub-area page also the area's. Nothing in the sidebar. The milestone page
+`/workspaces/:id/milestones/:milestoneId` shows status, dates, description and progress, then the
+work items by status group as on the area page, with quick entry (milestone preset, also for
+**C** and **Q**), "Add existing", "Remove from milestone" and a collapsed group "n archived".
+
 ## API
 
 Project routes are listed below the area routes.
@@ -104,10 +141,14 @@ Session only; tokens come with the API issue. All under `/api/workspaces/:worksp
 | `PATCH/DELETE /areas/:areaId/sub-areas/:subAreaId`     | edit, archive / delete                                 |
 | `PUT /area-order`, `PUT /areas/:areaId/sub-area-order` | `{ ids }` in the caller's order                        |
 
+| `GET/POST /milestones` (`?areaId=`, `?archived=true\|all`) | list (with progress counts) / create |
+| `GET/PATCH/DELETE /milestones/:milestoneId` | one milestone; archive and restore via `PATCH { archived }` |
+| `POST /milestones/:milestoneId/open-work-items` | `{ action: "remove" }` or `{ action: "move", targetId }`; needs `work_items:write` |
+| `PATCH /work-items/:id { milestoneId \| null }` | put into / take out of a milestone |
 | `GET/POST /projects` (`?archived=true`) | list (with counts per status group) / create |
 | `GET/PATCH/DELETE /projects/:projectId` | one project (counts per area); archive via `PATCH` |
 | `PATCH /work-items/:id { projectId \| null }` | put into / take out of a project |
-| `GET /work-items?areaId=…` or `?projectId=…` or `?q=…` | list by area or project; `q` searches (≤ 20 hits) |
+| `GET /work-items?areaId=…` or `?projectId=…`, `?milestoneId=…` or `?q=…` | list by area or project; `q` searches (≤ 20 hits) |
 
 Claim names for tokens (ADR 0103): `structure:read`, `structure:write`. For the API issue: reading
 projects needs `structure:read`; creating, changing, archiving and deleting them needs

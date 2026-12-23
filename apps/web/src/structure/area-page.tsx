@@ -17,6 +17,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
+import { MilestoneSection } from "../milestones/section.tsx";
 import { useWorkspaceId } from "../routes/workspaces.tsx";
 import { CreateWorkItemModal } from "../work-items/create-modal.tsx";
 import listClasses from "../work-items/list.module.css";
@@ -194,6 +195,8 @@ export function AreaPage({
           </Collapse>
         </Stack>
       )}
+
+      <MilestoneSection area={data} subAreaId={subAreaId} />
 
       <WorkItemList area={data} {...(subAreaId && { subAreaId })} />
 

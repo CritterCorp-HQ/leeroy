@@ -1,4 +1,7 @@
-/** "Add existing": search work items of the workspace by title or identifier and put them in. */
+/**
+ * "Add existing": search work items by title or identifier and put them in a project (from the
+ * whole workspace) or a milestone (from its area or sub-area).
+ */
 import { Button, Group, Loader, Modal, Paper, Stack, Text, TextInput } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
 import { IconSearch } from "@tabler/icons-react";
@@ -6,17 +9,22 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
+import { useMilestones } from "../milestones/shared.tsx";
 import { useWorkspaceId } from "../routes/workspaces.tsx";
 import { ok, TypeIcon, useWorkItemTypes } from "../structure/shared.tsx";
 import { useUpdateWorkItem } from "../work-items/mutations.ts";
-import { type Project, useProjects } from "./shared.tsx";
+import { useProjects } from "./shared.tsx";
+
+export type AddTarget =
+  | { kind: "project"; id: string; name: string }
+  | { kind: "milestone"; id: string; name: string; areaId: string; subAreaId: string | null };
 
 export function AddExistingModal({
-  project,
+  target,
   opened,
   onClose,
 }: {
-  project: Pick<Project, "id" | "name">;
+  target: AddTarget;
   opened: boolean;
   onClose: () => void;
 }) {
@@ -27,35 +35,51 @@ export function AddExistingModal({
       onClose={onClose}
       size="lg"
       keepMounted={false}
-      title={<Text fw={600}>{t("projects.addExistingTitle", { name: project.name })}</Text>}
+      title={<Text fw={600}>{t("projects.addExistingTitle", { name: target.name })}</Text>}
     >
-      <Search project={project} />
+      <Search target={target} />
     </Modal>
   );
 }
 
-function Search({ project }: { project: Pick<Project, "id" | "name"> }) {
+function Search({ target }: { target: AddTarget }) {
   const { t } = useTranslation();
   const workspaceId = useWorkspaceId();
   const types = useWorkItemTypes();
   const projects = useProjects(false);
+  const milestones = useMilestones();
   const update = useUpdateWorkItem();
   const [term, setTerm] = useState("");
   const [debounced] = useDebouncedValue(term.trim(), 250);
   const hits = useQuery({
-    queryKey: ["workspaces", workspaceId, "work-items", "search", debounced],
+    queryKey: [
+      "workspaces",
+      workspaceId,
+      "work-items",
+      "search",
+      debounced,
+      target.kind === "milestone" ? target.id : null,
+    ],
     enabled: debounced !== "",
     queryFn: async () =>
       ok(
         await api.workspaces[":workspaceId"]["work-items"].$get({
           param: { workspaceId },
-          query: { q: debounced },
+          query: {
+            q: debounced,
+            // A milestone only takes work items of its area (and sub-area).
+            ...(target.kind === "milestone" && { areaId: target.areaId }),
+            ...(target.kind === "milestone" && target.subAreaId && { subAreaId: target.subAreaId }),
+          },
         }),
         t,
       ),
   });
   const typeById = new Map((types.data ?? []).map((x) => [x.id, x]));
-  const projectName = (id: string) => projects.data?.find((p) => p.id === id)?.name ?? "…";
+  const field = target.kind === "project" ? "projectId" : "milestoneId";
+  const nameOf = (id: string) =>
+    (target.kind === "project" ? projects.data : milestones.data)?.find((x) => x.id === id)?.name ??
+    "…";
 
   return (
     <Stack gap="md">
@@ -82,7 +106,8 @@ function Search({ project }: { project: Pick<Project, "id" | "name"> }) {
         <Paper withBorder radius="md">
           {hits.data.map((item, index) => {
             const type = typeById.get(item.typeId);
-            const inThis = item.projectId === project.id;
+            const current = item[field];
+            const inThis = current === target.id;
             return (
               <Group
                 key={item.id}
@@ -103,22 +128,24 @@ function Search({ project }: { project: Pick<Project, "id" | "name"> }) {
                   <Text size="sm" truncate>
                     {item.title}
                   </Text>
-                  {item.projectId && !inThis && (
+                  {current && !inThis && (
                     <Text size="xs" c="dimmed" truncate>
-                      {t("projects.inOtherProject", { name: projectName(item.projectId) })}
+                      {t("projects.inOtherProject", { name: nameOf(current) })}
                     </Text>
                   )}
                 </Stack>
                 {inThis ? (
                   <Text size="xs" c="dimmed">
-                    {t("projects.inThisProject")}
+                    {target.kind === "project"
+                      ? t("projects.inThisProject")
+                      : t("milestones.inThisMilestone")}
                   </Text>
                 ) : (
                   <Button
                     size="compact-sm"
                     variant="default"
                     loading={update.isPending && update.variables?.id === item.id}
-                    onClick={() => update.mutate({ id: item.id, patch: { projectId: project.id } })}
+                    onClick={() => update.mutate({ id: item.id, patch: { [field]: target.id } })}
                   >
                     {t("projects.add")}
                   </Button>

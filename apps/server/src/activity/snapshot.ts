@@ -5,6 +5,7 @@ import type { Database } from "../db/client.ts";
 import {
   areas,
   labels,
+  milestones,
   projects,
   statuses,
   subAreas,
@@ -71,6 +72,9 @@ export async function takeSnapshots(
         subAreaName: subAreas.name,
         projectId: projects.id,
         projectName: projects.name,
+        milestoneId: milestones.id,
+        milestoneName: milestones.name,
+        milestoneAreaId: milestones.areaId,
         typeId: workItemTypes.id,
         typeName: workItemTypes.name,
         statusId: statuses.id,
@@ -90,6 +94,7 @@ export async function takeSnapshots(
       .innerJoin(statuses, eq(statuses.id, workItems.statusId))
       .leftJoin(subAreas, eq(subAreas.id, workItems.subAreaId))
       .leftJoin(projects, eq(projects.id, workItems.projectId))
+      .leftJoin(milestones, eq(milestones.id, workItems.milestoneId))
       .leftJoin(users, eq(users.id, workItems.assigneeId))
       .leftJoin(weightSteps, eq(weightSteps.id, workItems.weightStepId))
       .leftJoin(parent, eq(parent.id, workItems.parentId))
@@ -141,6 +146,11 @@ export async function takeSnapshots(
       },
       subArea: named({ id: row.subAreaId, name: row.subAreaName }),
       project: named({ id: row.projectId, name: row.projectName }),
+      // With its area, so a token limited to areas isn't told names from elsewhere.
+      milestone:
+        row.milestoneId !== null && row.milestoneName !== null
+          ? { id: row.milestoneId, name: row.milestoneName, areaId: row.milestoneAreaId ?? "" }
+          : null,
       type: { id: row.typeId, name: row.typeName },
       status: { id: row.statusId, name: row.statusName },
       priority: row.priority,

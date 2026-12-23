@@ -33,6 +33,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { useFormat } from "../i18n/format.ts";
+import { isAssignableMilestone, useMilestones } from "../milestones/shared.tsx";
 import { notify } from "../notify.tsx";
 import { useProjects } from "../projects/shared.tsx";
 import { useWorkspaceId } from "../routes/workspaces.tsx";
@@ -53,6 +54,7 @@ export interface QuickPlace {
   areaId?: string | undefined;
   subAreaId?: string | undefined;
   projectId?: string | undefined;
+  milestoneId?: string | undefined;
   /** In an area list: the status group typed in. */
   statusGroup?: StatusGroup | undefined;
 }
@@ -64,8 +66,10 @@ function useQuickCatalog() {
   const members = useMembers();
   const labels = useLabels();
   const projects = useProjects();
+  const milestones = useMilestones();
   return useMemo((): QuickCatalog | undefined => {
     if (!areas.data || !types.data || !members.data || !labels.data || !projects.data) return;
+    if (!milestones.data) return;
     return {
       types: types.data,
       areas: areas.data.map((area) => ({
@@ -81,8 +85,9 @@ function useQuickCatalog() {
         .map((m) => ({ id: m.userId, name: m.name })),
       labels: labels.data,
       projects: projects.data,
+      milestones: milestones.data.filter(isAssignableMilestone),
     };
-  }, [areas.data, types.data, members.data, labels.data, projects.data]);
+  }, [areas.data, types.data, members.data, labels.data, projects.data, milestones.data]);
 }
 
 const today = () => {
@@ -138,6 +143,7 @@ export function QuickCreateInput({
     areaId: place.areaId,
     subAreaId: place.subAreaId,
     projectId: place.projectId,
+    milestoneId: place.milestoneId,
     lastAreaId: readLastArea(workspaceId),
     today: today(),
   };
@@ -187,6 +193,7 @@ export function QuickCreateInput({
       ...(parsed.typeId && { typeId: parsed.typeId }),
       ...(statusId && { statusId }),
       ...(parsed.projectId && { projectId: parsed.projectId }),
+      ...(parsed.milestoneId && { milestoneId: parsed.milestoneId }),
       ...(parsed.assigneeId && { assigneeId: parsed.assigneeId }),
       ...(parsed.priority && { priority: parsed.priority }),
       ...(parsed.labelIds.length > 0 && { labelIds: parsed.labelIds }),
@@ -396,6 +403,7 @@ function Preview({
   const subArea = area?.subAreas.find((s) => s.id === result.subAreaId);
   const type = catalog.types.find((x) => x.id === result.typeId);
   const project = catalog.projects.find((p) => p.id === result.projectId);
+  const milestone = catalog.milestones.find((m) => m.id === result.milestoneId);
   const member = members.data?.find((m) => m.userId === result.assigneeId);
   const labels = catalog.labels.filter((l) => result.labelIds.includes(l.id));
   const issues = result.tokens.filter((x) => x.reason);
@@ -436,6 +444,7 @@ function Preview({
           </Badge>
         ))}
         {typed.has("project") && project && <Badge {...chip}>+{project.name}</Badge>}
+        {typed.has("milestone") && milestone && <Badge {...chip}>%{milestone.name}</Badge>}
         {result.dueDate && (
           <Badge {...chip} leftSection={<IconCalendarEvent size={14} />}>
             {calendarDate(result.dueDate)}

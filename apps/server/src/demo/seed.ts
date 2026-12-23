@@ -304,6 +304,18 @@ export async function seedStructure({
   }
   log(`${areaIds.size} areas`);
 
+  const milestoneIds = new Map<string, string>();
+  for (const { area, subArea, start, target, ...fields } of workspace.milestones ?? []) {
+    const made = await call<{ id: string }>(client, "POST", `${base}/milestones`, {
+      ...fields,
+      areaId: areaIds.get(area),
+      ...(subArea && { subAreaId: subAreaIds.get(`${area}/${subArea}`) }),
+      ...(start && { startDate: start }),
+      ...(target && { targetDate: target }),
+    });
+    milestoneIds.set(`${area}/${fields.name}`, made.id);
+  }
+
   const itemIds = new Map<string, string>();
   for (const item of workspace.workItems ?? []) {
     const type = types.find((t) => t.name === (item.type ?? "Task"));
@@ -322,6 +334,7 @@ export async function seedStructure({
       ...(status && { statusId: status.id }),
       ...(item.subArea && { subAreaId: subAreaIds.get(`${item.area}/${item.subArea}`) }),
       ...(item.project && { projectId: projectIds.get(item.project) }),
+      ...(item.milestone && { milestoneId: milestoneIds.get(`${item.area}/${item.milestone}`) }),
       ...(item.assignee && { assigneeId: users[item.assignee] }),
       ...(item.priority && { priority: item.priority }),
       ...(weight && { weightStepId: weight.id }),

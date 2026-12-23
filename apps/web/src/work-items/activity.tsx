@@ -224,6 +224,7 @@ const FIELDS = [
   "assignee",
   "weight",
   "project",
+  "milestone",
   "subArea",
   "area",
 ] as const;

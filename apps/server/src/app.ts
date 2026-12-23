@@ -29,6 +29,7 @@ import type { SecretBox } from "./lib/secret-box.ts";
 import { SlidingWindowLimiter } from "./lib/sliding-window.ts";
 import { jsonBody } from "./lib/validate.ts";
 import { mcpRoutes } from "./mcp/routes.ts";
+import { milestoneRoutes } from "./milestones/routes.ts";
 import { apiOperations, openApiDocument } from "./openapi.ts";
 import { projectRoutes } from "./projects/routes.ts";
 import { structureRoutes } from "./structure/routes.ts";
@@ -134,6 +135,7 @@ export function createApi({
     .route("/workspaces", workspaceRoutes({ db, appUrl, singlePerson, mw }))
     .route("/workspaces", structureRoutes({ db, mw }))
     .route("/workspaces", projectRoutes({ db, mw }))
+    .route("/workspaces", milestoneRoutes({ db, mw }))
     .route("/workspaces", workItemRoutes({ db, mw, ...(today && { today }) }))
     .route("/workspaces", typeRoutes({ db, mw }))
     .route("/workspaces", weightRoutes({ db, mw }))

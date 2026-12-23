@@ -118,6 +118,7 @@ export interface WorkItemFilter {
   areaIds?: string[];
   subAreaIds?: (string | null)[];
   projectIds?: (string | null)[];
+  milestoneIds?: (string | null)[];
   typeIds?: string[];
   statusIds?: string[];
   statusGroups?: StatusGroup[];
@@ -153,6 +154,7 @@ export const FILTER_KEYS = [
   "areaIds",
   "subAreaIds",
   "projectIds",
+  "milestoneIds",
   "typeIds",
   "statusIds",
   "statusGroups",
@@ -181,6 +183,7 @@ export interface FilterableItem {
   areaId: string;
   subAreaId: string | null;
   projectId: string | null;
+  milestoneId: string | null;
   typeId: string;
   statusId: string;
   statusGroup: StatusGroup;
@@ -229,6 +232,7 @@ export function matchesFilter(
   if (!oneOf(filter.areaIds, item.areaId)) return false;
   if (!oneOf(filter.subAreaIds, item.subAreaId)) return false;
   if (!oneOf(filter.projectIds, item.projectId)) return false;
+  if (!oneOf(filter.milestoneIds, item.milestoneId)) return false;
   if (!oneOf(filter.typeIds, item.typeId)) return false;
   if (!oneOf(filter.statusIds, item.statusId)) return false;
   if (!oneOf(filter.statusGroups, item.statusGroup)) return false;
@@ -287,6 +291,7 @@ export function filterReferences(filter: WorkItemFilter) {
     areaIds: ids(filter.areaIds),
     subAreaIds: ids(filter.subAreaIds),
     projectIds: ids(filter.projectIds),
+    milestoneIds: ids(filter.milestoneIds),
     typeIds: ids(filter.typeIds),
     statusIds: ids(filter.statusIds),
     assigneeIds: ids(filter.assigneeIds).filter((id) => id !== ME),
@@ -367,6 +372,7 @@ export function parseFilter(value: unknown): ParseResult<WorkItemFilter> {
         break;
       case "subAreaIds":
       case "projectIds":
+      case "milestoneIds":
       case "assigneeIds":
       case "labelIds":
       case "weightStepIds":
@@ -417,6 +423,7 @@ export const GROUP_BYS = [
   "area",
   "sub_area",
   "project",
+  "milestone",
   "type",
   "none",
 ] as const;
@@ -506,6 +513,7 @@ export interface GroupableItem {
   areaId: string;
   subAreaId: string | null;
   projectId: string | null;
+  milestoneId: string | null;
   typeId: string;
 }
 
@@ -530,6 +538,8 @@ export function groupKeyOf(
       return item.subAreaId ?? NO_GROUP;
     case "project":
       return item.projectId ?? NO_GROUP;
+    case "milestone":
+      return item.milestoneId ?? NO_GROUP;
     case "type":
       return item.typeId;
     case "none":

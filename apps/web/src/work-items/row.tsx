@@ -1,4 +1,4 @@
-/** One work item as a row of a list (area page, project page). */
+/** One work item as a row of a list (area, project and milestone page). */
 import { addDays } from "@leeroy/core";
 import { ActionIcon, Box, Group, Menu, Text, useMantineTheme } from "@mantine/core";
 import { useMediaQuery } from "@mantine/hooks";
@@ -37,6 +37,7 @@ export function WorkItemRow({
   depth = 0,
   onOpen,
   onRemoveFromProject,
+  onRemoveFromMilestone,
 }: {
   item: WorkItem;
   subAreas?: SubArea[];
@@ -48,6 +49,8 @@ export function WorkItemRow({
   onOpen: () => void;
   /** Set on the project page for owners and editors: "Remove from project" in the row menu. */
   onRemoveFromProject?: (() => void) | undefined;
+  /** The same on a milestone page: "Remove from milestone". */
+  onRemoveFromMilestone?: (() => void) | undefined;
 }) {
   const { t } = useTranslation();
   const { calendarDate } = useFormat();
@@ -218,7 +221,7 @@ export function WorkItemRow({
           />
         </>
       )}
-      {onRemoveFromProject && (
+      {(onRemoveFromProject || onRemoveFromMilestone) && (
         <Menu position="bottom-end" withinPortal>
           <Menu.Target>
             <ActionIcon
@@ -232,9 +235,16 @@ export function WorkItemRow({
             </ActionIcon>
           </Menu.Target>
           <Menu.Dropdown>
-            <Menu.Item leftSection={<IconX size={14} />} onClick={onRemoveFromProject}>
-              {t("projects.removeFromProject")}
-            </Menu.Item>
+            {onRemoveFromProject && (
+              <Menu.Item leftSection={<IconX size={14} />} onClick={onRemoveFromProject}>
+                {t("projects.removeFromProject")}
+              </Menu.Item>
+            )}
+            {onRemoveFromMilestone && (
+              <Menu.Item leftSection={<IconX size={14} />} onClick={onRemoveFromMilestone}>
+                {t("milestones.removeFromMilestone")}
+              </Menu.Item>
+            )}
             <Menu.Item
               leftSection={<IconArchive size={14} />}
               disabled={!archivable}

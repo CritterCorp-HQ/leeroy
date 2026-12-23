@@ -30,8 +30,17 @@ export const SUMMARIES: Record<string, string> = {
   "GET /workspaces/:workspaceId/projects/:projectId": "Read a project with its progress",
   "PATCH /workspaces/:workspaceId/projects/:projectId": "Change, archive or restore a project",
   "DELETE /workspaces/:workspaceId/projects/:projectId": "Delete a project",
+  "GET /workspaces/:workspaceId/milestones":
+    "List the milestones with their progress (`archived=true` for the archived ones, `all` for both)",
+  "POST /workspaces/:workspaceId/milestones": "Create a milestone on an area or sub-area",
+  "GET /workspaces/:workspaceId/milestones/:milestoneId": "Read a milestone with its progress",
+  "PATCH /workspaces/:workspaceId/milestones/:milestoneId":
+    "Change, archive or restore a milestone",
+  "DELETE /workspaces/:workspaceId/milestones/:milestoneId": "Delete a milestone",
+  "POST /workspaces/:workspaceId/milestones/:milestoneId/open-work-items":
+    "Take the open work items out of a milestone or move them to another one",
   "GET /workspaces/:workspaceId/work-items":
-    "List, search or filter work items (by area, project, `filter` or saved `viewId`; `archived=true` for the archived ones)",
+    "List, search or filter work items (by area, project, milestone, `filter` or saved `viewId`; `archived=true` for the archived ones)",
   "POST /workspaces/:workspaceId/work-items": "Create a work item",
   "GET /workspaces/:workspaceId/work-items/:workItemId":
     "Read a work item with parent, children and relations",

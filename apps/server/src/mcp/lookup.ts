@@ -29,6 +29,18 @@ export interface Project {
   status: string;
   archivedAt: string | null;
 }
+export interface Milestone {
+  id: string;
+  areaId: string;
+  subAreaId: string | null;
+  name: string;
+  description: string;
+  status: string;
+  startDate: string | null;
+  targetDate: string | null;
+  archivedAt: string | null;
+  counts: Record<"backlog" | "unstarted" | "started" | "completed" | "cancelled", number>;
+}
 export interface Scale {
   id: string;
   name: string;
@@ -119,6 +131,11 @@ export class Lookup {
     this.#once(`projects:${archived}`, () =>
       this.#call<Project[]>("GET", "/projects", { query: archived ? { archived: "true" } : {} }),
     );
+  /** `structure:read`. Archived ones too: names are unique across both. */
+  milestones = () =>
+    this.#once("milestones", () =>
+      this.#call<Milestone[]>("GET", "/milestones", { query: { archived: "all" } }),
+    );
   /** `config:read` (whole-workspace tokens only). */
   types = () => this.#once("types", () => this.#call<WorkItemType[]>("GET", "/work-item-types"));
   scales = () => this.#once("scales", () => this.#call<Scale[]>("GET", "/weight-scales"));
@@ -180,6 +197,16 @@ export class Lookup {
   async project(value: string): Promise<Project> {
     const [active, archived] = await Promise.all([this.projects(), this.projects(true)]);
     return pickOne("project", value, [...active, ...archived]);
+  }
+
+  /** The milestone `value`; with `areaId`, of that area (names are unique within one). */
+  async milestone(value: string, areaId?: string): Promise<Milestone> {
+    const all = await this.milestones();
+    return pickOne(
+      "milestone",
+      value,
+      areaId === undefined ? all : all.filter((m) => m.areaId === areaId),
+    );
   }
 
   async label(value: string): Promise<Label> {

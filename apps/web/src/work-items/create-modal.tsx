@@ -3,6 +3,7 @@ import {
   type Attribute,
   isDateOrderValid,
   MAX_WORK_ITEM_DESCRIPTION_LENGTH,
+  milestoneAccepts,
   missingRequired,
   normalizeTitle,
   PRIORITIES,
@@ -24,6 +25,7 @@ import {
 import { IconAlertTriangle } from "@tabler/icons-react";
 import { type KeyboardEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { isAssignableMilestone, useMilestones } from "../milestones/shared.tsx";
 import { notify } from "../notify.tsx";
 import { useProjects } from "../projects/shared.tsx";
 import { MarkdownEditor } from "../structure/markdown.tsx";
@@ -48,6 +50,7 @@ export interface InitialValues {
   areaId?: string;
   subAreaId?: string;
   projectId?: string;
+  milestoneId?: string;
   assigneeId?: string;
   priority?: Priority;
   labelIds?: string[];
@@ -68,6 +71,7 @@ export function CreateWorkItemModal({
   area,
   subAreaId,
   projectId,
+  milestoneId,
   parent,
   initial,
   opened,
@@ -79,6 +83,8 @@ export function CreateWorkItemModal({
   subAreaId?: string | undefined;
   /** Preset on a project page. */
   projectId?: string | undefined;
+  /** Preset on a milestone page. */
+  milestoneId?: string | undefined;
   /** Preset when creating a sub-work item. */
   parent?: ParentRef | undefined;
   opened: boolean;
@@ -107,6 +113,7 @@ export function CreateWorkItemModal({
         area={area}
         subAreaId={subAreaId}
         projectId={projectId}
+        milestoneId={milestoneId}
         parent={parent}
         initial={initial}
         onClose={onClose}
@@ -119,6 +126,7 @@ function CreateForm({
   area: presetArea,
   subAreaId: presetSubArea,
   projectId: presetProject,
+  milestoneId: presetMilestone,
   parent: presetParent,
   initial,
   onClose,
@@ -127,6 +135,7 @@ function CreateForm({
   area: Area | undefined;
   subAreaId: string | undefined;
   projectId: string | undefined;
+  milestoneId: string | undefined;
   parent: ParentRef | undefined;
   onClose: () => void;
 }) {
@@ -137,6 +146,10 @@ function CreateForm({
   const area = presetArea ?? areas.data?.find((a) => a.id === areaId);
   const [projectId, setProjectId] = useState<string | null>(
     initial?.projectId ?? presetProject ?? null,
+  );
+  const milestones = useMilestones();
+  const [milestoneId, setMilestoneId] = useState<string | null>(
+    initial?.milestoneId ?? presetMilestone ?? null,
   );
   const types = useWorkItemTypes();
   const scales = useWeightScales();
@@ -173,6 +186,12 @@ function CreateForm({
   const [parent, setParent] = useState<ParentRef | null>(presetParent ?? null);
   const [pickingParent, setPickingParent] = useState(false);
 
+  // Only those that take a work item at the chosen place; a choice that no longer fits is dropped.
+  const fitting = (milestones.data ?? []).filter(
+    (m) => area && isAssignableMilestone(m) && milestoneAccepts(m, { areaId: area.id, subAreaId }),
+  );
+  const milestone = fitting.find((m) => m.id === milestoneId);
+
   const datesOk = isDateOrderValid(startDate || null, dueDate || null);
   // Required attributes without a value are marked; the dialog opened from quick create shows them at once.
   const missing = rules
@@ -202,6 +221,7 @@ function CreateForm({
       {
         areaId: area.id,
         projectId,
+        milestoneId: milestone?.id ?? null,
         title,
         ...(shows("description") && { description }),
         typeId: type.id,
@@ -292,6 +312,13 @@ function CreateForm({
               data={(projects.data ?? []).map((p) => ({ value: p.id, label: p.name }))}
               value={projectId}
               onChange={setProjectId}
+            />
+            <Select
+              label={t("workItems.milestone")}
+              clearable
+              data={fitting.map((m) => ({ value: m.id, label: m.name }))}
+              value={milestone?.id ?? null}
+              onChange={setMilestoneId}
             />
             <Select
               label={t("workItems.type")}
