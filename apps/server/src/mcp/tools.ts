@@ -46,6 +46,14 @@ interface LabelRow {
 }
 
 interface Item {
+  github?: {
+    repository: string;
+    number: number;
+    url: string;
+    authorLogin: string;
+    state: "open" | "closed";
+    gone: "deleted" | "transferred" | null;
+  } | null;
   id: string;
   identifier: string;
   title: string;
@@ -155,6 +163,7 @@ async function namer({ lookup }: ToolContext) {
   const full = (item: Item) => ({
     ...compact(item),
     description: item.description,
+    ...(item.github && { github: item.github }),
     parent: item.parent ? brief(item.parent) : null,
     children: (item.children ?? []).map(brief),
     relations: (item.relations ?? []).map((r) => ({ kind: r.kind, item: brief(r.item) })),
@@ -813,7 +822,7 @@ const MAX_TIMELINE_PAGES = 25;
 const listComments: Tool = {
   name: "list_comments",
   description:
-    'List the comments of a work item, oldest first: id, author ("via API token …" when written through a token, with the kind in brackets for intake, AI or system), createdAt, editedAt (if edited) and the Markdown body. ' +
+    'List the comments of a work item, oldest first: id, author ("via API token …" when written through a token, with the kind in brackets for intake, AI, system or GitHub), createdAt, editedAt (if edited) and the Markdown body. ' +
     "System comments (written by Leeroy itself) have `system` (message key and parameters) instead of a body.",
   input: itemInput,
   readOnly: true,

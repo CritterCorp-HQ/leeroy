@@ -19,6 +19,7 @@ import { sessionRoutes, userAdminRoutes } from "./auth/routes.ts";
 import { tokenRateLimiter } from "./auth/tokens.ts";
 import type { Database } from "./db/client.ts";
 import { users, workspaceMembers, workspaces } from "./db/schema.ts";
+import { githubRoutes } from "./github/routes.ts";
 import { publicIntakeRoutes } from "./intake/public.ts";
 import { intakeRoutes } from "./intake/routes.ts";
 import { clientIpMiddleware, type TrustedProxies, trustedProxies } from "./lib/client-ip.ts";
@@ -140,6 +141,7 @@ export function createApi({
     .route("/workspaces", activityRoutes({ db, mw }))
     .route("/workspaces", aiRoutes({ db, secrets, ai, mw }))
     .route("/workspaces", intakeRoutes({ db, secrets, ai, sourceLimiter, mw }))
+    .route("/workspaces", githubRoutes({ db, secrets, fetch, mw }))
     .route("/workspaces", viewRoutes({ db, mw }))
     .route("/workspaces", apiTokenRoutes({ db, mw }));
 

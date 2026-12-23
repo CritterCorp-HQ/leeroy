@@ -1,6 +1,8 @@
 /** The navigation of a workspace (sidebar, a drawer on phones): the app's screens, then management. */
 import { Box, Divider, NavLink, Stack, Text, Title } from "@mantine/core";
 import {
+  IconAlertTriangle,
+  IconBrandGithub,
   IconCategory,
   IconHome,
   IconInbox,
@@ -18,6 +20,8 @@ import { ProjectNav } from "../projects/project-nav.tsx";
 import { useSinglePerson } from "../session.ts";
 import { AreaNav } from "../structure/area-nav.tsx";
 import { ViewNav } from "../views/view-nav.tsx";
+import { useGitHubAccesses } from "./github.tsx";
+import { useCurrentWorkspace } from "./workspaces.tsx";
 
 type Section =
   | "areas"
@@ -26,12 +30,16 @@ type Section =
   | "weight-scales"
   | "members"
   | "intakes"
+  | "github"
   | "api-tokens"
   | "settings";
 
 export function WorkspaceNav({ workspaceId, name }: { workspaceId: string; name: string }) {
   const { t } = useTranslation();
   const singlePerson = useSinglePerson();
+  // A token GitHub rejects is a notice for owners (ADR 0112).
+  const isOwner = useCurrentWorkspace()?.role === "owner";
+  const rejected = useGitHubAccesses(isOwner).data?.some((access) => access.rejectedAt);
   // Subscribes to navigation; reading `router.state` directly wouldn't re-render the links.
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const base = `/workspaces/${workspaceId}`;
@@ -43,6 +51,7 @@ export function WorkspaceNav({ workspaceId, name }: { workspaceId: string; name:
     icon: ReactNode,
     to: "/workspaces/$workspaceId" | `/workspaces/$workspaceId/${Section}`,
     active: boolean,
+    warning?: string,
   ) => (
     <NavLink
       renderRoot={(props) => (
@@ -50,6 +59,11 @@ export function WorkspaceNav({ workspaceId, name }: { workspaceId: string; name:
       )}
       label={label}
       leftSection={icon}
+      rightSection={
+        warning && (
+          <IconAlertTriangle size={16} color="var(--mantine-color-danger-8)" aria-label={warning} />
+        )
+      }
       active={active}
       style={{ borderRadius: "var(--mantine-radius-sm)" }}
     />
@@ -102,6 +116,13 @@ export function WorkspaceNav({ workspaceId, name }: { workspaceId: string; name:
           icon(IconInbox),
           "/workspaces/$workspaceId/intakes",
           isActive("intakes"),
+        )}
+        {link(
+          t("workspace.github"),
+          icon(IconBrandGithub),
+          "/workspaces/$workspaceId/github",
+          isActive("github"),
+          rejected ? t("github.access.rejectedBadge") : undefined,
         )}
         {!singlePerson &&
           link(

@@ -662,8 +662,8 @@ export const jobs = pgTable(
 
 // --- Activity (ADR 0108, docs/domain/activity.md) ----------------------------------------------
 
-/** Who acted: a workspace member (UI or token), an intake, the AI, or the system (LR-4). */
-export const actorKind = pgEnum("actor_kind", ["member", "intake", "ai", "system"]);
+/** Who acted: a workspace member (UI or token), an intake, the AI, the system or GitHub. */
+export const actorKind = pgEnum("actor_kind", ["member", "intake", "ai", "system", "github"]);
 
 /**
  * One entry of a work item's activity: a field change (`from`/`to` hold ids plus snapshots of the
@@ -841,4 +841,100 @@ export const intakeSubmissions = pgTable(
     processedAt: timestamp({ withTimezone: true }),
   },
   (t) => [index().on(t.intakeId, t.createdAt), index().on(t.workspaceId, t.status)],
+);
+
+// --- GitHub connection (ADR 0112, docs/domain/github.md) ------------------------------------------
+
+/** A named access to GitHub: a personal access token, shared by the connections that use it. */
+export const githubAccesses = pgTable(
+  "github_accesses",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    name: text().notNull(),
+    /** The token sealed with `APP_SECRET` (`SecretBox`); never returned. */
+    tokenCipher: text().notNull(),
+    /** Set while GitHub rejects the token; owners see a notice. */
+    rejectedAt: timestamp({ withTimezone: true }),
+    /** GitHub's rate limit: no requests with this token before this time. */
+    waitUntil: timestamp({ withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex("github_accesses_workspace_name").on(t.workspaceId, sql`lower(${t.name})`)],
+);
+
+/** One repository whose issues become work items of one area (or sub-area). */
+export const githubConnections = pgTable(
+  "github_connections",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    accessId: uuid()
+      .notNull()
+      .references(() => githubAccesses.id),
+    /** GitHub's id of the repository: it survives renames. */
+    repoId: text().notNull(),
+    /** `owner/name`, as of the last sync. */
+    repository: text().notNull(),
+    areaId: uuid()
+      .notNull()
+      .references(() => areas.id, { onDelete: "cascade" }),
+    subAreaId: uuid().references(() => subAreas.id, { onDelete: "cascade" }),
+    typeId: uuid()
+      .notNull()
+      .references(() => workItemTypes.id),
+    /** The status of imported and reopened issues. */
+    statusId: uuid()
+      .notNull()
+      .references(() => statuses.id),
+    paused: boolean().notNull().default(false),
+    nextSyncAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    lastSyncAt: timestamp({ withTimezone: true }),
+    /** A `GitHubErrorCode` of `@leeroy/core`; null after a successful sync. */
+    lastErrorCode: text(),
+    lastError: text(),
+    lastErrorAt: timestamp({ withTimezone: true }),
+    /** Changes since this time are asked for; null until the first sync succeeded. */
+    syncedUntil: timestamp({ withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex("github_connections_repository").on(t.workspaceId, t.repoId),
+    index().on(t.accessId),
+    index().on(t.areaId),
+  ],
+);
+
+/**
+ * The lasting link between an issue and its work item. It does not depend on the connection:
+ * connecting a repository again finds it, and a link without work item (deleted) keeps the issue
+ * from being imported again.
+ */
+export const githubIssues = pgTable(
+  "github_issues",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    repoId: text().notNull(),
+    number: integer().notNull(),
+    workItemId: uuid().references(() => workItems.id, { onDelete: "set null" }),
+    /** `owner/name`, as of the last sync. */
+    repository: text().notNull(),
+    authorLogin: text().notNull(),
+    /** `open` or `closed`, as last seen. */
+    state: text().notNull(),
+    /** `deleted` or `transferred`: no longer synced. */
+    gone: text(),
+    /** SHA-256 of title and text as last seen, to notice later edits. */
+    contentHash: text().notNull(),
+    /** When the issue was last asked for on its own (deleted or transferred?). */
+    checkedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("github_issues_issue").on(t.workspaceId, t.repoId, t.number),
+    uniqueIndex("github_issues_work_item").on(t.workItemId),
+  ],
 );
