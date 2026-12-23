@@ -8,7 +8,7 @@ Issues of GitHub repositories become work items and stay linked. Decisions:
 Under **Manage → GitHub** an owner adds
 
 1. an **access**: a name and a [fine-grained personal access
-   token](https://github.com/settings/personal-access-tokens) with the repository permission
+token](https://github.com/settings/personal-access-tokens) with the repository permission
    **Issues: read and write** (GitHub adds "Metadata: read"). A token covers one account or
    organization; a workspace has several accesses if it needs them. The token is stored sealed
    and never shown again.
