@@ -20,7 +20,6 @@ import {
   Paper,
   Stack,
   Text,
-  TextInput,
   Title,
   UnstyledButton,
 } from "@mantine/core";
@@ -59,7 +58,8 @@ import {
 } from "../structure/shared.tsx";
 import { CreateWorkItemModal } from "../work-items/create-modal.tsx";
 import listClasses from "../work-items/list.module.css";
-import { useCreateWorkItem, useUpdateWorkItem } from "../work-items/mutations.ts";
+import { useUpdateWorkItem } from "../work-items/mutations.ts";
+import { QuickCreateInput, useQuickDialog } from "../work-items/quick-create.tsx";
 import { WorkItemRow } from "../work-items/row.tsx";
 import { AddExistingModal } from "./add-existing.tsx";
 import { DeleteProjectDialog, ProjectDialog } from "./project-dialogs.tsx";
@@ -339,12 +339,10 @@ function AreaGroup({
   onOpen: (item: WorkItem) => void;
 }) {
   const { t } = useTranslation();
-  const types = useWorkItemTypes();
-  const create = useCreateWorkItem();
+  const { openDialog, dialog } = useQuickDialog();
   const update = useUpdateWorkItem();
   const [showDone, setShowDone] = useState(false);
   const [quick, setQuick] = useState(false);
-  const [title, setTitle] = useState("");
 
   const { open, done, counts } = useMemo(() => {
     const sorted = [...items].sort(
@@ -365,17 +363,6 @@ function AreaGroup({
     }
     return { open, done, counts: addGroupCounts(emptyGroupCounts(), counts) };
   }, [items, groupOf]);
-
-  const submitQuick = () => {
-    const text = title.trim();
-    const type = types.data?.[0];
-    const status = type?.statuses.find((s) => s.isDefault);
-    if (!text || !type || !status) return;
-    create.mutate(
-      { areaId: area.id, projectId, title: text, typeId: type.id, statusId: status.id },
-      { onSuccess: () => setTitle("") },
-    );
-  };
 
   const rows = (list: WorkItem[]) =>
     list.map((item) => (
@@ -437,27 +424,13 @@ function AreaGroup({
         {writable && (
           <Box px="sm" py={2} className={listClasses.separator}>
             {quick ? (
-              <TextInput
-                variant="quiet"
-                size="sm"
-                data-autofocus
-                autoFocus
-                placeholder={t("workItems.quickPlaceholder")}
-                aria-label={t("workItems.quickPlaceholder")}
-                value={title}
-                disabled={create.isPending}
-                maxLength={255}
-                onChange={(e) => setTitle(e.currentTarget.value)}
-                onBlur={() => !title.trim() && setQuick(false)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    submitQuick();
-                  } else if (e.key === "Escape") {
-                    setQuick(false);
-                    setTitle("");
-                  }
+              <QuickCreateInput
+                place={{ areaId: area.id, projectId }}
+                onOpenDialog={(initial) => {
+                  openDialog(initial);
+                  setQuick(false);
                 }}
+                onCancel={() => setQuick(false)}
               />
             ) : (
               <UnstyledButton c="dimmed" onClick={() => setQuick(true)}>
@@ -470,6 +443,7 @@ function AreaGroup({
           </Box>
         )}
       </Paper>
+      {dialog}
     </Box>
   );
 }
