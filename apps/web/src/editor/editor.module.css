@@ -1,0 +1,140 @@
+.field {
+  position: relative;
+  border: 1px solid var(--quiet-stroke, var(--mantine-color-gray-4));
+  border-radius: var(--mantine-radius-default);
+}
+.field:focus-within {
+  --quiet-stroke: var(--cc-ink);
+}
+
+.header {
+  position: sticky;
+  top: 0;
+  /* Above the link popup, so that the heading menu covers it. */
+  z-index: 4;
+  padding: 4px;
+  border-bottom: 1px solid transparent;
+  border-radius: var(--mantine-radius-default) var(--mantine-radius-default) 0 0;
+  background: var(--mantine-color-body);
+}
+
+/* Takes its place all the time, so that nothing moves when the field gets the focus. */
+.toolbar {
+  display: flex;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+  overflow-x: auto;
+  visibility: hidden;
+}
+/* The menu drops out of the scrolling row. */
+.toolbar:has([aria-expanded="true"]) {
+  overflow: visible;
+}
+.field:focus-within .header {
+  border-bottom-color: var(--mantine-color-gray-3);
+}
+.field:focus-within .toolbar {
+  visibility: visible;
+}
+
+.rich {
+  position: relative;
+}
+.content :global(.ProseMirror) {
+  min-height: inherit;
+  padding: var(--mantine-spacing-xs) var(--mantine-spacing-sm);
+  outline: none;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.content[data-placeholder] :global(.ProseMirror > p:only-child:empty)::before,
+.content[data-placeholder] :global(.ProseMirror > p:only-child > br:only-child)::before {
+  content: attr(data-placeholder);
+}
+.content[data-placeholder] {
+  position: relative;
+}
+.content[data-placeholder]::before {
+  position: absolute;
+  padding: var(--mantine-spacing-xs) var(--mantine-spacing-sm);
+  color: var(--mantine-color-placeholder);
+  content: attr(data-placeholder);
+  pointer-events: none;
+}
+.content :global(.ProseMirror > *) {
+  margin: 0 0 var(--mantine-spacing-xs);
+}
+.content :global(h1) {
+  font-size: var(--mantine-h3-font-size);
+}
+.content :global(h2) {
+  font-size: var(--mantine-h4-font-size);
+}
+.content :global(h3) {
+  font-size: var(--mantine-h5-font-size);
+}
+.content :global(ul),
+.content :global(ol) {
+  padding-left: 1.5rem;
+}
+.content :global(li > p),
+.content :global(li > div > p),
+.content :global(td > p),
+.content :global(th > p) {
+  margin: 0;
+}
+.content :global(blockquote) {
+  padding-left: var(--mantine-spacing-sm);
+  border-left: 3px solid var(--mantine-color-gray-4);
+}
+.content :global(code),
+.content :global(pre),
+.content :global([data-type="html"]) {
+  font-family: var(--mantine-font-family-monospace);
+  font-size: 0.9em;
+  background: var(--mantine-color-gray-1);
+}
+.content :global(pre) {
+  padding: var(--mantine-spacing-xs);
+  overflow-x: auto;
+}
+.content :global(table) {
+  border-collapse: collapse;
+}
+.content :global(td),
+.content :global(th) {
+  min-width: 4rem;
+  padding: 4px 8px;
+  border: 1px solid var(--mantine-color-gray-4);
+}
+.content :global(a) {
+  color: var(--mantine-color-anchor);
+  text-decoration: underline;
+}
+
+.task {
+  display: flex;
+  gap: 8px;
+  margin-left: -1.5rem;
+  list-style: none;
+}
+.task > input {
+  flex-shrink: 0;
+  margin-top: 0.35em;
+}
+.task > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.linkPopup,
+.linkForm {
+  position: absolute;
+  z-index: 3;
+  max-width: 100%;
+}
+/* The popup belongs to the cursor: gone with the focus. */
+.field:not(:focus-within) .linkPopup {
+  display: none;
+}

@@ -54,3 +54,4 @@ Status is one of _Proposed_, _Accepted_, _Superseded by NNNN_.
 | [0112](0112-github-connection.md)             | GitHub connection: lasting link, polling, access tokens       | Accepted           |
 | [0113](0113-milestones.md)                    | Milestones within an area or sub-area                         | Accepted           |
 | [0114](0114-work-item-references.md)          | Work item references: plain identifiers; former ones stay     | Accepted           |
+| [0115](0115-markdown-editor.md)               | The Markdown editor is Milkdown                               | Accepted           |

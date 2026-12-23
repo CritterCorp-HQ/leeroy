@@ -28,7 +28,29 @@ same.
 - **What counts:** upper case and a whole word (`LR-42`, `(LR-42).`), not `lr-42` or `XLR-42b`;
   nothing in inline code, code blocks, URLs or links.
 - Unknown and deleted identifiers stay plain text. No relation or activity is created.
-- While editing, references are visible in the preview only.
+- The editor shows references as plain text so far.
+
+## Editing Markdown
+
+Work item descriptions (create dialog and detail) are edited formatted, with Markdown staying what
+is stored ([ADR 0115](../adr/0115-markdown-editor.md)). The other Markdown fields are still plain
+source.
+
+- **Formatted / Markdown:** a switch to the source; formatted is the default, the choice is
+  remembered per browser.
+- **Toolbar** (while the field has the focus): heading, bold, italic, strikethrough, code, link,
+  bulleted, numbered and task list, quote, code block, table. Cmd/Ctrl+B, I and K, and Markdown
+  input (`- `, `## `, `[ ] ` in a list item) work too.
+- **Links** open with Cmd/Ctrl+click or through the popup at the link; checkboxes are ticked
+  directly.
+- **Saving:** on leaving the field (the toolbar is part of it), with "Save" or Cmd/Ctrl+Enter.
+  Opening or focusing never saves; Markdown is only rewritten after a real edit, then as a whole.
+  Concurrent changes are not detected.
+- **Length:** counted on the Markdown, shown from 90 %. Text above the limit can't be saved and
+  stays in the field; nothing is cut off.
+- Raw HTML is shown as text, images as links with their alt text. Pasted formatted text is taken
+  over, pasted Markdown is recognised.
+- Without write access and for archived work items the text is rendered, not edited.
 
 ## Starter data
 
@@ -283,6 +305,6 @@ scales with `config:read`/`config:write`; the work item conversions they cause n
 
 ## Not yet
 
-A rich text editor, attachments. Filters, boards, nested display of
+Attachments. Filters, boards, nested display of
 children and saved views are in [views.md](views.md); the area and project pages keep their fixed
 lists.

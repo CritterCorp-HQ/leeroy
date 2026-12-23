@@ -42,12 +42,13 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
+import { MarkdownEditor } from "../editor/markdown-editor.tsx";
 import { useFormat } from "../i18n/format.ts";
 import { isAssignableMilestone, MilestoneLink, useMilestones } from "../milestones/shared.tsx";
 import { notify } from "../notify.tsx";
 import { ProjectIcon, useProjects } from "../projects/shared.tsx";
 import { useWorkspaceId } from "../routes/workspaces.tsx";
-import { MarkdownEditor, MarkdownText } from "../structure/markdown.tsx";
+import { MarkdownText } from "../structure/markdown.tsx";
 import { LabelPicker } from "../structure/pickers.tsx";
 import {
   type Area,
@@ -158,6 +159,8 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
     }
   };
   const saveDescription = () => {
+    // Too long stays a draft in the field, with the error shown there.
+    if (description.length > MAX_WORK_ITEM_DESCRIPTION_LENGTH) return;
     if (!readOnly && description !== item.description) patch({ description });
   };
 
@@ -374,12 +377,14 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
             )}
             {shows("description") && !readOnly && (
               <MarkdownEditor
-                references
-                quiet
                 label={t("workItems.description")}
                 value={description}
                 onChange={setDescription}
                 onBlur={saveDescription}
+                onSubmit={() => {
+                  saveTitle();
+                  saveDescription();
+                }}
                 maxLength={MAX_WORK_ITEM_DESCRIPTION_LENGTH}
                 required={rules?.description === "required"}
                 warning={
