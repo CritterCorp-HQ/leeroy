@@ -48,6 +48,7 @@ import { queryClient } from "./query-client.ts";
 import { AccountPage } from "./routes/account.tsx";
 import { ApiTokensPage } from "./routes/api-tokens.tsx";
 import { LoginPage, SetupPage } from "./routes/auth.tsx";
+import { GitHubPage } from "./routes/github.tsx";
 import { IntakePage } from "./routes/intake-page.tsx";
 import { IntakesPage } from "./routes/intakes.tsx";
 import { InvitePage } from "./routes/invite.tsx";
@@ -421,6 +422,11 @@ const intakesRoute = createRoute({
   path: "/intakes",
   component: IntakesPage,
 });
+const githubRoute = createRoute({
+  getParentRoute: () => workspaceRoute,
+  path: "/github",
+  component: GitHubPage,
+});
 const membersRoute = createRoute({
   getParentRoute: () => workspaceRoute,
   path: "/members",
@@ -637,6 +643,7 @@ export const router = createRouter({
         scalesRoute,
         membersRoute,
         intakesRoute,
+        githubRoute,
         apiTokensRoute,
         workspaceSettingsRoute,
       ]),

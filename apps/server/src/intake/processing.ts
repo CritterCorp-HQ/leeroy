@@ -6,37 +6,37 @@
 import {
   AI_RETRY_DELAY_MS,
   capAiError,
-  type Evaluation,
+  DUPLICATE_MODES,
   normalizeTitle,
+  parseClassifyOptions,
   SUBMISSION_LOG_RETENTION_MS,
   workItemIdentifier,
 } from "@leeroy/core";
 import { and, eq, lt, sql } from "drizzle-orm";
-import { type Actor, systemActor } from "../activity/actor.ts";
-import { recordCreated, recordSystemComment, trackChanges } from "../activity/record.ts";
+import { type Actor, aiActor } from "../activity/actor.ts";
+import { recordCreated, recordSystemComment } from "../activity/record.ts";
+import { applyEvaluation, type Evaluated } from "../ai/apply.ts";
 import type { AiClient } from "../ai/client.ts";
+import { type EvaluationTarget, evaluate, loadEvaluationContext } from "../ai/evaluation.ts";
 import type { Database } from "../db/client.ts";
-import {
-  areas,
-  intakeSubmissions,
-  intakes,
-  subAreas,
-  workItemLabels,
-  workItemRelations,
-  workItems,
-} from "../db/schema.ts";
+import { areas, intakeSubmissions, intakes, subAreas, workItems } from "../db/schema.ts";
 import { GiveUpError, type JobHandler } from "../jobs/worker.ts";
 import { localToday } from "../lib/clock.ts";
 import { findType, isAllowedInArea, loadConfig } from "../types/config.ts";
-import {
-  type EvaluationContext,
-  type EvaluationOutcome,
-  evaluate,
-  loadEvaluationContext,
-} from "./evaluation.ts";
 import { INTAKE_JOB } from "./public.ts";
 
 export { INTAKE_JOB };
+
+/** What the intake lets the AI do. */
+const intakeTarget = (intake: typeof intakes.$inferSelect): EvaluationTarget => ({
+  workspaceId: intake.workspaceId,
+  areaId: intake.areaId,
+  subAreaId: intake.subAreaId,
+  typeId: intake.typeId,
+  duplicate: DUPLICATE_MODES.find((m) => m === intake.aiDuplicateMode) ?? null,
+  classify: parseClassifyOptions(intake.aiClassify),
+  hints: intake.aiHints,
+});
 
 /** The intake as an actor of activity (ADR 0108): its name is a snapshot. */
 export const intakeActor = (intake: { id: string; name: string }): Actor => ({
@@ -47,28 +47,6 @@ export const intakeActor = (intake: { id: string; name: string }): Actor => ({
   name: intake.name,
   apiTokenName: null,
 });
-
-/** The AI as an actor: its field changes are ordinary activity of "AI" (ADR 0108). */
-export const aiActor = (): Actor => ({
-  kind: "ai",
-  userId: null,
-  apiTokenId: null,
-  intakeId: null,
-  name: "AI",
-  apiTokenName: null,
-});
-
-interface Evaluated {
-  outcome: EvaluationOutcome;
-  context: EvaluationContext;
-}
-
-/** What the system comment of an evaluation lists. */
-interface ChangeNote {
-  field: "subArea" | "labels" | "priority" | "weight" | "startDate" | "dueDate";
-  value: string;
-  reason: string;
-}
 
 /** What went wrong in a way an owner can act on. */
 class SubmissionFailure extends Error {}
@@ -123,7 +101,17 @@ async function createWorkItem(
       .returning({ id: workItems.id });
     if (!item) throw new Error("work item insert returned no row");
     await recordCreated(tx, intake.workspaceId, item.id, intakeActor(intake), at);
-    await applyEvaluation(tx as unknown as Database, intake, item.id, evaluated, at);
+    await applyEvaluation(
+      tx as unknown as Database,
+      {
+        workspaceId: intake.workspaceId,
+        duplicate: intakeTarget(intake).duplicate,
+        commentKey: "intake.evaluation",
+      },
+      item.id,
+      evaluated,
+      at,
+    );
     const identifier = workItemIdentifier(counter.key, counter.number);
     await tx
       .update(intakeSubmissions)
@@ -138,133 +126,6 @@ async function createWorkItem(
       .where(eq(intakeSubmissions.id, submission.id));
     return item.id;
   });
-}
-
-const display = (evaluation: Evaluation, context: EvaluationContext): ChangeNote[] => {
-  const notes: ChangeNote[] = [];
-  const name = <T extends { id: string }>(list: T[], id: string, pick: (x: T) => string) =>
-    pick(list.find((x) => x.id === id) as T);
-  if (evaluation.subArea)
-    notes.push({
-      field: "subArea",
-      value: name(context.subAreas, evaluation.subArea.value, (x) => x.name),
-      reason: evaluation.subArea.reason,
-    });
-  for (const label of evaluation.labels)
-    notes.push({
-      field: "labels",
-      value: name(context.labels, label.value, (x) => x.name),
-      reason: label.reason,
-    });
-  if (evaluation.priority)
-    notes.push({
-      field: "priority",
-      value: evaluation.priority.value,
-      reason: evaluation.priority.reason,
-    });
-  if (evaluation.weight)
-    notes.push({
-      field: "weight",
-      value: name(context.weightSteps, evaluation.weight.value, (x) => x.label),
-      reason: evaluation.weight.reason,
-    });
-  if (evaluation.startDate)
-    notes.push({
-      field: "startDate",
-      value: evaluation.startDate.value,
-      reason: evaluation.startDate.reason,
-    });
-  if (evaluation.dueDate)
-    notes.push({
-      field: "dueDate",
-      value: evaluation.dueDate.value,
-      reason: evaluation.dueDate.reason,
-    });
-  return notes;
-};
-
-/**
- * What the AI decided goes onto the new work item in the same transaction, as ordinary activity
- * of "AI" after "created via intake", plus one system comment that lists every change with its
- * reason. A failed or unavailable AI leaves a system comment and nothing else.
- */
-async function applyEvaluation(
-  tx: Database,
-  intake: typeof intakes.$inferSelect,
-  itemId: string,
-  { outcome, context }: Evaluated,
-  at: Date,
-) {
-  if (outcome.kind === "unavailable") {
-    await recordSystemComment(tx, intake.workspaceId, itemId, systemActor(), "ai.unavailable");
-    return;
-  }
-  if (outcome.kind === "failed") {
-    await recordSystemComment(tx, intake.workspaceId, itemId, systemActor(), "ai.failed", {
-      error: outcome.error,
-    });
-    return;
-  }
-  if (outcome.kind !== "evaluated") return;
-  const { evaluation } = outcome;
-
-  const duplicate = evaluation.duplicate
-    ? context.candidates.find((c) => c.identifier === evaluation.duplicate?.value)
-    : undefined;
-  const duplicateStillThere = duplicate
-    ? (await tx.select({ id: workItems.id }).from(workItems).where(eq(workItems.id, duplicate.id)))
-        .length > 0
-    : false;
-
-  const notes = display(evaluation, context);
-  await trackChanges(
-    tx,
-    intake.workspaceId,
-    aiActor(),
-    [itemId, duplicateStillThere ? duplicate?.id : null],
-    async () => {
-      const set: Partial<typeof workItems.$inferInsert> = {};
-      if (evaluation.subArea) set.subAreaId = evaluation.subArea.value;
-      if (evaluation.priority) set.priority = evaluation.priority.value;
-      if (evaluation.weight) set.weightStepId = evaluation.weight.value;
-      if (evaluation.startDate) set.startDate = evaluation.startDate.value;
-      if (evaluation.dueDate) set.dueDate = evaluation.dueDate.value;
-      if (Object.keys(set).length > 0)
-        await tx.update(workItems).set(set).where(eq(workItems.id, itemId));
-      if (evaluation.labels.length > 0)
-        await tx.insert(workItemLabels).values(
-          evaluation.labels.map((label) => ({
-            workspaceId: intake.workspaceId,
-            workItemId: itemId,
-            labelId: label.value,
-          })),
-        );
-      if (duplicateStillThere && duplicate && intake.aiDuplicateMode === "mark")
-        await tx.insert(workItemRelations).values({
-          workspaceId: intake.workspaceId,
-          sourceId: itemId,
-          targetId: duplicate.id,
-          kind: "duplicate_of",
-        });
-    },
-    { now: new Date(at.getTime() + 1) },
-  );
-
-  const mentionsDuplicate =
-    duplicateStillThere &&
-    duplicate &&
-    (intake.aiDuplicateMode === "mark" || intake.aiDuplicateMode === "comment");
-  if (notes.length > 0 || mentionsDuplicate)
-    await recordSystemComment(tx, intake.workspaceId, itemId, aiActor(), "intake.evaluation", {
-      changes: notes,
-      ...(mentionsDuplicate && {
-        duplicateItem: {
-          item: { id: duplicate.id, identifier: duplicate.identifier, title: duplicate.title },
-        },
-        duplicateReason: evaluation.duplicate?.reason ?? "",
-        duplicateMode: intake.aiDuplicateMode,
-      }),
-    });
 }
 
 /**
@@ -334,8 +195,9 @@ export async function processSubmission(
   if (!intake) return;
   try {
     // The AI evaluates before anything is created; a failure is retried once, later.
-    const context = await loadEvaluationContext(db, intake, today);
-    const outcome = await evaluate(ai, context, intake, submission, today, attempts < maxAttempts);
+    const target = intakeTarget(intake);
+    const context = await loadEvaluationContext(db, target, today);
+    const outcome = await evaluate(ai, context, target, submission, today, attempts < maxAttempts);
     const duplicate =
       outcome.kind === "evaluated" && outcome.evaluation.duplicate
         ? context.candidates.find((c) => c.identifier === outcome.evaluation.duplicate?.value)

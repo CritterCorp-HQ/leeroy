@@ -16,6 +16,7 @@ import {
   hasValue,
   inScope,
   isDateOrderValid,
+  issueUrl,
   MAX_WORK_ITEM_DESCRIPTION_LENGTH,
   matchesFilter,
   missingRequired,
@@ -34,6 +35,7 @@ import type { ApiEnv, authMiddleware, WorkspaceEnv } from "../auth/middleware.ts
 import type { Database } from "../db/client.ts";
 import {
   areas,
+  githubIssues,
   labels,
   projects,
   statuses,
@@ -258,12 +260,22 @@ export function workItemRoutes({
     originSubmitterName: workItems.originSubmitterName,
     originSubmitterEmail: workItems.originSubmitterEmail,
     originSubmittedAt: workItems.originSubmittedAt,
+    githubRepoId: githubIssues.repoId,
+    githubRepository: githubIssues.repository,
+    githubNumber: githubIssues.number,
+    githubAuthorLogin: githubIssues.authorLogin,
+    githubState: githubIssues.state,
+    githubGone: githubIssues.gone,
     createdAt: workItems.createdAt,
     updatedAt: workItems.updatedAt,
   };
 
   const selectItems = () =>
-    db.select(itemFields).from(workItems).innerJoin(areas, eq(areas.id, workItems.areaId));
+    db
+      .select(itemFields)
+      .from(workItems)
+      .innerJoin(areas, eq(areas.id, workItems.areaId))
+      .leftJoin(githubIssues, eq(githubIssues.workItemId, workItems.id));
 
   type ItemRow = Awaited<ReturnType<typeof selectItems>>[number];
 
@@ -291,6 +303,11 @@ export function workItemRoutes({
         originSubmitterName: _submitterName,
         originSubmitterEmail: _submitterEmail,
         originSubmittedAt: _submittedAt,
+        githubRepository: _repository,
+        githubNumber: _number,
+        githubAuthorLogin: _authorLogin,
+        githubState: _state,
+        githubGone: _gone,
         ...row
       }) => ({
         ...row,
@@ -318,7 +335,19 @@ export function workItemRoutes({
             submitterEmail: row.originSubmitterEmail,
             submittedAt: row.originSubmittedAt?.toISOString() ?? null,
           };
-    return { ...shaped, description: row.description, origin };
+    // Read-only: the issue it mirrors (ADR 0112).
+    const github =
+      row.githubRepository === null || row.githubNumber === null
+        ? null
+        : {
+            repository: row.githubRepository,
+            number: row.githubNumber,
+            url: issueUrl(row.githubRepository, row.githubNumber),
+            authorLogin: row.githubAuthorLogin ?? "",
+            state: row.githubState as "open" | "closed",
+            gone: row.githubGone as "deleted" | "transferred" | null,
+          };
+    return { ...shaped, description: row.description, origin, github };
   }
 
   /** A work item of the workspace; with a `scope`, one in another area doesn't exist. */

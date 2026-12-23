@@ -11,6 +11,7 @@ import {
 import {
   ActionIcon,
   Alert,
+  Anchor,
   Badge,
   Button,
   Grid,
@@ -391,6 +392,21 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
                 {item.origin.submittedAt && ` · ${dateTime(item.origin.submittedAt)}`}
               </Text>
             )}
+            {item.github && (
+              <Text size="sm" c="dimmed">
+                {t("workItems.github.label")}{" "}
+                <Anchor
+                  href={item.github.url}
+                  target="_blank"
+                  rel="noopener noreferrer nofollow"
+                  fz="inherit"
+                >
+                  {item.github.repository}#{item.github.number}
+                </Anchor>{" "}
+                {t("workItems.originBy", { who: `@${item.github.authorLogin}` })}
+                {` · ${t(`workItems.github.${item.github.gone ?? item.github.state}`)}`}
+              </Text>
+            )}
             <ChildrenSection
               item={item}
               readOnly={readOnly}
@@ -594,7 +610,9 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
             )}
             <Text size="xs" c="dimmed" mt="sm">
               {t("workItems.createdBy", {
-                name: members.data?.find((m) => m.userId === item.createdBy)?.name ?? "–",
+                name:
+                  members.data?.find((m) => m.userId === item.createdBy)?.name ??
+                  (item.createdBy === null && item.github ? "GitHub" : "–"),
                 date: date(item.createdAt),
               })}
             </Text>

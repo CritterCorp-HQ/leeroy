@@ -4,7 +4,7 @@ import type { ResolvedToken } from "../auth/tokens.ts";
 import type { Database } from "../db/client.ts";
 import { apiTokens } from "../db/schema.ts";
 
-export const ACTOR_KINDS = ["member", "intake", "ai", "system"] as const;
+export const ACTOR_KINDS = ["member", "intake", "ai", "system", "github"] as const;
 export type ActorKind = (typeof ACTOR_KINDS)[number];
 
 /** Who made a change; names are snapshots (ADR 0108). */
@@ -26,6 +26,25 @@ export const systemActor = (): Actor => ({
   apiTokenId: null,
   intakeId: null,
   name: SYSTEM_ACTOR_NAME,
+  apiTokenName: null,
+});
+
+/** The AI as an actor: its field changes are ordinary activity of "AI" (ADR 0108). */
+export const aiActor = (): Actor => ({
+  kind: "ai",
+  userId: null,
+  apiTokenId: null,
+  intakeId: null,
+  name: "AI",
+  apiTokenName: null,
+});
+
+export const githubActor = (): Actor => ({
+  kind: "github",
+  userId: null,
+  apiTokenId: null,
+  intakeId: null,
+  name: "GitHub",
   apiTokenName: null,
 });
 
