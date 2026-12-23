@@ -53,3 +53,4 @@ Status is one of _Proposed_, _Accepted_, _Superseded by NNNN_.
 | [0111](0111-crittercorp-styleguide.md)        | Leeroy follows the CritterCorp styleguide                     | Accepted           |
 | [0112](0112-github-connection.md)             | GitHub connection: lasting link, polling, access tokens       | Accepted           |
 | [0113](0113-milestones.md)                    | Milestones within an area or sub-area                         | Accepted           |
+| [0114](0114-work-item-references.md)          | Work item references: plain identifiers; former ones stay     | Accepted           |

@@ -229,7 +229,7 @@ function Loaded({ milestone, area }: { milestone: Milestone; area: Area }) {
             {t("milestones.description")}
           </Button>
           <Collapse expanded={expanded}>
-            <MarkdownText>{milestone.description}</MarkdownText>
+            <MarkdownText references>{milestone.description}</MarkdownText>
           </Collapse>
         </Stack>
       )}

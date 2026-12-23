@@ -191,7 +191,7 @@ export function AreaPage({
             {t("areas.description")}
           </Button>
           <Collapse expanded={expanded}>
-            <MarkdownText>{description}</MarkdownText>
+            <MarkdownText references>{description}</MarkdownText>
           </Collapse>
         </Stack>
       )}

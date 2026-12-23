@@ -51,6 +51,11 @@ AI assistants use the same tokens through the [MCP server](mcp.md) at `/api/v1/m
 | `config:read`       | Read types, statuses and weight scales (a token limited to areas: only those of its areas)                                                                                                                                                                               |
 | `config:write`      | Change types, statuses and weight scales (whole-workspace token only)                                                                                                                                                                                                    |
 
+`POST /work-item-references` (`work_items:read`) takes `{ identifiers, ids }` (at most 500 each)
+and answers `[{ ref, id, identifier, title, typeId, statusId, archived }]`, also for former
+identifiers; `ref` is what was asked for, unknown or unreachable ones are left out. Search
+(`GET /work-items?q=HL-42`) finds former identifiers too. Texts are returned as written.
+
 Writing a comment (`POST /work-items/:id/comments`) needs `work_items:write`; it is shown "via API
 token" ([activity](../domain/activity.md#api)). `GET /members` answers a token with
 `[{ userId, name, role }]` for every member of the workspace, also for a token limited to areas and

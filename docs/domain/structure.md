@@ -15,7 +15,9 @@ that span areas come later. Unless noted, behaviour is Plane's ([ADR 0101](../ad
 | color       | optional, one of the 12 Mantine colors (`COLOR_NAMES`); none shows as gray                     |
 
 The **key** prefixes work item identifiers (`HL-42`). It can be changed: identifiers follow, the old
-key is free at once, and the dialog says so. URLs use ids, so no link breaks. The form suggests a
+key is free at once, and the dialog says so. The old identifiers keep working
+([ADR 0114](../adr/0114-work-item-references.md)); the dialog warns about a key that was used
+before. URLs use ids, so no link breaks. The form suggests a
 key from the name (`suggestAreaKey`). Names and keys that are taken answer **409** (`name_taken`,
 `key_taken`) with a readable message.
 

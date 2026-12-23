@@ -42,6 +42,8 @@ export const SUMMARIES: Record<string, string> = {
   "GET /workspaces/:workspaceId/work-items":
     "List, search or filter work items (by area, project, milestone, `filter` or saved `viewId`; `archived=true` for the archived ones)",
   "POST /workspaces/:workspaceId/work-items": "Create a work item",
+  "POST /workspaces/:workspaceId/work-item-references":
+    "Look up work items by current or former identifier (`identifiers`) or id (`ids`)",
   "GET /workspaces/:workspaceId/work-items/:workItemId":
     "Read a work item with parent, children and relations",
   "PATCH /workspaces/:workspaceId/work-items/:workItemId":

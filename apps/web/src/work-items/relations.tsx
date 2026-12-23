@@ -45,7 +45,7 @@ import { useRemoveRelation, useSetRelation, useUpdateWorkItem } from "./mutation
 type Summary = NonNullable<WorkItemDetail["parent"]>;
 
 /** Opens a work item in place: in the same drawer when the current one is one. */
-function useOpenItem() {
+export function useOpenItem() {
   const workspaceId = useWorkspaceId();
   const navigate = useNavigate();
   const peek = useRouterState({ select: (state) => state.location.state.peek });

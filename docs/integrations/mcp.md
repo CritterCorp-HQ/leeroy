@@ -128,7 +128,8 @@ token limited to areas, a work item outside them is `not_found` for all three to
 `get_activity` leaves out the identifier and title of related work items outside the scope. A
 description change shows only that it changed, not the text (`get_work_item` has it).
 
-**Names and ids.** Work items are named by identifier (`HL-42`) or id, areas by key or id; type,
+**Names and ids.** Work items are named by identifier (`HL-42`) or id, areas by key or id. A former
+identifier (before a move or key change) still works; texts come back as written. Type,
 status, project, milestone, sub-area, label and assignee by name (case-insensitive) or id. An unknown or
 ambiguous value is an error that lists the allowed values. In filters a name matches every object
 of that name (`status: "Done"` is the Done status of every type, `weight: "Medium"` that step of

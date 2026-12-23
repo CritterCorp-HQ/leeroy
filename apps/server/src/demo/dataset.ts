@@ -397,7 +397,8 @@ export function demoDataset({ today }: { today: string }): DemoDataset {
         {
           area: "HA",
           title: "Heizungssteuerung zeigt falsche Temperatur",
-          description: "Das Display im Flur zeigt 3 Grad mehr als das Thermometer daneben.",
+          description:
+            "Das Display im Flur zeigt 3 Grad mehr als das Thermometer daneben. Vielleicht wie bei HA-1.",
           type: "Issue",
           subArea: "Heizung",
           priority: "medium",
