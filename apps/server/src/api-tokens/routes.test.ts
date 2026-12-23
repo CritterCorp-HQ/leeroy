@@ -313,6 +313,33 @@ describe("authenticating a token", () => {
     expect(noToken.status).toBe(403);
   });
 
+  it("never answers an unreadable bearer header with the session cookie (LR-30)", async () => {
+    const { world, home, hl } = await setup();
+    const signIn = await world.app.request("/api/auth/sign-in/email", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email: "owner@example.com", password: "correct horse battery" }),
+    });
+    expect(signIn.status).toBe(200);
+    const cookie = signIn.headers
+      .getSetCookie()
+      .map((value) => value.split(";")[0])
+      .join("; ");
+    const send = (method: string, headers: Record<string, string>) =>
+      world.app.request(`/api/v1${home}/${method === "GET" ? "areas" : "work-items"}`, {
+        method,
+        ...(method === "POST" && { body: JSON.stringify({ areaId: hl.id, title: "x" }) }),
+        headers: { "content-type": "application/json", cookie, ...headers },
+      });
+    // The cookie itself works here, so the refusals below are about the header.
+    expect((await send("GET", {})).status).toBe(200);
+    for (const authorization of ["Bearer a b", "Bearer", "bearer  x y"]) {
+      expect((await send("GET", { authorization })).status, authorization).toBe(401);
+      const foreign = await send("POST", { authorization, origin: "https://evil.example" });
+      expect(foreign.status, authorization).toBe(403);
+    }
+  });
+
   it("has its own rate limit", async () => {
     const { world, home, mint } = await setup({ tokenRateLimit: { limit: 2, windowMs: 60_000 } });
     const a = world.token((await mint(world.editor, ["work_items:read"])).token);

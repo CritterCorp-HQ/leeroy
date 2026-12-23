@@ -27,6 +27,7 @@ import { alias } from "drizzle-orm/pg-core";
 import { createMiddleware } from "hono/factory";
 import type { Database } from "../db/client.ts";
 import { workspaceMembers, workspaces } from "../db/schema.ts";
+import { bearerToken, claimsBearer } from "../lib/bearer.ts";
 import type { Auth } from "./auth.ts";
 import { discardIfDead } from "./sessions.ts";
 import { type ResolvedToken, resolveToken, type TokenRateLimiter } from "./tokens.ts";
@@ -84,12 +85,6 @@ export const apiAccessOf = (handler: object) => declared.get(handler);
 
 /** Where API tokens are accepted; they carry no cookie and so skip the CSRF check (ADR 0103). */
 export const API_PREFIX = "/api/v1/";
-
-/** The secret of an `Authorization: Bearer` header, or `null`. */
-export function bearerToken(headers: Headers): string | null {
-  const match = /^Bearer\s+(\S+)$/i.exec(headers.get("authorization") ?? "");
-  return match?.[1] ?? null;
-}
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -152,6 +147,8 @@ export function authMiddleware({
     if (c.get("user")) return next();
     const secret = bearerToken(c.req.raw.headers);
     if (secret === null) {
+      // A bearer header that can't be read is refused, never answered with the cookie.
+      if (claimsBearer(c.req.raw.headers)) return c.json({ error: "unauthorized" as const }, 401);
       const session = await sessionOf(c.req.raw.headers);
       if (!session) return c.json({ error: "unauthorized" as const }, 401);
       c.set("user", session.user);
