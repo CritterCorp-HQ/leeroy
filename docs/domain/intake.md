@@ -133,7 +133,8 @@ Work items from an intake store the intake (reference, `SET NULL`) and its name 
 submitter's name and e-mail as submitted and the submission time. Not editable; shown as "Eingereicht
 über „<name>“ von <name> <e-mail> · <time>" (for a deleted intake "über ein gelöschtes Intake").
 `GET /work-items/:id` returns `origin: { intakeId, intakeName, submitterName, submitterEmail,
-submittedAt } | null` (`work_items:read`; not in lists). The filter has **origin** options: `fromIntake`
+submittedAt } | null` (`work_items:read`; not in lists; `submitterEmail` is `null` for API tokens,
+[api.md](../integrations/api.md)). The filter has **origin** options: `fromIntake`
 (any intake / none) and `intakeIds` (specific ones, `null` = not via an intake), also in saved views.
 
 ## Submission log

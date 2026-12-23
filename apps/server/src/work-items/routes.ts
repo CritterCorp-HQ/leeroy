@@ -332,8 +332,11 @@ export function workItemRoutes({
     );
   }
 
-  /** One work item with its description. */
-  async function presentOne(row: ItemRow) {
+  /**
+   * One work item with its description. API tokens don't get the submitter's e-mail address, as
+   * `/members` gives them none (LR-41).
+   */
+  async function presentOne(row: ItemRow, forToken: boolean) {
     const [shaped] = await present([row]);
     if (!shaped) throw new Error("work item not shaped");
     // Who submitted it is only part of the one work item, not of lists.
@@ -344,7 +347,7 @@ export function workItemRoutes({
             intakeId: row.originIntakeId,
             intakeName: row.originIntakeName,
             submitterName: row.originSubmitterName,
-            submitterEmail: row.originSubmitterEmail,
+            submitterEmail: forToken ? null : row.originSubmitterEmail,
             submittedAt: row.originSubmittedAt?.toISOString() ?? null,
           };
     // Read-only: the issue it mirrors (ADR 0112).
@@ -563,7 +566,10 @@ export function workItemRoutes({
     const updated = await findItem(workspaceId, item.id, scope);
     if (!updated) throw new Error("archived work item not found");
     const graph = await loadGraph(db, workspaceId);
-    return c.json({ ...(await presentOne(updated)), ...detailExtras(graph, updated.id, scope) });
+    return c.json({
+      ...(await presentOne(updated, c.get("token") !== undefined)),
+      ...detailExtras(graph, updated.id, scope),
+    });
   };
 
   return (
@@ -834,7 +840,7 @@ export function workItemRoutes({
           if (!created) return c.json(notFound, 404);
           const item = await findItem(workspaceId, created.id, scope);
           if (!item) throw new Error("created work item not found");
-          return c.json(await presentOne(item), 201);
+          return c.json(await presentOne(item, c.get("token") !== undefined), 201);
         },
       )
       .get(
@@ -845,7 +851,10 @@ export function workItemRoutes({
           const item = await findItem(c.get("workspace").id, c.req.param("workItemId"), scope);
           if (!item) return c.json(notFound, 404);
           const graph = await loadGraph(db, c.get("workspace").id);
-          return c.json({ ...(await presentOne(item)), ...detailExtras(graph, item.id, scope) });
+          return c.json({
+            ...(await presentOne(item, c.get("token") !== undefined)),
+            ...detailExtras(graph, item.id, scope),
+          });
         },
       )
       .patch(
@@ -1084,7 +1093,7 @@ export function workItemRoutes({
           // A parent outside the token's scope isn't revealed.
           const { parentId } = derived(await loadGraph(db, workspaceId), updated.id, scope);
           return c.json({
-            ...(await presentOne(updated)),
+            ...(await presentOne(updated, c.get("token") !== undefined)),
             parentId,
             weightCleared,
             clearedAttributes: cleared,

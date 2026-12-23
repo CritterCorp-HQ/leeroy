@@ -1,6 +1,8 @@
 import { readFile } from "node:fs/promises";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { aiActor } from "../activity/actor.ts";
+import { recordSystemComment } from "../activity/record.ts";
 import { createAiClient } from "../ai/client.ts";
 import { activityEntries, intakeSubmissions, intakes, jobs, workItems } from "../db/schema.ts";
 import { JobWorker } from "../jobs/worker.ts";
@@ -490,6 +492,35 @@ describe("processing", () => {
       submitterName: "Max",
       submitterEmail: "max@example.com",
     });
+    // API tokens get no e-mail address, neither here nor in the repeat report (LR-41).
+    await recordSystemComment(
+      database.db,
+      world.home,
+      item?.id ?? "",
+      aiActor(),
+      "intake.repeat_report",
+      { name: "Max", email: "max@example.com" },
+    );
+    const minted = await json<{ token: string }>(
+      await world.owner.post(`${home}/api-tokens`, {
+        name: "Automation",
+        claims: ["work_items:read"],
+        areaIds: null,
+        expiresInDays: null,
+      }),
+    );
+    const program = world.token(minted.token);
+    const forToken = await json<{ origin: Record<string, unknown> }>(
+      await program.get(`${home}/work-items/${item?.id}`),
+    );
+    expect(forToken.origin).toMatchObject({ submitterName: "Max", submitterEmail: null });
+    const timeline = await (await program.get(`${home}/work-items/${item?.id}/timeline`)).text();
+    expect(timeline).toContain("intake.repeat_report");
+    expect(timeline).not.toContain("max@example.com");
+    // Members see it as before.
+    expect(
+      await (await world.viewer.get(`${home}/work-items/${item?.id}/timeline`)).text(),
+    ).toContain("max@example.com");
     // Lists carry no submitter data.
     const list = await world.viewer.get(`${home}/work-items?areaId=${area.id}`);
     expect(await list.text()).not.toContain("max@example.com");
