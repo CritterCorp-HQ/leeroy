@@ -267,8 +267,8 @@ export function createApi({
 
 /**
  * Headers for every response, the SPA shell and the API included (LR-26). Mantine sets inline
- * `style` attributes, hence `'unsafe-inline'` for styles only; scripts stay `'self'`. The emoji
- * picker still loads its data from jsDelivr (LR-33 bundles it, then `connect-src` drops it).
+ * `style` attributes, hence `'unsafe-inline'` for styles only; everything else stays `'self'`
+ * (the emoji picker's data is part of the web build).
  */
 export const securityHeaders = (appUrl: string) =>
   secureHeaders({
@@ -277,7 +277,7 @@ export const securityHeaders = (appUrl: string) =>
       scriptSrc: ["'self'"],
       styleSrc: ["'self'", "'unsafe-inline'"],
       imgSrc: ["'self'", "data:"],
-      connectSrc: ["'self'", "https://cdn.jsdelivr.net"],
+      connectSrc: ["'self'"],
       frameAncestors: ["'none'"],
       objectSrc: ["'none'"],
       baseUri: ["'self'"],

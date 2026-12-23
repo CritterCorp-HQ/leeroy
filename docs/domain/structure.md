@@ -164,5 +164,6 @@ items in its scope.
 The sidebar section "Areas" (areas expandable to sub-areas, "+" for owners and editors, empty
 state), the area and sub-area pages, and "Manage → Areas". Descriptions are rendered by
 `structure/markdown.tsx` (`react-markdown` + `remark-gfm`, **no raw HTML**), which work items and
-later public views reuse. The emoji picker is `frimousse`; it loads its emoji data from a CDN the
-first time it opens.
+later public views reuse. The emoji picker is `frimousse`; its data (`emojibase-data`, German
+and English) is part of the web build (`apps/web/emojibase.ts`), so the browser contacts no one
+else.
