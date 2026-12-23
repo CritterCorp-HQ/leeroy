@@ -42,6 +42,16 @@ catches up.
   it.
 - The activity shows **GitHub** as the actor.
 
+## AI evaluation
+
+Each connection can use the [AI connection](ai.md) like an intake does
+([AI evaluation](intake.md#ai-evaluation)): classify new work items (sub-area, labels, priority,
+weight, dates) and look for duplicates, which are **marked** or **mentioned**. There is no `skip`:
+every issue gets its own work item. The evaluation is a job of its own (`github.evaluate`) after the
+import, so a slow AI delays no sync; it fills only empty fields. It sees the work item's title and
+text, **never the issue author's login**. If it fails twice, the work item stays as imported, with a
+system comment.
+
 ## Comments
 
 Comments flow **GitHub → Leeroy only**, with the GitHub author and a link to the original, and

@@ -4,15 +4,20 @@
  * read-only. Sessions only: no token claims, no MCP tools. A token is write-only.
  */
 import {
+  GITHUB_DUPLICATE_MODES,
   MAX_GITHUB_ACCESSES,
   MAX_GITHUB_CONNECTIONS,
   MAX_GITHUB_TOKEN_LENGTH,
+  MAX_INTAKE_HINTS_LENGTH,
   normalizeGitHubAccessName,
+  parseClassifyOptions,
   parseRepository,
 } from "@leeroy/core";
 import { and, asc, count, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
+import { checkAiOptions } from "../ai/check-options.ts";
+import type { AiClient } from "../ai/client.ts";
 import type { ApiEnv, authMiddleware } from "../auth/middleware.ts";
 import type { Database } from "../db/client.ts";
 import { areas, githubAccesses, githubConnections, subAreas } from "../db/schema.ts";
@@ -63,10 +68,30 @@ const settings = {
   completedStatusId: id,
   cancelledStatusId: id,
   paused: z.boolean(),
+  /** What happens when the AI finds a duplicate; `null`: no duplicate check. */
+  aiDuplicateMode: z.enum(GITHUB_DUPLICATE_MODES).nullable(),
+  aiClassify: z.object({
+    subArea: z.boolean().default(false),
+    labels: z.boolean().default(false),
+    priority: z.boolean().default(false),
+    weight: z.boolean().default(false),
+    dates: z.boolean().default(false),
+  }),
+  aiHints: z.string().max(MAX_INTAKE_HINTS_LENGTH),
+};
+const noClassification = {
+  subArea: false,
+  labels: false,
+  priority: false,
+  weight: false,
+  dates: false,
 };
 const createConnection = z.object({
   ...settings,
   paused: settings.paused.default(false),
+  aiDuplicateMode: settings.aiDuplicateMode.default(null),
+  aiClassify: settings.aiClassify.default(noClassification),
+  aiHints: settings.aiHints.default(""),
   repository,
   areaId: id,
   subAreaId: id.nullable().default(null),
@@ -79,6 +104,9 @@ const patchConnection = z.object({
   completedStatusId: settings.completedStatusId.optional(),
   cancelledStatusId: settings.cancelledStatusId.optional(),
   paused: settings.paused.optional(),
+  aiDuplicateMode: settings.aiDuplicateMode.optional(),
+  aiClassify: settings.aiClassify.optional(),
+  aiHints: settings.aiHints.optional(),
 });
 
 const notFound = { error: "not_found" as const };
@@ -103,11 +131,13 @@ export function githubRoutes({
   db,
   secrets,
   fetch,
+  ai,
   mw: { requireUser, requireWorkspaceRole },
 }: {
   db: Database;
   secrets: SecretBox;
   fetch: typeof globalThis.fetch;
+  ai: AiClient;
   mw: ReturnType<typeof authMiddleware>;
 }) {
   const findAccess = async (workspaceId: string, accessId: string) => {
@@ -148,6 +178,9 @@ export function githubRoutes({
     completedStatusId: row.completedStatusId,
     cancelledStatusId: row.cancelledStatusId,
     paused: row.paused,
+    aiDuplicateMode: row.aiDuplicateMode,
+    aiClassify: parseClassifyOptions(row.aiClassify),
+    aiHints: row.aiHints,
     lastSyncAt: row.lastSyncAt?.toISOString() ?? null,
     lastErrorCode: row.lastErrorCode,
     lastError: row.lastError,
@@ -335,6 +368,8 @@ export function githubRoutes({
           }
           const refused = await checkType(workspaceId, input);
           if (refused) return c.json(refused, 400);
+          const aiRefused = await checkAiOptions({ db, ai }, workspaceId, input);
+          if (aiRefused) return c.json(aiRefused.body, aiRefused.status);
 
           let found: { id: string; fullName: string };
           try {
@@ -368,6 +403,9 @@ export function githubRoutes({
                 completedStatusId: input.completedStatusId,
                 cancelledStatusId: input.cancelledStatusId,
                 paused: input.paused,
+                aiDuplicateMode: input.aiDuplicateMode,
+                aiClassify: input.aiClassify,
+                aiHints: input.aiHints,
               })
               .returning();
             if (!created) throw new Error("connection insert returned no row");
@@ -404,6 +442,23 @@ export function githubRoutes({
             });
             if (refused) return c.json(refused, 400);
           }
+          if (
+            input.typeId !== undefined ||
+            input.aiDuplicateMode !== undefined ||
+            input.aiClassify !== undefined
+          ) {
+            const aiRefused = await checkAiOptions({ db, ai }, workspaceId, {
+              areaId: connection.areaId,
+              subAreaId: connection.subAreaId,
+              typeId: input.typeId ?? connection.typeId,
+              aiDuplicateMode:
+                input.aiDuplicateMode !== undefined
+                  ? input.aiDuplicateMode
+                  : connection.aiDuplicateMode,
+              aiClassify: input.aiClassify ?? parseClassifyOptions(connection.aiClassify),
+            });
+            if (aiRefused) return c.json(aiRefused.body, aiRefused.status);
+          }
           const [updated] = await db
             .update(githubConnections)
             .set({
@@ -415,6 +470,11 @@ export function githubRoutes({
               ...(input.completedStatusId && { completedStatusId: input.completedStatusId }),
               ...(input.cancelledStatusId && { cancelledStatusId: input.cancelledStatusId }),
               ...(input.paused !== undefined && { paused: input.paused }),
+              ...(input.aiDuplicateMode !== undefined && {
+                aiDuplicateMode: input.aiDuplicateMode,
+              }),
+              ...(input.aiClassify && { aiClassify: input.aiClassify }),
+              ...(input.aiHints !== undefined && { aiHints: input.aiHints }),
               // Changes take effect at once, and resuming catches up at once.
               nextSyncAt: new Date(),
             })

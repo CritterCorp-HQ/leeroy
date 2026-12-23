@@ -1,9 +1,11 @@
+import { createAiClient } from "../ai/client.ts";
 import { githubConnections } from "../db/schema.ts";
 import { JobWorker } from "../jobs/worker.ts";
 import { SecretBox } from "../lib/secret-box.ts";
 import { createFakeGitHub } from "../test/fake-github.ts";
 import type { createTestDatabase } from "../test/harness.ts";
 import { createWorld, json } from "../test/world.ts";
+import { GITHUB_EVALUATE_JOB, githubEvaluationJobHandler } from "./evaluation.ts";
 import { GITHUB_SYNC_JOB, githubSyncJobHandler, scheduleGitHubSyncs } from "./sync.ts";
 
 export interface TypeInfo {
@@ -50,9 +52,17 @@ export interface Connection {
 
 const silent = { info() {}, warn() {}, error() {} };
 
-export async function setupGitHub(database: Awaited<ReturnType<typeof createTestDatabase>>) {
+export async function setupGitHub(
+  database: Awaited<ReturnType<typeof createTestDatabase>>,
+  /** Answers requests that don't go to GitHub (the AI). */
+  other?: typeof globalThis.fetch,
+) {
   const github = createFakeGitHub();
-  const world = await createWorld(database, { fetch: github.fetch });
+  const fetch: typeof globalThis.fetch = (input, init) =>
+    other && !String(input).startsWith("https://api.github.com/")
+      ? other(input, init)
+      : github.fetch(input, init);
+  const world = await createWorld(database, { fetch });
   const home = `/workspaces/${world.home}`;
   const types = await json<TypeInfo[]>(await world.owner.get(`${home}/work-item-types`));
   const task = types.find((t) => t.name === "Task") as TypeInfo;
@@ -91,6 +101,13 @@ export async function setupGitHub(database: Awaited<ReturnType<typeof createTest
     w.register(
       GITHUB_SYNC_JOB,
       githubSyncJobHandler({ db: database.db, secrets, fetch: github.fetch }),
+    );
+    w.register(
+      GITHUB_EVALUATE_JOB,
+      githubEvaluationJobHandler({
+        db: database.db,
+        ai: createAiClient({ db: database.db, secrets, fetch }),
+      }),
     );
     w.every((at) => scheduleGitHubSyncs(database.db, at));
     return w;

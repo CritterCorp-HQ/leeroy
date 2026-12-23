@@ -491,6 +491,8 @@ export const de = {
       empty: "Noch kein Repository verbunden.",
       archived: "Archivierter Bereich",
     },
+    aiHints: "Hinweise für diese Verbindung",
+    aiIntro: "Die KI liest Titel und Text des Issues, nie den Namen der Person.",
     syncErrors: {
       unauthorized: "GitHub lehnt das Token ab.",
       forbidden: "Dem Token fehlt die Berechtigung.",

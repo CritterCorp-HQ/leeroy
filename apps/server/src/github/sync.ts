@@ -14,6 +14,7 @@ import {
   issueStateOfGroup,
   issueUrl,
   MAX_COMMENT_LENGTH,
+  parseClassifyOptions,
   reconcileIssueState,
   type StatusGroup,
   shortenGitHubText,
@@ -55,6 +56,7 @@ import { enqueueJob } from "../jobs/queue.ts";
 import type { JobHandler } from "../jobs/worker.ts";
 import type { SecretBox } from "../lib/secret-box.ts";
 import { findType, isAllowedInArea, loadConfig } from "../types/config.ts";
+import { GITHUB_EVALUATE_JOB } from "./evaluation.ts";
 
 export const GITHUB_SYNC_JOB = "github.sync";
 
@@ -138,6 +140,10 @@ async function importIssue(db: Database, connection: Connection, issue: GitHubIs
   if (!type || !status || !isAllowedInArea(config, connection.areaId, type.id))
     throw new ConfigurationFailure("The type or status is not allowed in the area any more.");
 
+  // Evaluated after the import, in a job of its own: a slow or failing AI delays no sync.
+  const evaluate =
+    connection.aiDuplicateMode !== null ||
+    Object.values(parseClassifyOptions(connection.aiClassify)).some(Boolean);
   await db.transaction(async (tx) => {
     const [link] = await tx
       .insert(githubIssues)
@@ -150,6 +156,7 @@ async function importIssue(db: Database, connection: Connection, issue: GitHubIs
         // Open until the work item has followed: an issue closed before its import moves it.
         state: "open",
         commentsPending: (issue.comments ?? 0) > 0,
+        aiPending: evaluate,
         contentHash: contentHash(issue),
         checkedAt: now,
       })
@@ -179,6 +186,13 @@ async function importIssue(db: Database, connection: Connection, issue: GitHubIs
     if (!item) throw new Error("work item insert returned no row");
     await tx.update(githubIssues).set({ workItemId: item.id }).where(eq(githubIssues.id, link.id));
     await recordCreated(tx, connection.workspaceId, item.id, githubActor(), now);
+    if (evaluate)
+      await enqueueJob(tx as unknown as Database, {
+        workspaceId: connection.workspaceId,
+        kind: GITHUB_EVALUATE_JOB,
+        payload: { connectionId: connection.id, issueId: link.id },
+        runAfter: now,
+      });
   });
 }
 

@@ -893,6 +893,10 @@ export const githubConnections = pgTable(
     completedStatusId: uuid().references(() => statuses.id, { onDelete: "set null" }),
     cancelledStatusId: uuid().references(() => statuses.id, { onDelete: "set null" }),
     paused: boolean().notNull().default(false),
+    /** AI evaluation, as for an intake, but without `skip` (`GitHubDuplicateMode`). */
+    aiDuplicateMode: text(),
+    aiClassify: jsonb().$type<Record<string, boolean>>().notNull().default({}),
+    aiHints: text().notNull().default(""),
     nextSyncAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     lastSyncAt: timestamp({ withTimezone: true }),
     /** A `GitHubErrorCode` of `@leeroy/core`; null after a successful sync. */
@@ -933,6 +937,8 @@ export const githubIssues = pgTable(
     stateReason: text(),
     /** The work item's `IssueState` at the last sync: whether Leeroy changed since. */
     syncedItemState: text().notNull().default("open"),
+    /** The AI has yet to evaluate the new work item. */
+    aiPending: boolean().notNull().default(false),
     /** All comments still have to be fetched (imported, reconnected or was read-only). */
     commentsPending: boolean().notNull().default(false),
     /** `deleted` or `transferred`: no longer synced. */

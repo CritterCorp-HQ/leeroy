@@ -7,6 +7,7 @@ import { createAuth } from "./auth/auth.ts";
 import { loadConfig } from "./config.ts";
 import { createDatabase } from "./db/client.ts";
 import { runMigrations } from "./db/migrate.ts";
+import { GITHUB_EVALUATE_JOB, githubEvaluationJobHandler } from "./github/evaluation.ts";
 import { GITHUB_SYNC_JOB, githubSyncJobHandler, scheduleGitHubSyncs } from "./github/sync.ts";
 import { INTAKE_JOB, intakeJobHandler } from "./intake/processing.ts";
 import { JobWorker } from "./jobs/worker.ts";
@@ -58,6 +59,7 @@ const app = createApp({
 const jobs = new JobWorker({ db, log });
 jobs.register(INTAKE_JOB, intakeJobHandler({ db, ai }));
 jobs.register(GITHUB_SYNC_JOB, githubSyncJobHandler({ db, secrets, fetch: globalThis.fetch, log }));
+jobs.register(GITHUB_EVALUATE_JOB, githubEvaluationJobHandler({ db, ai }));
 jobs.every((now) => scheduleGitHubSyncs(db, now));
 jobs.start();
 const server = serve({ fetch: app.fetch, port: config.PORT }, ({ port }) => {

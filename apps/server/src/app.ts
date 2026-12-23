@@ -141,7 +141,7 @@ export function createApi({
     .route("/workspaces", activityRoutes({ db, mw }))
     .route("/workspaces", aiRoutes({ db, secrets, ai, mw }))
     .route("/workspaces", intakeRoutes({ db, secrets, ai, sourceLimiter, mw }))
-    .route("/workspaces", githubRoutes({ db, secrets, fetch, mw }))
+    .route("/workspaces", githubRoutes({ db, secrets, fetch, ai, mw }))
     .route("/workspaces", viewRoutes({ db, mw }))
     .route("/workspaces", apiTokenRoutes({ db, mw }));
 

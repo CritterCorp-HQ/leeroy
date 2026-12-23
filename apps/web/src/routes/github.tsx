@@ -1,6 +1,11 @@
 /** Manage → GitHub: accesses and repository connections (ADR 0112). */
 
-import { GITHUB_ERROR_CODES, type GitHubErrorCode } from "@leeroy/core";
+import {
+  GITHUB_DUPLICATE_MODES,
+  GITHUB_ERROR_CODES,
+  type GitHubDuplicateMode,
+  type GitHubErrorCode,
+} from "@leeroy/core";
 import {
   ActionIcon,
   Alert,
@@ -32,6 +37,7 @@ import { api } from "../api.ts";
 import { useFormat } from "../i18n/format.ts";
 import { notify } from "../notify.tsx";
 import { allowedTypesOf, ok, okEmpty, useAreas, useWorkItemTypes } from "../structure/shared.tsx";
+import { AiOptionsFields, type CLASSIFY, noClassify } from "./ai-options.tsx";
 import classes from "./intakes.module.css";
 import { useCurrentWorkspace, useWorkspaceId } from "./workspaces.tsx";
 
@@ -154,6 +160,9 @@ interface Draft {
   completedStatusId: string | null;
   cancelledStatusId: string | null;
   paused: boolean;
+  aiDuplicateMode: GitHubDuplicateMode | null;
+  aiClassify: Record<(typeof CLASSIFY)[number], boolean>;
+  aiHints: string;
 }
 
 export function ConnectionDialog({
@@ -183,6 +192,9 @@ export function ConnectionDialog({
           completedStatusId: connection.completedStatusId,
           cancelledStatusId: connection.cancelledStatusId,
           paused: connection.paused,
+          aiDuplicateMode: connection.aiDuplicateMode as GitHubDuplicateMode | null,
+          aiClassify: { ...noClassify, ...connection.aiClassify },
+          aiHints: connection.aiHints,
         }
       : {
           accessId: accesses.length === 1 ? (accesses[0]?.id ?? null) : null,
@@ -193,6 +205,9 @@ export function ConnectionDialog({
           completedStatusId: null,
           cancelledStatusId: null,
           paused: false,
+          aiDuplicateMode: null,
+          aiClassify: noClassify,
+          aiHints: "",
         },
   );
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) =>
@@ -213,6 +228,16 @@ export function ConnectionDialog({
       .map((s) => ({ value: s.id, label: s.name }));
   const statuses = statusesOf();
 
+  const forbidden = (attribute: "labels" | "priority" | "weight" | "startDate" | "dueDate") =>
+    (type?.attributes as Record<string, string> | undefined)?.[attribute] === "forbidden";
+  const classifyOffered = {
+    subArea: subAreaId === null,
+    labels: !forbidden("labels"),
+    priority: !forbidden("priority"),
+    weight: !forbidden("weight"),
+    dates: !forbidden("startDate") && !forbidden("dueDate"),
+  };
+
   const save = useMutation({
     mutationFn: async () => {
       const common = {
@@ -222,6 +247,9 @@ export function ConnectionDialog({
         completedStatusId: draft.completedStatusId as string,
         cancelledStatusId: draft.cancelledStatusId as string,
         paused: draft.paused,
+        aiDuplicateMode: draft.aiDuplicateMode,
+        aiClassify: draft.aiClassify,
+        aiHints: draft.aiHints,
       };
       if (connection)
         return ok(
@@ -337,6 +365,14 @@ export function ConnectionDialog({
           data={statusesOf("cancelled")}
           value={draft.cancelledStatusId}
           onChange={(value) => set("cancelledStatusId", value)}
+        />
+        <AiOptionsFields
+          modes={GITHUB_DUPLICATE_MODES}
+          intro={t("github.aiIntro")}
+          hintsLabel={t("github.aiHints")}
+          value={draft}
+          offered={classifyOffered}
+          onChange={(patch) => setDraft((d) => ({ ...d, ...patch }))}
         />
         <Switch
           label={t("github.connection.paused")}
