@@ -45,6 +45,13 @@ export interface InitialValues {
   title?: string;
   typeId?: string;
   statusId?: string;
+  areaId?: string;
+  subAreaId?: string;
+  projectId?: string;
+  assigneeId?: string;
+  priority?: Priority;
+  labelIds?: string[];
+  dueDate?: string;
 }
 
 export interface ParentRef {
@@ -126,9 +133,11 @@ function CreateForm({
   const { t } = useTranslation();
   const areas = useAreas();
   const projects = useProjects();
-  const [areaId, setAreaId] = useState<string | null>(null);
+  const [areaId, setAreaId] = useState<string | null>(initial?.areaId ?? null);
   const area = presetArea ?? areas.data?.find((a) => a.id === areaId);
-  const [projectId, setProjectId] = useState<string | null>(presetProject ?? null);
+  const [projectId, setProjectId] = useState<string | null>(
+    initial?.projectId ?? presetProject ?? null,
+  );
   const types = useWorkItemTypes();
   const scales = useWeightScales();
   const members = useMembers();
@@ -151,13 +160,15 @@ function CreateForm({
 
   const [title, setTitle] = useState(initial?.title ?? "");
   const [description, setDescription] = useState("");
-  const [subAreaId, setSubAreaId] = useState<string | null>(presetSubArea ?? null);
-  const [assigneeId, setAssigneeId] = useState<string | null>(null);
-  const [priority, setPriority] = useState<Priority>("none");
+  const [subAreaId, setSubAreaId] = useState<string | null>(
+    initial?.subAreaId ?? presetSubArea ?? null,
+  );
+  const [assigneeId, setAssigneeId] = useState<string | null>(initial?.assigneeId ?? null);
+  const [priority, setPriority] = useState<Priority>(initial?.priority ?? "none");
   const [weightStepId, setWeightStepId] = useState<string | null>(null);
   const [startDate, setStartDate] = useState("");
-  const [dueDate, setDueDate] = useState("");
-  const [labelIds, setLabelIds] = useState<string[]>([]);
+  const [dueDate, setDueDate] = useState(initial?.dueDate ?? "");
+  const [labelIds, setLabelIds] = useState<string[]>(initial?.labelIds ?? []);
   const [createMore, setCreateMore] = useState(false);
   const [parent, setParent] = useState<ParentRef | null>(presetParent ?? null);
   const [pickingParent, setPickingParent] = useState(false);

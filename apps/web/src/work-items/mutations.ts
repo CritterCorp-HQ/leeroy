@@ -5,6 +5,7 @@ import { api } from "../api.ts";
 import { notify } from "../notify.tsx";
 import { useWorkspaceId } from "../routes/workspaces.tsx";
 import { invalidateStructure, ok, okEmpty } from "../structure/shared.tsx";
+import { rememberArea } from "./last-area.ts";
 
 /** Changes fields of a work item; only what is given is sent. */
 export function useUpdateWorkItem() {
@@ -49,6 +50,7 @@ export function useCreateWorkItem() {
         }),
         t,
       ),
+    onSuccess: (item) => rememberArea(workspaceId, item.areaId),
     onSettled: () => invalidateStructure(queryClient, workspaceId),
   });
 }

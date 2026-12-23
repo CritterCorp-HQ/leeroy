@@ -193,10 +193,49 @@ icon.
   has two lines: the title (at most two lines), then type icon, identifier, status as icon (name as
   tooltip), priority icon, up to two labels with a "+n" badge for the rest, and the assignee
   avatar on the right; the desktop row is unchanged.
-- **Quick create:** "+ New work item" at the end of each group (Enter creates, Esc closes).
+- **Quick create:** "+ New work item" at the end of each group, and **Q** or the header's plus
+  button on every page of a workspace, take one line in the [syntax below](#quick-create-syntax).
   **C** opens the create dialog (Ctrl/Cmd+Enter saves, "Create more" keeps it open).
 - **Detail:** `/workspaces/:workspaceId/work-items/:workItemId` — a drawer over the list when
   opened from it, a full page when opened directly.
+
+## Quick create syntax
+
+One line makes a work item: `Fix the backup job :Issue !!! @Pascal #Security /HL/Backup >tomorrow`.
+The parser is a pure function (`packages/core/src/quick-create.ts`) shared by the inline inputs
+and the global modal ("Q"). API, MCP server and intake don't know the syntax.
+
+| Attribute                | Sign                                            | Example                             |
+| ------------------------ | ----------------------------------------------- | ----------------------------------- |
+| Type                     | `:`                                             | `:Feature`                          |
+| Priority                 | `!` low, `!!` medium, `!!!` high, `!!!!` urgent | `!!`                                |
+| Assignee                 | `@`                                             | `@Pascal`                           |
+| Label (several possible) | `#`                                             | `#Security`                         |
+| Area (key or name)       | `/`                                             | `/HL`                               |
+| Sub-area                 | `/`                                             | `/HL/Backup`, `/Backup` (this area) |
+| Project                  | `+`                                             | `+"New bathroom"`                   |
+| Due date                 | `>`                                             | `>tomorrow`                         |
+
+- A sign counts only at the start of a word, priority only as a word of its own: `a/b`, e-mail
+  addresses and `broken!!` stay title. A backslash keeps a word in the title (`\@Pascal`).
+- Names match case-insensitively by the full name or by one whole word of it, if that is unique.
+  Names with spaces are quoted. A full area name wins over an equally named sub-area.
+- Dates: today, tomorrow, the day after tomorrow and weekdays (also abbreviated), in German and
+  English whatever the UI language; `24.12.`, `24.12.2026`, `2026-12-24`. A weekday is the next
+  one after today, a date without a year its next occurrence from today on.
+- Only what the create dialog offers is recognised: no viewers, nothing archived, no new labels.
+- **What isn't applied stays in the title**, and the preview says why: unknown or ambiguous name,
+  type not allowed in the area, attribute forbidden by the type, repeated single value (the last
+  one applies).
+- **Area without `/`:** the page's area and sub-area, or the open work item's area, else the last
+  one created in (per workspace, in the browser). A project page presets the project. Changing the
+  area drops the page's sub-area.
+- **Type:** the area's default. **Status:** in an area list the group typed in, mapped to the type,
+  else the type's default.
+- **Input:** a suggestion list opens after a sign (Enter or Tab takes it; Enter creates if the
+  word is already recognised), a preview shows what was recognised. Enter creates and keeps the
+  input open. Without an area or with a missing required attribute, the create dialog opens
+  prefilled; in the modal, "All fields" does that on demand. Esc closes the list, then the input.
 
 ## API
 
