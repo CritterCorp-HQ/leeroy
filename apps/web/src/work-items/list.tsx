@@ -1,13 +1,5 @@
 /** The work items of an area or sub-area, grouped by status group, with inline edits. */
-import {
-  EMPTY_VALUES,
-  mapStatusOnTypeChange,
-  missingRequired,
-  priorityRank,
-  STATUS_GROUPS,
-  type StatusGroup,
-  sumsByScale,
-} from "@leeroy/core";
+import { priorityRank, STATUS_GROUPS, type StatusGroup, sumsByScale } from "@leeroy/core";
 import {
   Box,
   Collapse,
@@ -16,7 +8,6 @@ import {
   Paper,
   Stack,
   Text,
-  TextInput,
   Tooltip,
   UnstyledButton,
 } from "@mantine/core";
@@ -30,7 +21,6 @@ import { useFormat } from "../i18n/format.ts";
 import { useWorkspaceId } from "../routes/workspaces.tsx";
 import {
   type Area,
-  allowedTypesOf,
   effectiveScale,
   ok,
   queryKeys,
@@ -41,9 +31,8 @@ import {
   type WorkItem,
   type WorkItemType,
 } from "../structure/shared.tsx";
-import { CreateWorkItemModal } from "./create-modal.tsx";
 import listClasses from "./list.module.css";
-import { useCreateWorkItem } from "./mutations.ts";
+import { QuickCreateInput, useQuickDialog } from "./quick-create.tsx";
 import { backgroundRefresh, useRefreshOnWindowFocus } from "./refresh.ts";
 import { WorkItemRow } from "./row.tsx";
 
@@ -71,15 +60,12 @@ export function WorkItemList({ area, subAreaId }: { area: Area; subAreaId?: stri
       ),
   });
   useRefreshOnWindowFocus(items.refetch);
-  const create = useCreateWorkItem();
   const scales = useWeightScales();
   const { locale } = useFormat();
-  // Enter in the inline input opens the create dialog when the type needs more than a title.
-  const [fullCreate, setFullCreate] = useState<{ title: string; statusId: string } | null>(null);
+  const { openDialog, dialog } = useQuickDialog();
 
   const [open, setOpen] = useState<Partial<Record<StatusGroup, boolean>>>({});
   const [quick, setQuick] = useState<StatusGroup | null>(null);
-  const [title, setTitle] = useState("");
 
   const typeList = types.data ?? [];
   const statusById = useMemo(() => {
@@ -103,10 +89,6 @@ export function WorkItemList({ area, subAreaId }: { area: Area; subAreaId?: stri
     return groups;
   }, [items.data, statusById]);
 
-  // The area's default type; the first allowed one if it is somehow missing.
-  const allowed = allowedTypesOf(area, typeList);
-  const defaultType = allowed.find((x) => x.id === area.defaultTypeId) ?? allowed[0];
-
   /** Per group: sums of the weights that are numbers, per scale ("Σ 13 SP · 6 h"). */
   const sumsOf = (list: WorkItem[]) => {
     const weighted = list.map((item) => {
@@ -128,32 +110,6 @@ export function WorkItemList({ area, subAreaId }: { area: Area; subAreaId?: stri
         }),
       };
     });
-  };
-
-  const submitQuick = (group: StatusGroup) => {
-    const text = title.trim();
-    const status = defaultType
-      ? defaultType.statuses.find(
-          (s) => s.id === mapStatusOnTypeChange(group, defaultType.statuses),
-        )
-      : undefined;
-    if (!text || !defaultType || !status) return;
-    if (missingRequired(defaultType.attributes, EMPTY_VALUES).length > 0) {
-      setFullCreate({ title: text, statusId: status.id });
-      setTitle("");
-      setQuick(null);
-      return;
-    }
-    create.mutate(
-      {
-        areaId: area.id,
-        title: text,
-        typeId: defaultType.id,
-        statusId: status.id,
-        ...(subAreaId && { subAreaId }),
-      },
-      { onSuccess: () => setTitle("") },
-    );
   };
 
   const openItem = (item: WorkItem) =>
@@ -229,36 +185,16 @@ export function WorkItemList({ area, subAreaId }: { area: Area; subAreaId?: stri
                 {writable && (
                   <Box px="sm" py={2} className={list.length ? listClasses.separator : undefined}>
                     {quick === group ? (
-                      <TextInput
-                        variant="quiet"
-                        size="sm"
-                        data-autofocus
-                        autoFocus
-                        placeholder={t("workItems.quickPlaceholder")}
-                        aria-label={t("workItems.quickPlaceholder")}
-                        value={title}
-                        disabled={create.isPending}
-                        maxLength={255}
-                        onChange={(e) => setTitle(e.currentTarget.value)}
-                        onBlur={() => !title.trim() && setQuick(null)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") {
-                            e.preventDefault();
-                            submitQuick(group);
-                          } else if (e.key === "Escape") {
-                            setQuick(null);
-                            setTitle("");
-                          }
+                      <QuickCreateInput
+                        place={{ areaId: area.id, subAreaId, statusGroup: group }}
+                        onOpenDialog={(initial) => {
+                          openDialog(initial);
+                          setQuick(null);
                         }}
+                        onCancel={() => setQuick(null)}
                       />
                     ) : (
-                      <UnstyledButton
-                        onClick={() => {
-                          setTitle("");
-                          setQuick(group);
-                        }}
-                        c="dimmed"
-                      >
+                      <UnstyledButton onClick={() => setQuick(group)} c="dimmed">
                         <Group gap={4}>
                           <IconPlus size={14} />
                           <Text size="sm">{t("workItems.new")}</Text>
@@ -272,19 +208,7 @@ export function WorkItemList({ area, subAreaId }: { area: Area; subAreaId?: stri
           </Box>
         );
       })}
-      {fullCreate && defaultType && (
-        <CreateWorkItemModal
-          area={area}
-          subAreaId={subAreaId}
-          initial={{
-            title: fullCreate.title,
-            typeId: defaultType.id,
-            statusId: fullCreate.statusId,
-          }}
-          opened
-          onClose={() => setFullCreate(null)}
-        />
-      )}
+      {dialog}
     </Stack>
   );
 }

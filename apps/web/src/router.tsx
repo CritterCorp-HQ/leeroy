@@ -73,6 +73,7 @@ import { type ViewSearch, validateViewSearch } from "./views/shared.ts";
 import { ViewPage } from "./views/view-page.tsx";
 import { WorkItemArchivePage } from "./work-items/archive-page.tsx";
 import { WorkItemDetailView } from "./work-items/detail.tsx";
+import { GlobalQuickCreate } from "./work-items/global-quick-create.tsx";
 import { LabelsPage } from "./work-items/labels-page.tsx";
 
 const LAST_WORKSPACE_KEY = "app.lastWorkspace";
@@ -221,6 +222,7 @@ function AppLayout() {
             </Anchor>
           </Group>
           <Group gap="sm" wrap="nowrap">
+            {currentWorkspace && <GlobalQuickCreate />}
             {user && (
               <Menu position="bottom-end" withinPortal>
                 <Menu.Target>
