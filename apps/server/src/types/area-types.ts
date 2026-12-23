@@ -8,7 +8,7 @@ import { z } from "zod";
 import type { Actor } from "../activity/actor.ts";
 import { beginTracking, itemIdsWhere } from "../activity/record.ts";
 import type { Database } from "../db/client.ts";
-import { areas, areaTypes, intakes, workItems } from "../db/schema.ts";
+import { areas, areaTypes, githubConnections, intakes, workItems } from "../db/schema.ts";
 import { isUuid } from "../lib/uuid.ts";
 import {
   type Config,
@@ -121,6 +121,11 @@ export async function applyAreaTypes(
       .from(intakes)
       .where(and(eq(intakes.areaId, areaId), inArray(intakes.typeId, removed)));
     for (const row of intakeRows) counts.set(row.typeId, (counts.get(row.typeId) ?? 0) + 1);
+    const connectionRows = await db
+      .select({ typeId: githubConnections.typeId })
+      .from(githubConnections)
+      .where(and(eq(githubConnections.areaId, areaId), inArray(githubConnections.typeId, removed)));
+    for (const row of connectionRows) counts.set(row.typeId, (counts.get(row.typeId) ?? 0) + 1);
     const missing = [...counts].filter(([typeId]) => {
       const target = migrations[typeId];
       return !target || !nextIds.includes(target);
@@ -202,6 +207,11 @@ export async function applyAreaTypes(
           .update(intakes)
           .set({ typeId: target, statusId: status.id })
           .where(and(eq(intakes.areaId, areaId), eq(intakes.typeId, from)));
+      if (target && status)
+        await tx
+          .update(githubConnections)
+          .set({ typeId: target, statusId: status.id })
+          .where(and(eq(githubConnections.areaId, areaId), eq(githubConnections.typeId, from)));
     }
     await tx.delete(areaTypes).where(eq(areaTypes.areaId, areaId));
     await tx.insert(areaTypes).values(nextRows.map((row) => ({ workspaceId, ...row })));

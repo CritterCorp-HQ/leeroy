@@ -42,6 +42,7 @@ export interface WorkerOptions {
  */
 export class JobWorker {
   readonly #handlers = new Map<string, JobHandler>();
+  readonly #schedulers: ((now: Date) => Promise<void>)[] = [];
   readonly #running = new Map<string, Promise<void>>();
   readonly #runningByKind = new Map<string, number>();
   readonly #abort = new AbortController();
@@ -67,9 +68,15 @@ export class JobWorker {
     this.#handlers.set(kind, handler);
   }
 
+  /** Runs before every round: recurring work enqueues the jobs that are due (ADR 0112). */
+  every(schedule: (now: Date) => Promise<void>) {
+    this.#schedulers.push(schedule);
+  }
+
   /** Claims what is due and starts it; resolves with the number of jobs started, not finished. */
   async tick(): Promise<number> {
     if (this.#stopping) return 0;
+    for (const schedule of this.#schedulers) await schedule(this.#now());
     let started = 0;
     for (const [kind, handler] of this.#handlers) {
       const free = (handler.concurrency ?? 1) - (this.#runningByKind.get(kind) ?? 0);

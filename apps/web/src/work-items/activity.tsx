@@ -16,6 +16,7 @@ import {
   Tooltip,
 } from "@mantine/core";
 import {
+  IconBrandGithub,
   IconDots,
   IconInbox,
   IconKey,
@@ -38,7 +39,7 @@ import { MemberAvatar } from "./inline.tsx";
 import { backgroundRefresh, useRefreshOnWindowFocus } from "./refresh.ts";
 
 interface Actor {
-  kind: "member" | "intake" | "ai" | "system";
+  kind: "member" | "intake" | "ai" | "system" | "github";
   name: string;
   userId: string | null;
   viaToken: string | null;
@@ -116,6 +117,7 @@ function ActorAvatar({ actor }: { actor: Actor }) {
     intake: <IconInbox size={14} />,
     ai: <IconRobot size={14} />,
     system: <IconSettings size={14} />,
+    github: <IconBrandGithub size={14} />,
   } as const;
   const avatar =
     actor.kind === "member" ? (
@@ -142,7 +144,7 @@ function ActorAvatar({ actor }: { actor: Actor }) {
 function ActorName({ actor }: { actor: Actor }) {
   const { t } = useTranslation();
   if (actor.kind === "ai") return <b>{t("activity.actor.ai")}</b>;
-  if (actor.kind === "system") return <b>{actor.name}</b>;
+  if (actor.kind === "system" || actor.kind === "github") return <b>{actor.name}</b>;
   if (actor.kind === "intake")
     return (
       <b>

@@ -118,6 +118,10 @@ function useOptions(data: ReferenceData) {
     none(t("views.noIntake")),
     ...data.intakes.map((intake) => ({ value: intake.id, label: intake.name })),
   ];
+  const repositories: Option[] = [
+    none(t("views.noRepository")),
+    ...data.repositories.map((r) => ({ value: r.repoId, label: r.repository })),
+  ];
   const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
   const weights: (Option | OptionGroup)[] = [
     none(t("views.noWeight")),
@@ -144,6 +148,7 @@ function useOptions(data: ReferenceData) {
     labels,
     weights,
     intakes,
+    repositories,
   };
 }
 
@@ -181,7 +186,8 @@ export function FilterDrawer({
       | "priorities"
       | "labelIds"
       | "weightStepIds"
-      | "intakeIds",
+      | "intakeIds"
+      | "githubRepoIds",
     label: string,
     data: (Option | OptionGroup)[],
     icon?: (value: string) => ReactNode,
@@ -208,7 +214,7 @@ export function FilterDrawer({
   );
 
   const yesNo = (
-    key: "blocked" | "blocking" | "hasParent" | "hasChildren" | "fromIntake",
+    key: "blocked" | "blocking" | "hasParent" | "hasChildren" | "fromIntake" | "fromGithub",
     label: string,
   ) => (
     <Stack gap={4}>
@@ -260,6 +266,8 @@ export function FilterDrawer({
         {multi("weightStepIds", t("workItems.weight"), options.weights)}
         {yesNo("fromIntake", t("views.fromIntake"))}
         {multi("intakeIds", t("views.intake"), options.intakes)}
+        {yesNo("fromGithub", t("views.fromGithub"))}
+        {multi("githubRepoIds", t("views.repository"), options.repositories)}
         <DateField
           label={t("workItems.startDate")}
           value={filter.startDate}
@@ -484,6 +492,10 @@ function describe(
     add("fromIntake", t("views.fromIntake"), yes(filter.fromIntake));
   if (filter.intakeIds)
     add("intakeIds", t("views.intake"), names(filter.intakeIds, options.intakes));
+  if (filter.fromGithub !== undefined)
+    add("fromGithub", t("views.fromGithub"), yes(filter.fromGithub));
+  if (filter.githubRepoIds)
+    add("githubRepoIds", t("views.repository"), names(filter.githubRepoIds, options.repositories));
   return out;
 }
 
