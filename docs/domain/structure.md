@@ -87,10 +87,11 @@ and is in at most one project (`work_items.project_id`, `ON DELETE SET NULL`).
 Sidebar section "Projects" below "Areas" (projects in progress, paused, planned or backlog, sorted
 by status, target date, name; "+", "All projects"), the overview `/workspaces/:id/projects`
 (grouped by status, collapsed archive), and the project page `/workspaces/:id/projects/:projectId`:
-work items grouped by area in the member's area order, each group with its own progress,
+by default work items grouped by area in the member's area order, each group with its own progress,
 finished ones behind "n done", quick create per group, **C** with the project preset, "Add
 existing" (search by title or identifier) and "Remove from project". Work items of archived areas
-are hidden behind a hint.
+are hidden behind a hint. Members can choose list or board, grouping and order
+([views.md](views.md#project-pages)).
 
 ## Milestones
 

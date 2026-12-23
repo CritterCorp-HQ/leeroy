@@ -442,6 +442,7 @@ export const DRAGGABLE_GROUP_BYS: readonly GroupBy[] = [
 
 export const ORDER_BYS = [
   "priority",
+  "status",
   "due_date",
   "start_date",
   "created_at",
@@ -498,6 +499,22 @@ export function isDisplay(value: unknown): value is ViewDisplay {
   const parsed = parseDisplay(value);
   return keys.every((key) => parsed[key as keyof ViewDisplay] === value[key]);
 }
+
+/** The groupings of a project page: everything but the project itself. */
+export const PROJECT_GROUP_BYS: readonly GroupBy[] = GROUP_BYS.filter((g) => g !== "project");
+
+/** What a project page shows to a member who has changed nothing. */
+export const PROJECT_DEFAULT_DISPLAY: ViewDisplay = {
+  layout: "list",
+  groupBy: "area",
+  orderBy: "status",
+  subItems: "flat",
+  showEmptyGroups: false,
+};
+
+/** Whether `value` is a complete display a project page can have. */
+export const isProjectDisplay = (value: unknown): value is ViewDisplay =>
+  isDisplay(value) && PROJECT_GROUP_BYS.includes(value.groupBy);
 
 // --- Grouping, sorting, nesting ------------------------------------------------------------------
 
@@ -571,7 +588,8 @@ const nullsLast = (a: string | number | null, b: string | number | null, desc = 
 };
 
 /**
- * Compares two work items for `orderBy`: priority (most urgent first), dates (earliest first),
+ * Compares two work items for `orderBy`: priority (most urgent first), status (by status group,
+ * backlog first; needs `statusGroupOf`), dates (earliest first),
  * created/updated (newest first), weight (heaviest first), title (A–Z). Missing values go last;
  * ties fall back to priority and then the newest.
  */
@@ -579,6 +597,7 @@ export function compareItems<T extends SortableItem>(
   orderBy: OrderBy,
   weightOf: (item: T) => WeightRank = () => null,
   locale?: string,
+  statusGroupOf: (item: T) => StatusGroup = () => "backlog",
 ) {
   const fallback = (a: T, b: T) =>
     priorityRank(a.priority) - priorityRank(b.priority) ||
@@ -588,6 +607,11 @@ export function compareItems<T extends SortableItem>(
     switch (orderBy) {
       case "priority":
         return fallback(a, b);
+      case "status":
+        return (
+          STATUS_GROUPS.indexOf(statusGroupOf(a)) - STATUS_GROUPS.indexOf(statusGroupOf(b)) ||
+          fallback(a, b)
+        );
       case "due_date":
         return nullsLast(a.dueDate, b.dueDate) || fallback(a, b);
       case "start_date":

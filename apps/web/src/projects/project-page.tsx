@@ -1,13 +1,5 @@
-/** The page of one project: its work items grouped by area, with progress. */
-import {
-  addGroupCounts,
-  emptyGroupCounts,
-  type GroupCounts,
-  isClosedGroup,
-  priorityRank,
-  STATUS_GROUPS,
-  type StatusGroup,
-} from "@leeroy/core";
+/** The page of one project: its work items, grouped by area unless the member chose otherwise. */
+import { emptyGroupCounts, type GroupCounts, PROJECT_GROUP_BYS } from "@leeroy/core";
 import {
   Alert,
   Badge,
@@ -17,7 +9,6 @@ import {
   Group,
   Loader,
   Menu,
-  Paper,
   Stack,
   Text,
   Title,
@@ -37,11 +28,12 @@ import {
   IconSearch,
   IconTrash,
 } from "@tabler/icons-react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
+import { useFormat } from "../i18n/format.ts";
 import { useWorkspaceId } from "../routes/workspaces.tsx";
 import { MarkdownText } from "../structure/markdown.tsx";
 import {
@@ -52,16 +44,19 @@ import {
   ok,
   queryKeys,
   useAccess,
-  useAreas,
-  useWorkItemTypes,
   type WorkItem,
 } from "../structure/shared.tsx";
+import { DisplayMenu, LayoutSwitch, withLayout } from "../views/display.tsx";
+import { buildGroups, GroupSums, type ItemGroup } from "../views/groups.tsx";
+import { type ReferenceData, useReferenceData } from "../views/shared.ts";
+import { ViewBoard } from "../views/view-board.tsx";
+import { ViewList } from "../views/view-list.tsx";
 import { CreateWorkItemModal } from "../work-items/create-modal.tsx";
 import listClasses from "../work-items/list.module.css";
 import { useUpdateWorkItem } from "../work-items/mutations.ts";
 import { QuickCreateInput, useQuickDialog } from "../work-items/quick-create.tsx";
-import { WorkItemRow } from "../work-items/row.tsx";
 import { AddExistingModal } from "./add-existing.tsx";
+import { useProjectDisplay } from "./display.ts";
 import { DeleteProjectDialog, ProjectDialog } from "./project-dialogs.tsx";
 import { useArchiveProject } from "./projects-page.tsx";
 import {
@@ -78,9 +73,6 @@ export function ProjectPage({ projectId }: { projectId: string }) {
   const navigate = useNavigate();
   const { canWrite } = useAccess();
   const project = useProject(projectId);
-  const areas = useAreas(false);
-  const archivedAreas = useAreas(true);
-  const types = useWorkItemTypes();
   const archive = useArchiveProject();
   const items = useQuery({
     queryKey: queryKeys.projectItems(workspaceId, projectId),
@@ -105,28 +97,26 @@ export function ProjectPage({ projectId }: { projectId: string }) {
   const writable = canWrite && !archived;
   useHotkeys([["c", () => writable && setCreating(true)]]);
 
-  const groupOf = useMemo(() => {
-    const map = new Map<string, StatusGroup>();
-    for (const type of types.data ?? [])
-      for (const status of type.statuses) map.set(status.id, status.group);
-    return map;
-  }, [types.data]);
+  const reference = useReferenceData();
+  const { display, save, reset, ready, changed } = useProjectDisplay(projectId);
+  const { locale } = useFormat();
+  const queryClient = useQueryClient();
+  const update = useUpdateWorkItem();
 
-  /** Work items per area, in the order of `areaList`; areas without work items are left out. */
-  const groups = useMemo(() => {
-    const byArea = new Map<string, WorkItem[]>();
-    for (const item of items.data ?? []) {
-      const list = byArea.get(item.areaId) ?? [];
-      list.push(item);
-      byArea.set(item.areaId, list);
-    }
-    const order = (list: Area[] | undefined) =>
-      (list ?? []).flatMap((area) => {
-        const own = byArea.get(area.id);
-        return own ? [{ area, items: own }] : [];
-      });
-    return { active: order(areas.data), archived: order(archivedAreas.data) };
-  }, [items.data, areas.data, archivedAreas.data]);
+  /** Work items of archived areas are hidden until switched on. */
+  const shown = useMemo(
+    () => (items.data ?? []).filter((item) => showArchivedAreas || !item.areaArchived),
+    [items.data, showArchivedAreas],
+  );
+  const groups = useMemo(
+    () =>
+      reference.ready
+        ? buildGroups(shown, display, {}, reference, t, locale, {
+            foldDone: display.layout === "list",
+          }).map((group) => ({ ...group, collapsedByDefault: group.closed }))
+        : [],
+    [shown, display, reference, t, locale],
+  );
 
   if (project.isPending) {
     return (
@@ -151,17 +141,16 @@ export function ProjectPage({ projectId }: { projectId: string }) {
       state: { peek: { projectId } },
     });
 
-  const group = (area: Area, list: WorkItem[], readOnly: boolean) => (
-    <AreaGroup
-      key={area.id}
-      area={area}
-      items={list}
-      projectId={projectId}
-      groupOf={groupOf}
-      writable={writable && !readOnly}
-      onOpen={openItem}
-    />
-  );
+  const moveItem = (item: WorkItem, patch: Record<string, unknown>) => {
+    // Shown in the new column at once; the refetch afterwards has the last word.
+    queryClient.setQueryData<WorkItem[]>(queryKeys.projectItems(workspaceId, projectId), (old) =>
+      old?.map((x) => (x.id === item.id ? { ...x, ...patch } : x)),
+    );
+    update.mutate({ id: item.id, patch });
+  };
+
+  const areaOf = (group: ItemGroup) =>
+    display.groupBy === "area" ? reference.allAreas.find((a) => a.id === group.key) : undefined;
 
   return (
     <Stack gap="md">
@@ -268,36 +257,87 @@ export function ProjectPage({ projectId }: { projectId: string }) {
         </Stack>
       )}
 
-      {(items.isPending || types.isPending) && (
+      <Group gap="xs">
+        <LayoutSwitch
+          value={display.layout}
+          onChange={(layout) => save(withLayout(display, layout, "status_group"))}
+        />
+        <DisplayMenu
+          display={display}
+          onChange={save}
+          groupings={PROJECT_GROUP_BYS}
+          onReset={changed ? reset : undefined}
+        />
+      </Group>
+
+      {items.isError ? (
+        <Text>{t("errors.generic")}</Text>
+      ) : items.isPending || !reference.ready || !ready ? (
         <Group justify="center" p="xl">
           <Loader size="sm" />
         </Group>
+      ) : shown.length === 0 && !display.showEmptyGroups ? (
+        data.archivedAreaWorkItemCount === 0 && <Text c="dimmed">{t("projects.noWorkItems")}</Text>
+      ) : display.layout === "board" ? (
+        <ViewBoard
+          groups={groups}
+          data={reference}
+          canWrite={writable}
+          onOpen={openItem}
+          onMove={moveItem}
+        />
+      ) : (
+        <ViewList
+          groups={groups}
+          data={reference}
+          canWrite={writable}
+          onOpen={openItem}
+          alwaysHeaders={display.groupBy !== "none"}
+          rowProps={(item) => ({
+            showProject: false,
+            onRemoveFromProject:
+              writable && !item.areaArchived
+                ? () => update.mutate({ id: item.id, patch: { projectId: null } })
+                : undefined,
+          })}
+          renderHeader={(group, expanded, toggle) => {
+            const area = areaOf(group);
+            return (
+              area && (
+                <AreaHeader
+                  area={area}
+                  group={group}
+                  data={reference}
+                  expanded={expanded}
+                  onToggle={toggle}
+                />
+              )
+            );
+          }}
+          renderFooter={(group) => {
+            const area = areaOf(group);
+            return writable && area && area.archivedAt === null ? (
+              <QuickEntry areaId={area.id} projectId={projectId} />
+            ) : null;
+          }}
+        />
       )}
-      {items.isError && <Text>{t("errors.generic")}</Text>}
-      {items.data && groups.active.length === 0 && groups.archived.length === 0 && (
-        <Text c="dimmed">{t("projects.noWorkItems")}</Text>
-      )}
-      {groups.active.map(({ area, items: list }) => group(area, list, false))}
 
       {data.archivedAreaWorkItemCount > 0 && (
-        <Stack gap="md">
-          <Group gap="xs">
-            <Text size="sm" c="dimmed">
-              {t("projects.archivedAreaItems", { count: data.archivedAreaWorkItemCount })}
-            </Text>
-            <Button
-              size="compact-xs"
-              variant="subtle"
-              onClick={() => setShowArchivedAreas((s) => !s)}
-            >
-              {showArchivedAreas
-                ? t("projects.hideArchivedAreaItems")
-                : t("projects.showArchivedAreaItems")}
-            </Button>
-          </Group>
-          {showArchivedAreas &&
-            groups.archived.map(({ area, items: list }) => group(area, list, true))}
-        </Stack>
+        <Group gap="xs">
+          <Text size="sm" c="dimmed">
+            {t("projects.archivedAreaItems", { count: data.archivedAreaWorkItemCount })}
+          </Text>
+          <Button
+            size="compact-xs"
+            variant="subtle"
+            onClick={() => setShowArchivedAreas((s) => !s)}
+          >
+            {showArchivedAreas
+              ? t("projects.hideArchivedAreaItems")
+              : t("projects.showArchivedAreaItems")}
+          </Button>
+        </Group>
       )}
 
       {writable && (
@@ -326,128 +366,77 @@ export function ProjectPage({ projectId }: { projectId: string }) {
   );
 }
 
-/** The project's work items of one area: open ones, finished ones behind "n done". */
-function AreaGroup({
+/** A group of one area: the link to it, its key and its progress within the project. */
+function AreaHeader({
   area,
-  items,
-  projectId,
-  groupOf,
-  writable,
-  onOpen,
+  group,
+  data,
+  expanded,
+  onToggle,
 }: {
   area: Area;
-  items: WorkItem[];
-  projectId: string;
-  groupOf: Map<string, StatusGroup>;
-  writable: boolean;
-  onOpen: (item: WorkItem) => void;
+  group: ItemGroup;
+  data: ReferenceData;
+  expanded: boolean;
+  onToggle: () => void;
 }) {
+  const counts: GroupCounts = emptyGroupCounts();
+  for (const { item } of [...group.rows, ...group.done]) {
+    const statusGroup = data.statusById.get(item.statusId)?.status.group;
+    if (statusGroup) counts[statusGroup] += 1;
+  }
+  return (
+    <Group justify="space-between" wrap="nowrap" mb={4} gap="md">
+      <Group gap="xs" wrap="nowrap" style={{ minWidth: 0 }}>
+        <UnstyledButton onClick={onToggle} aria-expanded={expanded} aria-label={area.name}>
+          <Group gap={4} wrap="nowrap">
+            {expanded ? <IconChevronDown size={16} /> : <IconChevronRight size={16} />}
+            <AreaIcon area={area} />
+          </Group>
+        </UnstyledButton>
+        <AreaLink areaId={area.id}>
+          <Text fw={600} size="sm" truncate>
+            {area.name}
+          </Text>
+        </AreaLink>
+        <KeyBadge areaKey={area.key} color={area.color} />
+        <Text size="sm" c="dimmed" style={{ fontVariantNumeric: "tabular-nums" }}>
+          {group.count}
+        </Text>
+        <GroupSums sums={group.sums} total={group.count} data={data} />
+      </Group>
+      <Box style={{ flex: "0 1 260px", minWidth: 0 }} visibleFrom="sm">
+        <ProgressBar counts={counts} />
+      </Box>
+    </Group>
+  );
+}
+
+/** "+ New work item" at the end of an area's group. */
+function QuickEntry({ areaId, projectId }: { areaId: string; projectId: string }) {
   const { t } = useTranslation();
   const { openDialog, dialog } = useQuickDialog();
-  const update = useUpdateWorkItem();
-  const [showDone, setShowDone] = useState(false);
   const [quick, setQuick] = useState(false);
-
-  const { open, done, counts } = useMemo(() => {
-    const sorted = [...items].sort(
-      (a, b) =>
-        STATUS_GROUPS.indexOf(groupOf.get(a.statusId) ?? "backlog") -
-          STATUS_GROUPS.indexOf(groupOf.get(b.statusId) ?? "backlog") ||
-        priorityRank(a.priority) - priorityRank(b.priority) ||
-        b.number - a.number,
-    );
-    const counts: GroupCounts = emptyGroupCounts();
-    const open: WorkItem[] = [];
-    const done: WorkItem[] = [];
-    for (const item of sorted) {
-      const group = groupOf.get(item.statusId);
-      if (!group) continue;
-      counts[group] += 1;
-      (isClosedGroup(group) ? done : open).push(item);
-    }
-    return { open, done, counts: addGroupCounts(emptyGroupCounts(), counts) };
-  }, [items, groupOf]);
-
-  const rows = (list: WorkItem[]) =>
-    list.map((item) => (
-      <WorkItemRow
-        key={item.id}
-        item={item}
-        subAreas={area.subAreas}
-        writable={writable}
-        showProject={false}
-        onOpen={() => onOpen(item)}
-        onRemoveFromProject={
-          writable ? () => update.mutate({ id: item.id, patch: { projectId: null } }) : undefined
-        }
-      />
-    ));
-
   return (
-    <Box className={listClasses.groups}>
-      <Group justify="space-between" wrap="nowrap" mb={4} gap="md">
-        <Group gap="xs" wrap="nowrap" style={{ minWidth: 0 }}>
-          <AreaIcon area={area} />
-          <AreaLink areaId={area.id}>
-            <Text fw={600} size="sm" truncate>
-              {area.name}
-            </Text>
-          </AreaLink>
-          <KeyBadge areaKey={area.key} color={area.color} />
-          <Text size="sm" c="dimmed" style={{ fontVariantNumeric: "tabular-nums" }}>
-            {items.length}
-          </Text>
-        </Group>
-        <Box style={{ flex: "0 1 260px", minWidth: 0 }} visibleFrom="sm">
-          <ProgressBar counts={counts} />
-        </Box>
-      </Group>
-      <Paper withBorder radius="md">
-        {rows(open)}
-        {done.length > 0 && (
-          <Box className={open.length ? listClasses.separator : undefined}>
-            <UnstyledButton
-              px="sm"
-              py={2}
-              c="dimmed"
-              aria-expanded={showDone}
-              onClick={() => setShowDone((s) => !s)}
-            >
-              <Group gap={4}>
-                {showDone ? <IconChevronDown size={14} /> : <IconChevronRight size={14} />}
-                <Text size="sm" style={{ fontVariantNumeric: "tabular-nums" }}>
-                  {t("projects.doneCount", { count: done.length })}
-                </Text>
-              </Group>
-            </UnstyledButton>
-            <Collapse expanded={showDone}>
-              <Box className={listClasses.separator}>{rows(done)}</Box>
-            </Collapse>
-          </Box>
-        )}
-        {writable && (
-          <Box px="sm" py={2} className={listClasses.separator}>
-            {quick ? (
-              <QuickCreateInput
-                place={{ areaId: area.id, projectId }}
-                onOpenDialog={(initial) => {
-                  openDialog(initial);
-                  setQuick(false);
-                }}
-                onCancel={() => setQuick(false)}
-              />
-            ) : (
-              <UnstyledButton c="dimmed" onClick={() => setQuick(true)}>
-                <Group gap={4}>
-                  <IconPlus size={14} />
-                  <Text size="sm">{t("workItems.new")}</Text>
-                </Group>
-              </UnstyledButton>
-            )}
-          </Box>
-        )}
-      </Paper>
+    <>
+      {quick ? (
+        <QuickCreateInput
+          place={{ areaId, projectId }}
+          onOpenDialog={(initial) => {
+            openDialog(initial);
+            setQuick(false);
+          }}
+          onCancel={() => setQuick(false)}
+        />
+      ) : (
+        <UnstyledButton c="dimmed" onClick={() => setQuick(true)}>
+          <Group gap={4}>
+            <IconPlus size={14} />
+            <Text size="sm">{t("workItems.new")}</Text>
+          </Group>
+        </UnstyledButton>
+      )}
       {dialog}
-    </Box>
+    </>
   );
 }

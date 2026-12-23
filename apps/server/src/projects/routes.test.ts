@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { projectDisplays } from "../db/schema.ts";
 import { createTestDatabase } from "../test/harness.ts";
 import { createWorld, json, type World } from "../test/world.ts";
 
@@ -383,3 +384,69 @@ describe("work items in projects", () => {
 });
 
 export type { World };
+
+describe("display of the project page", () => {
+  const full = {
+    layout: "board",
+    groupBy: "status",
+    orderBy: "status",
+    subItems: "hidden",
+    showEmptyGroups: true,
+  };
+  const path = (world: World, id: string) => `${base(world.home)}/projects/${id}/display`;
+  const stored = async (response: Response) => (await json<{ display: unknown }>(response)).display;
+
+  it("is stored per member and project, viewers included, until reset", async () => {
+    const { world, project } = await setup();
+    const planner = await project("Planner");
+    const other = await project("Other");
+    expect(await stored(await world.viewer.get(path(world, planner.id)))).toBeNull();
+
+    expect((await world.viewer.put(path(world, planner.id), { display: full })).status).toBe(204);
+    expect(await stored(await world.viewer.get(path(world, planner.id)))).toEqual(full);
+    expect(await stored(await world.viewer.get(path(world, other.id)))).toBeNull();
+    expect(await stored(await world.editor.get(path(world, planner.id)))).toBeNull();
+
+    const again = { ...full, groupBy: "none", layout: "list" };
+    await world.viewer.put(path(world, planner.id), { display: again });
+    expect(await stored(await world.viewer.get(path(world, planner.id)))).toEqual(again);
+
+    expect((await world.viewer.delete(path(world, planner.id))).status).toBe(204);
+    expect(await stored(await world.viewer.get(path(world, planner.id)))).toBeNull();
+  });
+
+  it("goes with the project", async () => {
+    const { world, project } = await setup();
+    const planner = await project("Planner");
+    await world.owner.put(path(world, planner.id), { display: full });
+    await world.owner.delete(`${base(world.home)}/projects/${planner.id}`);
+    expect(await database.db.select().from(projectDisplays)).toEqual([]);
+  });
+
+  it("refuses incomplete displays and grouping by project", async () => {
+    const { world, project } = await setup();
+    const planner = await project("Planner");
+    for (const display of [
+      { layout: "list" },
+      { ...full, groupBy: "project" },
+      { ...full, extra: true },
+      null,
+    ]) {
+      const res = await world.owner.put(path(world, planner.id), { display });
+      expect(res.status, JSON.stringify(display)).toBe(400);
+    }
+    expect(await database.db.select().from(projectDisplays)).toEqual([]);
+  });
+
+  it("answers 404 for projects of other workspaces", async () => {
+    const { world, project } = await setup();
+    const planner = await project("Planner");
+    const elsewhere = await json<{ id: string }>(
+      await world.owner.post("/workspaces", { name: "Elsewhere" }),
+    );
+    const foreign = `${base(elsewhere.id)}/projects/${planner.id}/display`;
+    expect((await world.owner.put(foreign, { display: full })).status).toBe(404);
+    expect((await world.owner.get(foreign)).status).toBe(404);
+    expect((await world.owner.delete(foreign)).status).toBe(404);
+  });
+});

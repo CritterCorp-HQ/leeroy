@@ -1305,6 +1305,7 @@ export const de = {
     orderBy: "Sortieren nach",
     orderBys: {
       priority: "Priorität",
+      status: "Status",
       due_date: "Fälligkeit",
       start_date: "Beginn",
       created_at: "Zuletzt erstellt",
@@ -1314,6 +1315,7 @@ export const de = {
     },
     subItems: "Unter-Items",
     subItemModes: { flat: "Einzeln", nested: "Verschachtelt", hidden: "Ausblenden" },
+    resetDisplay: "Auf Standard zurücksetzen",
     showEmptyGroups: "Leere Gruppen zeigen",
   },
   dnd: {

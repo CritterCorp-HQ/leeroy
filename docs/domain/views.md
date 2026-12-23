@@ -52,14 +52,15 @@ nothing.
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------ | -------------- |
 | `layout`          | `list`, `board`                                                                                                          | `list`         |
 | `groupBy`         | `status_group`, `status`, `priority`, `assignee`, `area`, `sub_area`, `project`, `milestone`, `type`, `none` (list only) | `status_group` |
-| `orderBy`         | `priority`, `due_date`, `start_date`, `created_at`, `updated_at`, `weight`, `title`                                      | `priority`     |
+| `orderBy`         | `priority`, `status`, `due_date`, `start_date`, `created_at`, `updated_at`, `weight`, `title`                            | `priority`     |
 | `subItems`        | `flat`, `nested` (list only), `hidden`                                                                                   | `flat`         |
 | `showEmptyGroups` | `true`/`false`                                                                                                           | `true`         |
 
 - **Grouping by status** across types: statuses with the same name and group share a group or
   column ("In Progress" of task and epic), ordered by status group. Only statuses of the types
   the filter can show appear (the types it names and its areas allow).
-- **Order:** priority (most urgent first), dates (earliest first), created/updated (newest
+- **Order:** priority (most urgent first), status (by status group: backlog, unstarted, started,
+  completed, cancelled; then priority, then newest), dates (earliest first), created/updated (newest
   first), weight (heaviest first: the step's number, otherwise its position in the scale), title
   (A–Z). Missing values go last; ties go by priority, then newest.
 - **Sub-work items:** `nested` shows children indented under their parent when the parent is in
@@ -84,6 +85,27 @@ between columns changes the grouped attribute:
 
 The card moves at once; the list reloads afterwards, so a card that no longer matches the
 filter disappears.
+
+## Project pages
+
+A project page has the same layout switch and display menu ([structure.md](structure.md)), without
+grouping by project. Each member's choice is stored on the server per project and saved with every
+change, viewers included; it is not part of the URL and goes with the project, account or
+workspace. "Reset to default" appears while it differs from the default and removes the stored
+setting.
+
+**Default:** list, grouped by area, ordered by status, sub-work items flat, empty groups hidden.
+
+- In a list, completed and cancelled work items stay at the end of their group behind "n done".
+  Grouped by status or status group, the finished groups start collapsed instead. A board shows
+  everything.
+- Grouped by area, a group's header also has the link to the area, its key and its progress, and
+  the list offers quick entry (not in archived areas).
+- Work items of archived areas stay hidden until switched on (not stored), and are read-only.
+- Viewers, archived projects and archived areas allow no dragging.
+
+`GET`, `PUT` and `DELETE /projects/:projectId/display` serve the web UI only: no API token and no
+MCP tool.
 
 ## Saved views
 

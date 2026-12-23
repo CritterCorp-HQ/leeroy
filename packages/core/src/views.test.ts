@@ -10,11 +10,13 @@ import {
   groupKeyOf,
   isDisplay,
   isEmptyFilter,
+  isProjectDisplay,
   ME,
   matchesDate,
   matchesFilter,
   NO_GROUP,
   nestItems,
+  PROJECT_DEFAULT_DISPLAY,
   parseDisplay,
   parseFilter,
   resolveDateFilter,
@@ -22,6 +24,7 @@ import {
   statusColumnKey,
   weekStart,
 } from "./views.ts";
+import type { StatusGroup } from "./work-items.ts";
 
 const today = "2026-12-09"; // a Wednesday
 const context = { today, userId: "u1" };
@@ -267,6 +270,37 @@ describe("sorting and nesting", () => {
       s("c", { priority: "low", createdAt: "2026-02-01T00:00:00Z" }),
     ];
     expect([...items].sort(compareItems("priority")).map((x) => x.id)).toEqual(["b", "c", "a"]);
+  });
+
+  it("sorts by status group, then priority, then newest", () => {
+    const groups: Record<string, StatusGroup> = {
+      a: "completed",
+      b: "started",
+      c: "backlog",
+      d: "started",
+      e: "started",
+    };
+    const items = [
+      s("a", { priority: "urgent" }),
+      s("b", { priority: "low" }),
+      s("c"),
+      s("d", { priority: "high", createdAt: "2026-01-01T00:00:00Z" }),
+      s("e", { priority: "high", createdAt: "2026-02-01T00:00:00Z" }),
+    ];
+    const compare = compareItems<ReturnType<typeof s>>(
+      "status",
+      undefined,
+      undefined,
+      (x) => groups[x.id] ?? "backlog",
+    );
+    expect([...items].sort(compare).map((x) => x.id)).toEqual(["c", "e", "d", "b", "a"]);
+  });
+
+  it("keeps project displays complete and never grouped by project", () => {
+    expect(isProjectDisplay(PROJECT_DEFAULT_DISPLAY)).toBe(true);
+    expect(isProjectDisplay({ ...PROJECT_DEFAULT_DISPLAY, groupBy: "none" })).toBe(true);
+    expect(isProjectDisplay({ ...PROJECT_DEFAULT_DISPLAY, groupBy: "project" })).toBe(false);
+    expect(isProjectDisplay({ layout: "list" })).toBe(false);
   });
 
   it("sorts dates earliest first with missing ones last", () => {

@@ -7,6 +7,18 @@ import controls from "../theme.module.css";
 import { quietBorder } from "../theme.ts";
 import classes from "./view-page.module.css";
 
+/** The display in another layout; a board knows neither "no grouping" nor nesting. */
+export const withLayout = (
+  display: ViewDisplay,
+  layout: ViewDisplay["layout"],
+  fallback: ViewDisplay["groupBy"] = "status_group",
+): ViewDisplay => ({
+  ...display,
+  layout,
+  ...(layout === "board" && display.groupBy === "none" && { groupBy: fallback }),
+  ...(layout === "board" && display.subItems === "nested" && { subItems: "flat" }),
+});
+
 export function LayoutSwitch({
   value,
   onChange,
@@ -39,15 +51,21 @@ export function LayoutSwitch({
 export function DisplayMenu({
   display,
   onChange,
+  groupings = GROUP_BYS,
+  onReset,
 }: {
   display: ViewDisplay;
   onChange: (display: ViewDisplay) => void;
+  /** The groupings the page offers; a project page leaves "project" out. */
+  groupings?: readonly ViewDisplay["groupBy"][];
+  /** Set while the display differs from the page's default: "Reset to default". */
+  onReset?: (() => void) | undefined;
 }) {
   const { t } = useTranslation();
   const set = <K extends keyof ViewDisplay>(key: K, value: ViewDisplay[K]) =>
     onChange({ ...display, [key]: value });
   // A board needs columns; "none" makes no sense there.
-  const groupBys = GROUP_BYS.filter((g) => display.layout === "list" || g !== "none");
+  const groupBys = groupings.filter((g) => display.layout === "list" || g !== "none");
   return (
     <Popover position="bottom-end" width={280} withinPortal shadow="md">
       <Popover.Target>
@@ -100,6 +118,11 @@ export function DisplayMenu({
             checked={display.showEmptyGroups}
             onChange={(e) => set("showEmptyGroups", e.currentTarget.checked)}
           />
+          {onReset && (
+            <Button variant="subtle" size="xs" onClick={onReset}>
+              {t("views.resetDisplay")}
+            </Button>
+          )}
         </Stack>
       </Popover.Dropdown>
     </Popover>
