@@ -169,7 +169,9 @@ From the template ([ADR 0007](adr/0007-authentication-with-better-auth.md)):
   whether the token must cover the whole workspace); **a route that declares nothing refuses
   tokens** (403), so new routes are session-only until someone decides otherwise. Handlers narrow
   their queries by `c.get("areaScope")` (`null` = everything). Bearer requests skip the CSRF check
-  (only on `/api/v1`, see `lib/csrf.ts`), and have their own per-token rate limit.
+  (only on `/api/v1`, see `lib/csrf.ts`), and have their own per-token rate limit. Both read the
+  header with `lib/bearer.ts`; a bearer header that can't be read is refused (401), never answered
+  with the session cookie.
   `/api/v1/openapi.json` is generated from the declarations, so it can't drift from what is
   enforced.
 - **Tests** exercise the real app through `app.request(...)` against PGlite with the real

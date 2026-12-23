@@ -13,9 +13,10 @@ import {
 } from "@modelcontextprotocol/sdk/types.js";
 import { Hono } from "hono";
 import { z } from "zod";
-import { type ApiAccess, bearerToken } from "../auth/middleware.ts";
+import type { ApiAccess } from "../auth/middleware.ts";
 import { resolveToken } from "../auth/tokens.ts";
 import type { Database } from "../db/client.ts";
+import { bearerToken } from "../lib/bearer.ts";
 import { appOrigin, type CsrfLog } from "../lib/csrf.ts";
 import { InternalFailure, internalClient, ToolError } from "./client.ts";
 import { Lookup } from "./lookup.ts";

@@ -28,8 +28,8 @@
  * `POST /api/admin/users/:id/disable` and the like would otherwise accept. Body-less requests
  * from `fetch` (no content type) are fine.
  *
- * API tokens are the exception (ADR 0103): a request to `/api/v1/…` with an
- * `Authorization: Bearer` header skips all of this. A browser cannot add that header to a
+ * API tokens are the exception (ADR 0103): a request to `/api/v1/…` with a readable
+ * `Authorization: Bearer <token>` header skips all of this. A browser cannot add that header to a
  * cross-site request without a CORS preflight (never granted), and the request is authenticated
  * by the header alone, a cookie sent along is ignored (`requireUser`). Bearer on any other path
  * is not an exception.
@@ -39,6 +39,7 @@
  * only the logged-in user holds.
  */
 import type { Context, MiddlewareHandler } from "hono";
+import { bearerToken } from "./bearer.ts";
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
@@ -102,10 +103,8 @@ export function csrfMiddleware({
   return async (c, next) => {
     if (SAFE_METHODS.has(c.req.method)) return next();
     const headers = c.req.raw.headers;
-    if (
-      c.req.path.startsWith("/api/v1/") &&
-      /^Bearer\s/i.test(headers.get("authorization") ?? "")
-    ) {
+    // Only when `requireUser` will authenticate by the token, i.e. it can read it.
+    if (c.req.path.startsWith("/api/v1/") && bearerToken(headers) !== null) {
       return next();
     }
 
