@@ -25,10 +25,10 @@ import {
 import { IconAlertTriangle } from "@tabler/icons-react";
 import { type KeyboardEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { MarkdownEditor } from "../editor/markdown-editor.tsx";
 import { isAssignableMilestone, useMilestones } from "../milestones/shared.tsx";
 import { notify } from "../notify.tsx";
 import { useProjects } from "../projects/shared.tsx";
-import { MarkdownEditor } from "../structure/markdown.tsx";
 import { LabelPicker } from "../structure/pickers.tsx";
 import {
   type Area,
@@ -209,6 +209,7 @@ function CreateForm({
     missing.includes(attribute) ? t("workItems.requiredMissing") : undefined;
   const valid =
     normalizeTitle(title) !== null &&
+    description.length <= MAX_WORK_ITEM_DESCRIPTION_LENGTH &&
     datesOk &&
     !!type &&
     !!status &&
@@ -279,7 +280,7 @@ function CreateForm({
           />
           {shows("description") && (
             <MarkdownEditor
-              references
+              onSubmit={submit}
               label={t("workItems.description")}
               value={description}
               onChange={setDescription}
