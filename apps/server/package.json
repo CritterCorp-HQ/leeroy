@@ -15,20 +15,20 @@
     "db:migrate": "node --env-file-if-exists=../../.env src/db/migrate-cli.ts"
   },
   "dependencies": {
-    "@hono/node-server": "^2.1.11",
+    "@hono/node-server": "^2.1.13",
     "@leeroy/core": "workspace:*",
     "@leeroy/updater": "workspace:*",
     "@modelcontextprotocol/sdk": "^1.32.2",
-    "better-auth": "^1.7.29",
+    "better-auth": "^1.7.30",
     "drizzle-orm": "^0.45.4",
     "hono": "^4.13.23",
     "mdast-util-from-markdown": "^2.1.0",
     "pino": "^10.4.0",
-    "postgres": "^4.2.0",
+    "postgres": "^4.3.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "^0.6.1",
+    "@electric-sql/pglite": "^0.6.3",
     "@types/mdast": "^4.0.4",
     "drizzle-kit": "^0.31.11"
   }
