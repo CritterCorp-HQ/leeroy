@@ -1,5 +1,6 @@
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
+import { emojibase } from "./emojibase.ts";
 
 // The API server, and the origin it accepts writes from (APP_URL). `pnpm demo` runs one instance
 // per worktree on its own ports and passes both (docs/development.md#demo-instance).
@@ -7,7 +8,7 @@ const api = process.env.BB_API_TARGET ?? "http://localhost:3000";
 const appOrigin = process.env.BB_APP_URL ?? api;
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), emojibase()],
   server: {
     port: 5173,
     // The server only accepts state-changing requests from APP_URL's origin (ADR 0026), so present

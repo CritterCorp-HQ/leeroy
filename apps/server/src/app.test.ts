@@ -46,6 +46,8 @@ describe("security headers", () => {
     const res = await request(path);
     const csp = res.headers.get("content-security-policy") ?? "";
     expect(csp).toContain("default-src 'self'");
+    // Nothing is loaded from anyone else (LR-33: the emoji data included).
+    expect(csp).toContain("connect-src 'self';");
     expect(csp).toContain("frame-ancestors 'none'");
     expect(csp).toContain("object-src 'none'");
     expect(csp).not.toContain("script-src 'self' 'unsafe");

@@ -319,8 +319,8 @@ from the app itself, `frame-ancestors 'none'`, `object-src 'none'`, `base-uri` a
 `'self'`), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`,
 `Referrer-Policy: no-referrer` (the invitation link carries its secret in the path) and
 `Cross-Origin-Opener-Policy: same-origin`. `Strict-Transport-Security` is sent when `APP_URL`
-starts with `https:`. Styles may be inline (Mantine), and the emoji picker still fetches its data
-from `cdn.jsdelivr.net` until it is bundled (LR-33).
+starts with `https:`. Styles may be inline (Mantine); everything else, the emoji picker's data
+included, comes from the app itself.
 
 ### Client IP and `TRUSTED_PROXIES`
 

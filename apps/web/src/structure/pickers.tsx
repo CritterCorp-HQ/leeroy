@@ -112,6 +112,10 @@ const EmojiButton = ({ emoji, ...props }: EmojiPickerListEmojiProps) => (
   </button>
 );
 
+/** Set by the build (`emojibase.ts`); without it (tests) no data is needed. */
+declare const __EMOJIBASE_URL__: string | undefined;
+const EMOJIBASE_URL = typeof __EMOJIBASE_URL__ === "string" ? __EMOJIBASE_URL__ : "/emojibase";
+
 /** An optional emoji, picked with frimousse inside a popover. */
 export function EmojiInput({
   value,
@@ -122,7 +126,7 @@ export function EmojiInput({
   onChange: (value: string | null) => void;
   label: string;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [opened, setOpened] = useState(false);
   return (
     <Box>
@@ -150,6 +154,8 @@ export function EmojiInput({
           </Popover.Target>
           <Popover.Dropdown p={0}>
             <EmojiPicker.Root
+              emojibaseUrl={EMOJIBASE_URL}
+              locale={i18n.language === "en" ? "en" : "de"}
               style={{ display: "flex", flexDirection: "column", width: 320, height: 340 }}
               onEmojiSelect={({ emoji }) => {
                 onChange(emoji);
