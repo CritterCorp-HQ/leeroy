@@ -57,6 +57,10 @@ export interface ItemGroup {
   /** For screen readers and drag announcements. */
   name: string;
   rows: { item: WorkItem; depth: number }[];
+  /** Completed and cancelled work items, when they are folded away behind "n done". */
+  done: { item: WorkItem; depth: number }[];
+  /** A status or status group grouping's group of completed or cancelled work items. */
+  closed: boolean;
   count: number;
   sums: { scaleId: string; sum: number; count: number }[];
   collapsedByDefault: boolean;
@@ -70,6 +74,7 @@ interface Candidate {
   name: string;
   /** Shown even when empty (if empty groups are shown at all). */
   always: boolean;
+  closed?: boolean;
   dropPatch: ItemGroup["dropPatch"];
 }
 
@@ -112,6 +117,7 @@ function candidates(
         key: group,
         name: t(`statusGroups.${group}`),
         title: label(dot(group), t(`statusGroups.${group}`)),
+        closed: isClosedGroup(group),
         always: filter.statusGroups?.includes(group) ?? true,
         dropPatch: (item) => {
           const target = typeOf(item)?.statuses.find((s) => s.group === group);
@@ -129,6 +135,7 @@ function candidates(
           columns.set(key, {
             key,
             group: status.group,
+            closed: isClosedGroup(status.group),
             name: status.name,
             title: <StatusLabel status={status} />,
             always: filter.statusIds?.some((id) => statusKey(id) === key) ?? true,
@@ -301,6 +308,8 @@ export function buildGroups(
   ref: ReferenceData,
   t: TFunction,
   locale: string,
+  /** Keep completed and cancelled work items apart, in `done` (not under status groupings). */
+  { foldDone = false }: { foldDone?: boolean } = {},
 ): ItemGroup[] {
   const statusKey = (statusId: string) => {
     const status = ref.statusById.get(statusId)?.status;
@@ -316,7 +325,10 @@ export function buildGroups(
       return w ? (w.value ?? w.position) : null;
     },
     locale,
+    statusGroupOf,
   );
+  const folds = foldDone && display.groupBy !== "status_group" && display.groupBy !== "status";
+  const isDone = (item: WorkItem) => folds && isClosedGroup(statusGroupOf(item));
 
   const byKey = new Map<string, WorkItem[]>();
   for (const item of items) {
@@ -345,24 +357,30 @@ export function buildGroups(
   return [...known, ...extra]
     .map((candidate) => {
       const list = byKey.get(candidate.key) ?? [];
-      return { candidate, list };
-    })
-    .map(({ candidate, list }) => {
-      const rows = arrangeItems(list, display.subItems, compare);
-      return { candidate, rows };
+      // Hidden sub-work items go before the split, so both parts see the same rules.
+      const shown =
+        display.subItems === "hidden" ? list.filter((item) => item.parentId === null) : list;
+      const arrange = (part: WorkItem[]) => arrangeItems(part, display.subItems, compare);
+      return {
+        candidate,
+        rows: arrange(shown.filter((item) => !isDone(item))),
+        done: arrange(shown.filter(isDone)),
+      };
     })
     .filter(
-      ({ candidate, rows }) => rows.length > 0 || (display.showEmptyGroups && candidate.always),
+      ({ candidate, rows, done }) =>
+        rows.length + done.length > 0 || (display.showEmptyGroups && candidate.always),
     )
-    .map(({ candidate, rows }) => ({
+    .map(({ candidate, rows, done }) => ({
       key: candidate.key,
       title: candidate.title,
       name: candidate.name,
       rows,
-      count: rows.length,
-      sums: sumsByScale(rows.map(({ item }) => weights.get(item.id) ?? null)),
-      collapsedByDefault:
-        display.groupBy === "status_group" && isClosedGroup(candidate.key as StatusGroup),
+      done,
+      closed: candidate.closed ?? false,
+      count: rows.length + done.length,
+      sums: sumsByScale([...rows, ...done].map(({ item }) => weights.get(item.id) ?? null)),
+      collapsedByDefault: display.groupBy === "status_group" && (candidate.closed ?? false),
       dropPatch: candidate.dropPatch,
     }));
 }

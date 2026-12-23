@@ -12,6 +12,7 @@ import {
   emptyGroupCounts,
   type GroupCounts,
   isProjectDateOrderValid,
+  isProjectDisplay,
   isSingleEmoji,
   MAX_DESCRIPTION_LENGTH,
   normalizeName,
@@ -25,7 +26,7 @@ import { memberActor } from "../activity/actor.ts";
 import { itemIdsWhere, trackChanges } from "../activity/record.ts";
 import type { ApiEnv, authMiddleware } from "../auth/middleware.ts";
 import type { Database } from "../db/client.ts";
-import { areas, projects, statuses, workItems } from "../db/schema.ts";
+import { areas, projectDisplays, projects, statuses, workItems } from "../db/schema.ts";
 import { uniqueViolation } from "../lib/db-errors.ts";
 import { calendarDate } from "../lib/schemas.ts";
 import { areaCondition } from "../lib/scope.ts";
@@ -69,6 +70,11 @@ const patchProject = z.object({
 });
 const listQuery = z.object({ archived: z.enum(["true", "false"]).optional() });
 
+const display = z
+  .unknown()
+  .refine(isProjectDisplay, "needs a complete display that is not grouped by project");
+const putDisplay = z.object({ display });
+
 /** Projects span areas: changing one needs a token for the whole workspace (LR-19). */
 const WRITE = { claim: "structure:write", wholeWorkspace: true } as const;
 
@@ -110,6 +116,10 @@ export function projectRoutes({
       .where(and(eq(projects.workspaceId, workspaceId), eq(projects.id, projectId)));
     return row ?? null;
   };
+
+  /** The row of one member's display; the project is checked against the workspace before. */
+  const ownDisplay = (userId: string, projectId: string) =>
+    and(eq(projectDisplays.userId, userId), eq(projectDisplays.projectId, projectId));
 
   /** Work items per project and status group; archived work items and those of archived areas are left out. */
   const groupCounts = async (workspaceId: string, scope: AreaScope) => {
@@ -308,6 +318,57 @@ export function projectRoutes({
           }
         },
       )
+      // --- The member's own display of the project page (every member, viewers included) ---
+      // No API access: it is a setting of the web UI.
+      .get(
+        "/:workspaceId/projects/:projectId/display",
+        requireWorkspaceRole("viewer"),
+        async (c) => {
+          const project = await findProject(c.get("workspace").id, c.req.param("projectId"));
+          if (!project) return c.json(notFound, 404);
+          const [row] = await db
+            .select({ display: projectDisplays.display })
+            .from(projectDisplays)
+            .where(ownDisplay(c.get("user").id, project.id));
+          // A stored value an older or newer version wrote differently counts as none.
+          return c.json({ display: row && isProjectDisplay(row.display) ? row.display : null });
+        },
+      )
+      .put(
+        "/:workspaceId/projects/:projectId/display",
+        requireWorkspaceRole("viewer"),
+        jsonBody(putDisplay),
+        async (c) => {
+          const workspaceId = c.get("workspace").id;
+          const project = await findProject(workspaceId, c.req.param("projectId"));
+          if (!project) return c.json(notFound, 404);
+          const value = c.req.valid("json").display;
+          await db
+            .insert(projectDisplays)
+            .values({
+              workspaceId,
+              userId: c.get("user").id,
+              projectId: project.id,
+              display: value,
+            })
+            .onConflictDoUpdate({
+              target: [projectDisplays.userId, projectDisplays.projectId],
+              set: { display: value },
+            });
+          return c.body(null, 204);
+        },
+      )
+      .delete(
+        "/:workspaceId/projects/:projectId/display",
+        requireWorkspaceRole("viewer"),
+        async (c) => {
+          const project = await findProject(c.get("workspace").id, c.req.param("projectId"));
+          if (!project) return c.json(notFound, 404);
+          await db.delete(projectDisplays).where(ownDisplay(c.get("user").id, project.id));
+          return c.body(null, 204);
+        },
+      )
+
       // Permanent; its work items stay, without a project (`ON DELETE SET NULL`).
       .delete(
         "/:workspaceId/projects/:projectId",

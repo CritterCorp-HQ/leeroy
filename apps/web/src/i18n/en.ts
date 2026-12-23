@@ -1296,6 +1296,7 @@ export const en: Translation = {
     orderBy: "Order by",
     orderBys: {
       priority: "Priority",
+      status: "Status",
       due_date: "Due date",
       start_date: "Start date",
       created_at: "Last created",
@@ -1305,6 +1306,7 @@ export const en: Translation = {
     },
     subItems: "Sub-work items",
     subItemModes: { flat: "Flat", nested: "Nested", hidden: "Hide" },
+    resetDisplay: "Reset to default",
     showEmptyGroups: "Show empty groups",
   },
   dnd: {

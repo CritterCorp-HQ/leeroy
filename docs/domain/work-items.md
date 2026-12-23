@@ -307,5 +307,5 @@ scales with `config:read`/`config:write`; the work item conversions they cause n
 ## Not yet
 
 Attachments. Filters, boards, nested display of
-children and saved views are in [views.md](views.md); the area and project pages keep their fixed
-lists.
+children and saved views are in [views.md](views.md), the display options of project pages included;
+area pages keep their fixed lists.

@@ -290,6 +290,22 @@ export const areaOrders = pgTable(
   (t) => [primaryKey({ columns: [t.userId, t.areaId] }), index().on(t.workspaceId)],
 );
 
+/** How one member's page of one project shows its work items. Members without a row see the default. */
+export const projectDisplays = pgTable(
+  "project_displays",
+  {
+    workspaceId: workspaceId(),
+    userId: text()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    projectId: uuid()
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    display: jsonb().$type<ViewDisplay>().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.projectId] }), index().on(t.workspaceId)],
+);
+
 /** One member's own position of a sub-area within its area. */
 export const subAreaOrders = pgTable(
   "sub_area_orders",

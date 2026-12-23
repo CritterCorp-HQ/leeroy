@@ -43,7 +43,7 @@ import { useAccess, type WorkItem } from "../structure/shared.tsx";
 import controls from "../theme.module.css";
 import { quietBorder } from "../theme.ts";
 import { useUpdateWorkItem } from "../work-items/mutations.ts";
-import { DisplayMenu, LayoutSwitch } from "./display.tsx";
+import { DisplayMenu, LayoutSwitch, withLayout } from "./display.tsx";
 import { FilterChips, FilterDrawer, setFilterKey } from "./filters.tsx";
 import { buildGroups } from "./groups.tsx";
 import {
@@ -263,14 +263,7 @@ function ViewContent({
         </Button>
         <LayoutSwitch
           value={display.layout}
-          onChange={(layout) =>
-            setDisplay({
-              ...display,
-              layout,
-              ...(layout === "board" && display.groupBy === "none" && { groupBy: "status_group" }),
-              ...(layout === "board" && display.subItems === "nested" && { subItems: "flat" }),
-            })
-          }
+          onChange={(layout) => setDisplay(withLayout(display, layout))}
         />
         <DisplayMenu display={display} onChange={setDisplay} />
         {items.isPlaceholderData && items.isFetching && <Loader size="xs" />}
