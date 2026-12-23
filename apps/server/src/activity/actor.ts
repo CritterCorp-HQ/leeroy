@@ -29,6 +29,16 @@ export const systemActor = (): Actor => ({
   apiTokenName: null,
 });
 
+/** The AI as an actor: its field changes are ordinary activity of "AI" (ADR 0108). */
+export const aiActor = (): Actor => ({
+  kind: "ai",
+  userId: null,
+  apiTokenId: null,
+  intakeId: null,
+  name: "AI",
+  apiTokenName: null,
+});
+
 export const githubActor = (): Actor => ({
   kind: "github",
   userId: null,

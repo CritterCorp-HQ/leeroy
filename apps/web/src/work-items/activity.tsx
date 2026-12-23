@@ -458,7 +458,8 @@ function EvaluationText({ params }: { params: Record<string, unknown> }) {
 function SystemText({ system }: { system: NonNullable<Entry["system"]> }) {
   const { t } = useTranslation();
   const { dateTime } = useFormat();
-  if (system.key === "intake.evaluation") return <EvaluationText params={system.params} />;
+  if (system.key === "intake.evaluation" || system.key === "github.evaluation")
+    return <EvaluationText params={system.params} />;
   const params: Record<string, string> = {};
   const items: ItemValue[] = [];
   for (const [name, value] of Object.entries(system.params)) {

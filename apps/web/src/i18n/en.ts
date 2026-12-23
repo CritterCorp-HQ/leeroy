@@ -488,6 +488,7 @@ export const en: Translation = {
       empty: "No repository connected yet.",
       archived: "Archived area",
     },
+    aiIntro: "The AI reads the issue’s title and text, never who wrote it.",
     syncErrors: {
       unauthorized: "GitHub rejects the token.",
       forbidden: "The token lacks the permission.",

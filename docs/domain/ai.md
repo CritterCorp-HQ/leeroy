@@ -2,7 +2,7 @@
 
 A workspace-wide connection to an OpenAI-compatible API (LR-24,
 [ADR 0109](../adr/0109-workspace-ai-connection.md)). It is set up once by an owner and used by AI
-features (the intake evaluation, LR-4); features don't have their own connections.
+features (the evaluation of intake submissions, LR-4, and of [GitHub issues](github.md#ai-evaluation)); features don't have their own connections.
 
 ## Settings
 

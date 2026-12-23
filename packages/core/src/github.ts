@@ -8,6 +8,10 @@ import {
   type StatusGroup,
 } from "./work-items.ts";
 
+/** A duplicate is marked or mentioned, never skipped: every issue needs its own work item. */
+export const GITHUB_DUPLICATE_MODES = ["mark", "comment"] as const;
+export type GitHubDuplicateMode = (typeof GITHUB_DUPLICATE_MODES)[number];
+
 /** How often a connection is synced. */
 export const GITHUB_SYNC_INTERVAL_MS = 5 * 60_000;
 export const MAX_GITHUB_ACCESSES = 20;
