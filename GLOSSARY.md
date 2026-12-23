@@ -12,6 +12,7 @@ and English names, which may change without touching code. Decisions:
 | area           | Bereich / Area                    | What work is about (Homelab, House, …). Every work item is in exactly one. Plane: project.                           |
 | sub-area       | Unterbereich / Sub-area           | A part of one area (Backup, Monitoring, …). A work item is in at most one. Plane: module.                            |
 | project        | Projekt / Project                 | A goal that groups work items from several areas. A work item is in at most one.                                     |
+| milestone      | Meilenstein / Milestone           | A goal inside one area or sub-area that groups work items and shows their progress. A work item is in at most one.   |
 | project status | Projektstatus / Project status    | Backlog, planned, in progress, paused, completed, cancelled: set by hand, independent of types and status groups.    |
 | work item type | Typ / Type                        | Task, issue, epic, …: decides statuses, weight scale and which attributes are required, allowed or forbidden.        |
 | status         | Status / Status                   | Where a work item stands; belongs to its type's status set and to one status group.                                  |

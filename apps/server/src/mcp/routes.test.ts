@@ -206,6 +206,9 @@ describe("claims", () => {
   /** The claim each tool needs, written out once here as the test's expectation. */
   const needs: Record<string, ApiClaim> = {
     list_structure: "structure:read",
+    list_milestones: "structure:read",
+    create_milestone: "structure:write",
+    update_milestone: "structure:write",
     list_types: "config:read",
     find_work_items: "work_items:read",
     get_work_item: "work_items:read",
@@ -240,6 +243,7 @@ describe("claims", () => {
       "list_members",
     ]);
     expect(await names(["structure:read", "config:read"])).toEqual([
+      "list_milestones",
       "list_structure",
       "list_types",
     ]);
@@ -253,7 +257,10 @@ describe("claims", () => {
       "set_relation",
       "update_work_item",
     ]);
-    expect(await names(["work_items:delete", "structure:write"])).toEqual([]);
+    expect(await names(["work_items:delete", "structure:write"])).toEqual([
+      "create_milestone",
+      "update_milestone",
+    ]);
   });
 
   it("annotates read tools and the idempotent relations", async () => {
@@ -275,6 +282,9 @@ describe("claims", () => {
     const { world, mint, callTool, hlItem, diItem } = await setup();
     const sample: Record<string, Record<string, unknown>> = {
       list_structure: {},
+      list_milestones: {},
+      create_milestone: { area: "HL", name: "x" },
+      update_milestone: { milestone: "00000000-0000-4000-8000-000000000000", name: "x" },
       list_types: {},
       find_work_items: { text: "x" },
       get_work_item: { item: hlItem.id },
@@ -385,6 +395,57 @@ describe("the tools", () => {
     const all = await mustCall(secret, "list_structure", { includeArchived: true });
     expect(all.areas.map((a: { key: string }) => a.key).sort()).toEqual(["DI", "HL"]);
     expect(all.projects.map((p: { name: string }) => p.name)).toEqual(["Alt"]);
+  });
+
+  it("lists, creates and edits milestones, assigns them and filters by them", async () => {
+    const { world, mint, mustCall, callTool } = await setup();
+    const secret = await mint(world.owner, ALL);
+    const created = await mustCall(secret, "create_milestone", {
+      area: "HL",
+      name: "1.1",
+      targetDate: "2027-02-01",
+    });
+    expect(created).toMatchObject({
+      name: "1.1",
+      area: { key: "HL" },
+      subArea: null,
+      progress: { done: 0, total: 0 },
+    });
+    await mustCall(secret, "create_milestone", { area: "HL", subArea: "rack", name: "Cabling" });
+
+    const item = await mustCall(secret, "create_work_item", {
+      area: "HL",
+      title: "x",
+      milestone: "1.1",
+    });
+    expect(item.milestone).toMatchObject({ name: "1.1" });
+    const refused = await callTool(secret, "update_work_item", {
+      item: item.identifier,
+      milestone: "Cabling",
+    });
+    expect(refused.ok).toBe(false);
+    const moved = await mustCall(secret, "update_work_item", {
+      item: item.identifier,
+      subArea: "Rack",
+      milestone: "cabling",
+    });
+    expect(moved.milestone).toMatchObject({ name: "Cabling" });
+
+    const found = await mustCall(secret, "find_work_items", { milestone: "Cabling" });
+    expect(found.items.map((i: { identifier: string }) => i.identifier)).toEqual([item.identifier]);
+    const none = await mustCall(secret, "find_work_items", { area: "HL", milestone: "none" });
+    expect(none.items.map((i: { identifier: string }) => i.identifier)).not.toContain(
+      item.identifier,
+    );
+
+    const updated = await mustCall(secret, "update_milestone", {
+      milestone: "1.1",
+      status: "in_progress",
+      targetDate: null,
+    });
+    expect(updated).toMatchObject({ status: "in_progress", targetDate: null });
+    const list = await mustCall(secret, "list_milestones", { area: "HL" });
+    expect(list.milestones.map((m: { name: string }) => m.name).sort()).toEqual(["1.1", "Cabling"]);
   });
 
   it("creates a work item by names and shows it, updates it, labels included", async () => {

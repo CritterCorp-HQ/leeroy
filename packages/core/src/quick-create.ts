@@ -2,6 +2,7 @@
  * Quick work item creation: one typed line into title and attributes
  * (docs/domain/work-items.md#quick-create-syntax). Pure.
  */
+import { type MilestonePlace, milestoneAccepts } from "./milestones.ts";
 import { nameIdentity } from "./structure.ts";
 import type { AttributeRules } from "./work-item-types.ts";
 import type { Priority } from "./work-items.ts";
@@ -19,6 +20,8 @@ export interface QuickArea extends QuickNamed {
   subAreas: readonly QuickNamed[];
 }
 
+export type QuickMilestone = QuickNamed & MilestonePlace;
+
 /** What can be named: only what the create dialog offers (no viewers, nothing archived). */
 export interface QuickCatalog {
   types: readonly (QuickNamed & { attributes: AttributeRules })[];
@@ -26,6 +29,7 @@ export interface QuickCatalog {
   members: readonly QuickNamed[];
   labels: readonly QuickNamed[];
   projects: readonly QuickNamed[];
+  milestones: readonly QuickMilestone[];
 }
 
 export interface QuickContext {
@@ -35,6 +39,8 @@ export interface QuickContext {
   /** Used when the page has no area. */
   lastAreaId?: string | undefined;
   projectId?: string | undefined;
+  /** Preset on a milestone page; dropped when the typed place doesn't fit it. */
+  milestoneId?: string | undefined;
   /** The member's calendar day, `YYYY-MM-DD`. */
   today: string;
 }
@@ -46,6 +52,7 @@ export type QuickAttribute =
   | "label"
   | "place"
   | "project"
+  | "milestone"
   | "dueDate";
 
 export type QuickReason = "unknown" | "ambiguous" | "typeNotAllowed" | "forbidden" | "repeated";
@@ -67,6 +74,7 @@ export interface QuickResult {
   subAreaId: string | null;
   typeId: string | null;
   projectId: string | null;
+  milestoneId: string | null;
   assigneeId: string | null;
   priority: Priority | null;
   labelIds: string[];
@@ -81,6 +89,7 @@ const SIGNS: Record<string, QuickAttribute> = {
   "#": "label",
   "/": "place",
   "+": "project",
+  "%": "milestone",
   ">": "dueDate",
 };
 
@@ -144,6 +153,16 @@ const only = <T>(found: T[]): Found<T> | null => {
 
 const hasFullName = (name: string, query: string) => nameIdentity(name) === query;
 const hasWord = (name: string, query: string) => nameIdentity(name).split(" ").includes(query);
+
+/** The milestones that can hold a work item at this place. */
+const fittingMilestones = (
+  catalog: QuickCatalog,
+  areaId: string | null,
+  subAreaId: string | null,
+) =>
+  areaId === null
+    ? []
+    : catalog.milestones.filter((m) => milestoneAccepts(m, { areaId, subAreaId }));
 
 /** By the full name, else by one whole word of it, if that is unique. */
 function byName<T extends QuickNamed>(value: string, items: readonly T[]): Found<T> {
@@ -338,6 +357,9 @@ export function parseQuickInput(
     byName(unquote(value), catalog.members),
   );
   const project = single("project", null, (value) => byName(unquote(value), catalog.projects));
+  const subAreaId = place?.subAreaId ?? contextSub ?? null;
+  const fitting = fittingMilestones(catalog, area?.id ?? null, subAreaId);
+  const milestone = single("milestone", null, (value) => byName(unquote(value), fitting));
   const dueDate = single("dueDate", "dueDate", (value) => {
     const date = parseQuickDate(unquote(value), context.today);
     return date ? { item: date } : { reason: "unknown" };
@@ -358,15 +380,16 @@ export function parseQuickInput(
   const title = all
     .filter((word) => !applied.has(word.start))
     // A backslash keeps a word that would otherwise count; it isn't part of the title.
-    .map((word) => (/^\\[:!@#/+>]/.test(word.text) ? word.text.slice(1) : word.text))
+    .map((word) => (/^\\[:!@#/+%>]/.test(word.text) ? word.text.slice(1) : word.text))
     .join(" ");
 
   return {
     title,
     areaId: area?.id ?? null,
-    subAreaId: place?.subAreaId ?? contextSub ?? null,
+    subAreaId,
     typeId: type?.id ?? null,
     projectId: project?.id ?? catalog.projects.find((p) => p.id === context.projectId)?.id ?? null,
+    milestoneId: milestone?.id ?? fitting.find((m) => m.id === context.milestoneId)?.id ?? null,
     assigneeId: assignee?.id ?? null,
     priority,
     labelIds: [...labelIds],
@@ -468,6 +491,8 @@ export function quickSuggestions(
         return rules?.labels === "forbidden" ? [] : named(catalog.labels);
       case "project":
         return named(catalog.projects);
+      case "milestone":
+        return named(fittingMilestones(catalog, result.areaId, result.subAreaId));
       case "dueDate":
         if (rules?.dueDate === "forbidden") return [];
         return DATE_WORDS[language]

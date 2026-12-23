@@ -13,6 +13,7 @@ import {
 import { Select, Stack, Text } from "@mantine/core";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useMilestones } from "../milestones/shared.tsx";
 import {
   type Area,
   allowedTypesOf,
@@ -45,6 +46,7 @@ export function useConversionPlan(item: WorkItemDetail) {
   const areas = useAreas();
   const archivedAreas = useAreas(true);
   const scales = useWeightScales();
+  const milestones = useMilestones();
   const all: Area[] = [...(areas.data ?? []), ...(archivedAreas.data ?? [])];
   return (target: Target) => {
     const from = types.data?.find((x) => x.id === item.typeId);
@@ -58,14 +60,19 @@ export function useConversionPlan(item: WorkItemDetail) {
     const weightLost = item.weightStepId !== null && (!toScale || fromScale?.id !== toScale.id);
     const allowed = toArea.allowedTypes.some((a) => a.typeId === to.id);
     if (weightLost && !cleared.includes("weight")) cleared.push("weight");
+    // Another area always leaves the milestone behind (it also clears the sub-area).
+    const milestone = milestones.data?.find((m) => m.id === item.milestoneId);
+    const milestoneLost =
+      milestone && target.areaId !== item.areaId ? milestone.name : (null as string | null);
     return {
+      milestoneLost,
       cleared,
       weightLost,
       allowed,
       toScale,
       to,
       toArea,
-      announce: !allowed || cleared.length > 0,
+      announce: !allowed || cleared.length > 0 || milestoneLost !== null,
     };
   };
 }
@@ -155,7 +162,10 @@ export function ConversionDialog({
             ))}
           </>
         ) : (
-          <Text size="sm">{t("conversion.nothingCleared")}</Text>
+          !final.milestoneLost && <Text size="sm">{t("conversion.nothingCleared")}</Text>
+        )}
+        {final.milestoneLost && (
+          <Text size="sm">{t("milestones.lost", { name: final.milestoneLost })}</Text>
         )}
         {needsWeight && final.toScale && (
           <Select

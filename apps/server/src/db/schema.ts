@@ -339,6 +339,37 @@ export const projects = pgTable(
   (t) => [uniqueIndex("projects_workspace_name").on(t.workspaceId, sql`lower(${t.name})`)],
 );
 
+/**
+ * A goal inside one area or sub-area that groups work items (ADR 0112); `subAreaId` null = the
+ * whole area. Area and sub-area are fixed; deleting the sub-area makes it an area milestone.
+ */
+export const milestones = pgTable(
+  "milestones",
+  {
+    id: id(),
+    workspaceId: workspaceId(),
+    areaId: uuid()
+      .notNull()
+      .references(() => areas.id, { onDelete: "cascade" }),
+    subAreaId: uuid().references(() => subAreas.id, { onDelete: "set null" }),
+    name: text().notNull(),
+    description: text().notNull().default(""),
+    status: projectStatus().notNull().default("backlog"),
+    startDate: date({ mode: "string" }),
+    targetDate: date({ mode: "string" }),
+    /** Set while the milestone is archived; its name stays reserved. */
+    archivedAt: timestamp({ withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    // Unique within the whole area, sub-area and archived milestones included.
+    uniqueIndex("milestones_area_name").on(t.areaId, sql`lower(${t.name})`),
+    index().on(t.workspaceId),
+    index().on(t.subAreaId),
+  ],
+);
+
 // --- Work items (ADR 0102, docs/domain/work-items.md) ------------------------------------------
 
 export const statusGroup = pgEnum("status_group", [
@@ -495,6 +526,8 @@ export const workItems = pgTable(
     weightStepId: uuid().references(() => weightSteps.id, { onDelete: "set null" }),
     /** At most one project; deleting the project keeps the work item. */
     projectId: uuid().references(() => projects.id, { onDelete: "set null" }),
+    /** At most one milestone, of this area (and sub-area); deleting it keeps the work item. */
+    milestoneId: uuid().references(() => milestones.id, { onDelete: "set null" }),
     /** Deleting a parent keeps its children; they lose their parent. */
     parentId: uuid().references((): AnyPgColumn => workItems.id, { onDelete: "set null" }),
     createdBy: text().references(() => users.id, { onDelete: "set null" }),
@@ -518,6 +551,7 @@ export const workItems = pgTable(
     index().on(t.subAreaId),
     index().on(t.assigneeId),
     index().on(t.projectId),
+    index().on(t.milestoneId),
   ],
 );
 

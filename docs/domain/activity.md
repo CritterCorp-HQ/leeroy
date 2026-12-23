@@ -8,7 +8,7 @@ focus like the others, there are no live updates.
 ## What is recorded
 
 Every field except `updated_at`: title, description, type, status, priority, assignee, start and
-due date, labels (each added or removed), weight, project, sub-area, area (with the identifier
+due date, labels (each added or removed), weight, project, milestone, sub-area, area (with the identifier
 change, "HL-7 → HA-3"), parent and relations, plus "created". Parent and relation changes are
 recorded on **both** work items.
 
@@ -33,7 +33,7 @@ intake, the AI or the system, and cascaded entries, are never merged. Plane does
 ## Cascaded changes
 
 A change caused by another change and not aimed at the work item (a deleted type, status, label,
-sub-area, project, area or work item, weight steps remapped, a member who left, a deleted account)
+sub-area, project, milestone, area or work item, weight steps remapped, a member who left, a deleted account)
 is recorded per affected work item with the acting member (for a deleted account: the system) and
 `cascaded`, shown as "follow-up change". Where the call site knows it, `cause` names what
 happened. Consequences of a type or area change on the **same** work item are ordinary entries.

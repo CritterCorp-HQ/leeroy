@@ -40,6 +40,7 @@ const data: Record<string, unknown> = {
   members: [{ userId: "p", name: "Pascal Greilach", role: "owner" }],
   labels: [],
   projects: [],
+  milestones: [],
 };
 
 const posted: unknown[] = [];

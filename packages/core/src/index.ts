@@ -5,6 +5,7 @@ export * from "./app.ts";
 export * from "./intake.ts";
 export * from "./intake-ai.ts";
 export * from "./jobs.ts";
+export * from "./milestones.ts";
 export * from "./password.ts";
 export * from "./projects.ts";
 export * from "./quick-create.ts";

@@ -60,6 +60,18 @@ export interface DemoProject {
   archived?: boolean;
 }
 
+export interface DemoMilestone {
+  /** Key of its area. */
+  area: string;
+  /** Without one the milestone is the whole area's. */
+  subArea?: string;
+  name: string;
+  status?: "backlog" | "planned" | "in_progress" | "paused" | "completed" | "cancelled";
+  description?: string;
+  start?: string;
+  target?: string;
+}
+
 export interface DemoWorkItem {
   /** Key of its area. */
   area: string;
@@ -71,6 +83,8 @@ export interface DemoWorkItem {
   subArea?: string;
   /** Name of a project of the workspace. */
   project?: string;
+  /** Name of a milestone of its area. */
+  milestone?: string;
   assignee?: "owner" | "partner";
   priority?: "urgent" | "high" | "medium" | "low" | "none";
   /** Step label of the scale the type has in the area (Small, Medium, Large, 5, 16, …). */
@@ -96,6 +110,7 @@ export interface DemoWorkspace {
   labels?: DemoLabel[];
   areas?: DemoArea[];
   projects?: DemoProject[];
+  milestones?: DemoMilestone[];
   workItems?: DemoWorkItem[];
   views?: DemoView[];
 }
@@ -247,6 +262,24 @@ export function demoDataset({ today }: { today: string }): DemoDataset {
           archived: true,
         },
       ],
+      milestones: [
+        {
+          area: "HL",
+          name: "Homelab 2.0",
+          status: "in_progress",
+          description: "Alles, was vor dem Sommerurlaub **stabil laufen** soll.",
+          start: day(-14),
+          target: day(30),
+        },
+        {
+          area: "HL",
+          subArea: "Backup",
+          name: "Backups stehen",
+          status: "planned",
+          target: day(12),
+        },
+        { area: "HL", name: "Homelab 1.0", status: "completed", target: day(-90) },
+      ],
       views: [
         {
           name: "Diese Woche fällig",
@@ -274,6 +307,7 @@ export function demoDataset({ today }: { today: string }): DemoDataset {
         {
           area: "HL",
           title: "Backup-Server einrichten",
+          milestone: "Backups stehen",
           status: "In Progress",
           subArea: "Backup",
           assignee: "owner",
@@ -288,6 +322,7 @@ export function demoDataset({ today }: { today: string }): DemoDataset {
         {
           area: "HL",
           title: "WashData konfigurieren",
+          milestone: "Homelab 2.0",
           status: "Todo",
           subArea: "Monitoring",
           assignee: "partner",
@@ -299,6 +334,7 @@ export function demoDataset({ today }: { today: string }): DemoDataset {
         {
           area: "HL",
           title: "Alarm bei vollem Datenträger",
+          milestone: "Homelab 2.0",
           subArea: "Monitoring",
           priority: "low",
           weight: "1",
@@ -314,6 +350,7 @@ export function demoDataset({ today }: { today: string }): DemoDataset {
         {
           area: "HL",
           title: "Altes NAS aussortieren",
+          milestone: "Homelab 2.0",
           status: "Done",
           subArea: "Backup",
           assignee: "owner",

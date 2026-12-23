@@ -11,6 +11,7 @@ import type { InferResponseType } from "hono/client";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
+import { useMilestones } from "../milestones/shared.tsx";
 import { notify } from "../notify.tsx";
 import { useProjects } from "../projects/shared.tsx";
 import { useWorkspaceId } from "../routes/workspaces.tsx";
@@ -164,6 +165,7 @@ export function useReferenceData() {
   const areas = useAreas();
   const archivedAreas = useAreas(true);
   const projects = useProjects();
+  const milestones = useMilestones();
   const archivedProjects = useProjects(true);
   const labels = useLabels();
   const members = useMembers();
@@ -181,6 +183,7 @@ export function useReferenceData() {
       projects: projects.data ?? [],
       archivedProjects: archivedProjects.data ?? [],
       labels: labels.data ?? [],
+      milestones: milestones.data ?? [],
       members: members.data ?? [],
       intakes: intakes.data ?? [],
       scales: scales.data ?? [],
@@ -196,6 +199,7 @@ export function useReferenceData() {
     archivedAreas.data,
     projects.data,
     archivedProjects.data,
+    milestones.data,
     labels.data,
     members.data,
     members.isSuccess,

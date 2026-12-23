@@ -18,6 +18,7 @@ import {
   isDateOrderValid,
   MAX_WORK_ITEM_DESCRIPTION_LENGTH,
   matchesFilter,
+  milestoneAccepts,
   missingRequired,
   normalizeLabelName,
   normalizeTitle,
@@ -35,6 +36,7 @@ import type { Database } from "../db/client.ts";
 import {
   areas,
   labels,
+  milestones,
   projects,
   statuses,
   subAreas,
@@ -95,6 +97,7 @@ const createWorkItem = z.object({
   statusId: id.optional(),
   subAreaId: id.nullish(),
   projectId: id.nullish(),
+  milestoneId: id.nullish(),
   assigneeId: z.string().min(1).nullish(),
   startDate: calendarDate.nullish(),
   dueDate: calendarDate.nullish(),
@@ -111,6 +114,7 @@ const patchWorkItem = z.object({
   statusId: id.optional(),
   subAreaId: id.nullable().optional(),
   projectId: id.nullable().optional(),
+  milestoneId: id.nullable().optional(),
   assigneeId: z.string().min(1).nullable().optional(),
   startDate: calendarDate.nullable().optional(),
   dueDate: calendarDate.nullable().optional(),
@@ -120,11 +124,12 @@ const patchWorkItem = z.object({
   parentId: id.nullable().optional(),
 });
 const MAX_SEARCH_HITS = 20;
-/** One of `areaId`, `projectId` (not both), a search `q`, a `filter` or a `viewId` is required. */
+/** One of `areaId`, `projectId`, `milestoneId`, a search `q`, a `filter` or a `viewId` is required. */
 const listQuery = z
   .object({
     areaId: id.optional(),
     projectId: id.optional(),
+    milestoneId: id.optional(),
     subAreaId: id.optional(),
     /** Search by identifier (`HL-42`) or title across the workspace. */
     q: z.string().trim().min(1).max(200).optional(),
@@ -143,8 +148,14 @@ const listQuery = z
     "q can't be combined with a filter",
   )
   .refine(
-    (query) => query.areaId || query.projectId || query.q || query.filter || query.viewId,
-    "areaId, projectId, q, filter or viewId is required",
+    (query) =>
+      query.areaId ||
+      query.projectId ||
+      query.milestoneId ||
+      query.q ||
+      query.filter ||
+      query.viewId,
+    "areaId, projectId, milestoneId, q, filter or viewId is required",
   );
 const labelDescription = z.string().max(255);
 const createLabel = z.object({
@@ -241,6 +252,7 @@ export function workItemRoutes({
     archivedAt: workItems.archivedAt,
     subAreaId: workItems.subAreaId,
     projectId: workItems.projectId,
+    milestoneId: workItems.milestoneId,
     number: workItems.number,
     typeId: workItems.typeId,
     statusId: workItems.statusId,
@@ -381,6 +393,45 @@ export function workItemRoutes({
     return row !== undefined && row.archivedAt === null;
   };
 
+  /**
+   * A milestone can be assigned when it is one of the workspace, takes work items of this area and
+   * sub-area, and neither it nor its sub-area is archived.
+   */
+  const assignableMilestone = async (
+    workspaceId: string,
+    milestoneId: string,
+    place: { areaId: string; subAreaId: string | null },
+  ) => {
+    const [row] = await db
+      .select({
+        areaId: milestones.areaId,
+        subAreaId: milestones.subAreaId,
+        archivedAt: milestones.archivedAt,
+        subAreaArchivedAt: subAreas.archivedAt,
+      })
+      .from(milestones)
+      .leftJoin(subAreas, eq(subAreas.id, milestones.subAreaId))
+      .where(and(eq(milestones.workspaceId, workspaceId), eq(milestones.id, milestoneId)));
+    return (
+      row !== undefined &&
+      row.archivedAt === null &&
+      row.subAreaArchivedAt === null &&
+      milestoneAccepts(row, place)
+    );
+  };
+
+  /** Whether the milestone a work item has still takes it at this place. */
+  const keepsMilestone = async (
+    milestoneId: string,
+    place: { areaId: string; subAreaId: string | null },
+  ) => {
+    const [row] = await db
+      .select({ areaId: milestones.areaId, subAreaId: milestones.subAreaId })
+      .from(milestones)
+      .where(eq(milestones.id, milestoneId));
+    return row !== undefined && milestoneAccepts(row, place);
+  };
+
   // Keep the checked items in scope until the write commits, even across concurrent moves.
   const lockScopedItems = async (
     tx: Pick<Database, "select">,
@@ -499,8 +550,9 @@ export function workItemRoutes({
         async (c) => {
           const workspaceId = c.get("workspace").id;
           const scope = c.get("areaScope");
-          const { areaId, projectId, subAreaId, q, excludeId, viewId, archived, ...query } =
+          const { areaId, projectId, milestoneId, subAreaId, q, excludeId, ...rest } =
             c.req.valid("query");
+          const { viewId, archived, ...query } = rest;
           if (areaId && !inScope(scope, areaId)) return c.json(notFound, 404);
           let filter = query.filter;
           if (viewId) {
@@ -521,6 +573,7 @@ export function workItemRoutes({
                 eq(workItems.workspaceId, workspaceId),
                 ...(areaId ? [eq(workItems.areaId, areaId)] : []),
                 ...(projectId ? [eq(workItems.projectId, projectId)] : []),
+                ...(milestoneId ? [eq(workItems.milestoneId, milestoneId)] : []),
                 ...(subAreaId ? [eq(workItems.subAreaId, subAreaId)] : []),
                 ...(search ? [search, isNull(areas.archivedAt)] : []),
                 ...(excludeId ? [ne(workItems.id, excludeId)] : []),
@@ -584,6 +637,14 @@ export function workItemRoutes({
             return c.json(invalid("subAreaId"), 400);
           if (input.projectId && !(await assignableProject(workspaceId, input.projectId)))
             return c.json(invalid("projectId"), 400);
+          if (
+            input.milestoneId &&
+            !(await assignableMilestone(workspaceId, input.milestoneId, {
+              areaId: area.id,
+              subAreaId: input.subAreaId ?? null,
+            }))
+          )
+            return c.json(invalid("milestoneId"), 400);
           const weight = weightFor(config, area.id, type.id, input.weightStepId);
           if (!weight.ok) return c.json(weight.error, weight.status);
           if (input.assigneeId && !(await canBeAssigned(workspaceId, input.assigneeId)))
@@ -639,6 +700,7 @@ export function workItemRoutes({
                   areaId: area.id,
                   subAreaId: input.subAreaId ?? null,
                   projectId: input.projectId ?? null,
+                  milestoneId: input.milestoneId ?? null,
                   number,
                   typeId: type.id,
                   statusId: status.id,
@@ -826,6 +888,20 @@ export function workItemRoutes({
           )
             return c.json(invalid("projectId"), 400);
 
+          // A milestone never reaches beyond its area or sub-area: leaving it clears it.
+          let milestoneId = input.milestoneId !== undefined ? input.milestoneId : item.milestoneId;
+          if (milestoneId !== null) {
+            const place = { areaId, subAreaId };
+            if (input.milestoneId !== undefined && milestoneId !== item.milestoneId) {
+              if (!(await assignableMilestone(workspaceId, milestoneId, place)))
+                return c.json(invalid("milestoneId"), 400);
+            } else if (!(await keepsMilestone(milestoneId, place))) {
+              // Asking for a milestone that doesn't fit is an error, keeping it just ends.
+              if (input.milestoneId !== undefined) return c.json(invalid("milestoneId"), 400);
+              milestoneId = null;
+            }
+          }
+
           const { startDate, dueDate } = after;
           if (!isDateOrderValid(startDate, dueDate))
             return c.json(
@@ -873,6 +949,7 @@ export function workItemRoutes({
                     ...(input.parentId !== undefined && { parentId: input.parentId }),
                     subAreaId,
                     projectId,
+                    milestoneId,
                     ...(moving && { number: await nextNumber(tx, areaId) }),
                     typeId: type.id,
                     statusId,

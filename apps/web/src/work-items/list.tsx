@@ -1,4 +1,4 @@
-/** The work items of an area or sub-area, grouped by status group, with inline edits. */
+/** The work items of an area, sub-area or milestone, grouped by status group, with inline edits. */
 import { priorityRank, STATUS_GROUPS, type StatusGroup, sumsByScale } from "@leeroy/core";
 import {
   Box,
@@ -18,6 +18,7 @@ import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
 import { useFormat } from "../i18n/format.ts";
+import type { Milestone } from "../milestones/shared.tsx";
 import { useWorkspaceId } from "../routes/workspaces.tsx";
 import {
   type Area,
@@ -32,29 +33,46 @@ import {
   type WorkItemType,
 } from "../structure/shared.tsx";
 import listClasses from "./list.module.css";
+import { useUpdateWorkItem } from "./mutations.ts";
 import { QuickCreateInput, useQuickDialog } from "./quick-create.tsx";
 import { backgroundRefresh, useRefreshOnWindowFocus } from "./refresh.ts";
 import { WorkItemRow } from "./row.tsx";
 
 const COLLAPSED_BY_DEFAULT: StatusGroup[] = ["completed", "cancelled"];
 
-export function WorkItemList({ area, subAreaId }: { area: Area; subAreaId?: string }) {
+export function WorkItemList({
+  area,
+  subAreaId,
+  milestone,
+}: {
+  area: Area;
+  subAreaId?: string;
+  /** Only the work items of this milestone of the area. */
+  milestone?: Milestone;
+}) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const workspaceId = useWorkspaceId();
   const { canWrite } = useAccess();
   const archived = area.archivedAt !== null;
   const writable = canWrite && !archived;
+  // An archived (or read-only) milestone takes no new work items.
+  const addable = writable && !(milestone && (milestone.archivedAt || milestone.readOnly));
+  const update = useUpdateWorkItem();
 
   const types = useWorkItemTypes();
   const items = useQuery({
     ...backgroundRefresh,
-    queryKey: queryKeys.items(workspaceId, area.id, subAreaId),
+    queryKey: milestone
+      ? queryKeys.milestoneItems(workspaceId, milestone.id)
+      : queryKeys.items(workspaceId, area.id, subAreaId),
     queryFn: async () =>
       ok(
         await api.workspaces[":workspaceId"]["work-items"].$get({
           param: { workspaceId },
-          query: { areaId: area.id, ...(subAreaId && { subAreaId }) },
+          query: milestone
+            ? { milestoneId: milestone.id }
+            : { areaId: area.id, ...(subAreaId && { subAreaId }) },
         }),
         t,
       ),
@@ -116,7 +134,11 @@ export function WorkItemList({ area, subAreaId }: { area: Area; subAreaId?: stri
     navigate({
       to: "/workspaces/$workspaceId/work-items/$workItemId",
       params: { workspaceId, workItemId: item.id },
-      state: { peek: { areaId: area.id, ...(subAreaId && { subAreaId }) } },
+      state: {
+        peek: milestone
+          ? { milestoneId: milestone.id }
+          : { areaId: area.id, ...(subAreaId && { subAreaId }) },
+      },
     });
 
   if (items.isPending || types.isPending) {
@@ -175,18 +197,28 @@ export function WorkItemList({ area, subAreaId }: { area: Area; subAreaId?: stri
                     subAreas={area.subAreas}
                     writable={writable}
                     onOpen={() => openItem(item)}
+                    onRemoveFromMilestone={
+                      milestone && writable
+                        ? () => update.mutate({ id: item.id, patch: { milestoneId: null } })
+                        : undefined
+                    }
                   />
                 ))}
-                {list.length === 0 && !(writable && quick === group) && (
+                {list.length === 0 && !(addable && quick === group) && (
                   <Text size="sm" c="dimmed" px="sm" py={4}>
                     {t("workItems.emptyGroup")}
                   </Text>
                 )}
-                {writable && (
+                {addable && (
                   <Box px="sm" py={2} className={list.length ? listClasses.separator : undefined}>
                     {quick === group ? (
                       <QuickCreateInput
-                        place={{ areaId: area.id, subAreaId, statusGroup: group }}
+                        place={{
+                          areaId: area.id,
+                          subAreaId: milestone?.subAreaId ?? subAreaId,
+                          milestoneId: milestone?.id,
+                          statusGroup: group,
+                        }}
                         onOpenDialog={(initial) => {
                           openDialog(initial);
                           setQuick(null);

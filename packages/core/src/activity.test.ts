@@ -17,6 +17,7 @@ const snapshot = (overrides: Partial<ItemSnapshot> = {}): ItemSnapshot => ({
   area: { id: "a1", name: "Home", identifier: "HL-1" },
   subArea: null,
   project: null,
+  milestone: null,
   type: { id: "t1", name: "Task" },
   status: { id: "s1", name: "Todo" },
   priority: "none",

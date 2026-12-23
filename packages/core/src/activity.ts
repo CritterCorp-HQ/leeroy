@@ -30,6 +30,8 @@ export interface ItemSnapshot {
   area: AreaRef;
   subArea: Ref | null;
   project: Ref | null;
+  /** With its area: the history of a work item that moved may name milestones elsewhere. */
+  milestone: (Ref & { areaId: string }) | null;
   type: Ref;
   status: Ref;
   priority: string;
@@ -56,6 +58,7 @@ export const SIMPLE_FIELDS = [
   "assignee",
   "weight",
   "project",
+  "milestone",
   "subArea",
   "area",
   "parent",
@@ -98,6 +101,7 @@ function simpleValue(field: SimpleField, s: ItemSnapshot): unknown {
     case "assignee":
     case "weight":
     case "project":
+    case "milestone":
     case "subArea":
     case "area":
     case "parent":

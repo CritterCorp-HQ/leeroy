@@ -95,6 +95,20 @@ function useOptions(data: ReferenceData) {
       items: data.archivedProjects.map((p) => ({ value: p.id, label: p.name })),
     },
   ];
+  const milestones: (Option | OptionGroup)[] = [
+    none(t("views.noMilestone")),
+    ...data.allAreas
+      .map((area) => ({
+        group: area.name,
+        items: data.milestones
+          .filter((m) => m.areaId === area.id)
+          .map((m) => ({
+            value: m.id,
+            label: m.archivedAt ? t("projects.archivedMark", { name: m.name }) : m.name,
+          })),
+      }))
+      .filter((group) => group.items.length > 0),
+  ];
   const types = data.types.map((x) => ({ value: x.id, label: x.name }));
   const statuses = data.types.map((type) => ({
     group: type.name,
@@ -136,6 +150,7 @@ function useOptions(data: ReferenceData) {
     areas,
     subAreas,
     projects,
+    milestones,
     types,
     statuses,
     statusGroups,
@@ -174,6 +189,7 @@ export function FilterDrawer({
       | "areaIds"
       | "subAreaIds"
       | "projectIds"
+      | "milestoneIds"
       | "typeIds"
       | "statusIds"
       | "statusGroups"
@@ -241,6 +257,7 @@ export function FilterDrawer({
         {multi("areaIds", t("workItems.area"), options.areas)}
         {multi("subAreaIds", t("workItems.subArea"), options.subAreas)}
         {multi("projectIds", t("workItems.project"), options.projects)}
+        {multi("milestoneIds", t("workItems.milestone"), options.milestones)}
         {multi("typeIds", t("workItems.type"), options.types)}
         {multi("statusGroups", t("views.statusGroup"), options.statusGroups, (group) => (
           <StatusIcon
@@ -454,6 +471,8 @@ function describe(
     add("subAreaIds", t("workItems.subArea"), names(filter.subAreaIds, options.subAreas));
   if (filter.projectIds)
     add("projectIds", t("workItems.project"), names(filter.projectIds, options.projects));
+  if (filter.milestoneIds)
+    add("milestoneIds", t("workItems.milestone"), names(filter.milestoneIds, options.milestones));
   if (filter.typeIds) add("typeIds", t("workItems.type"), names(filter.typeIds, options.types));
   if (filter.statusGroups)
     add("statusGroups", t("views.statusGroup"), names(filter.statusGroups, options.statusGroups));

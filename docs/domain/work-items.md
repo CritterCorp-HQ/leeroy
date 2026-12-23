@@ -214,6 +214,7 @@ and the global modal ("Q"). API, MCP server and intake don't know the syntax.
 | Area (key or name)       | `/`                                             | `/HL`                               |
 | Sub-area                 | `/`                                             | `/HL/Backup`, `/Backup` (this area) |
 | Project                  | `+`                                             | `+"New bathroom"`                   |
+| Milestone                | `%`                                             | `%1.1`                              |
 | Due date                 | `>`                                             | `>tomorrow`                         |
 
 - A sign counts only at the start of a word, priority only as a word of its own: `a/b`, e-mail
@@ -228,7 +229,7 @@ and the global modal ("Q"). API, MCP server and intake don't know the syntax.
   type not allowed in the area, attribute forbidden by the type, repeated single value (the last
   one applies).
 - **Area without `/`:** the page's area and sub-area, or the open work item's area, else the last
-  one created in (per workspace, in the browser). A project page presets the project. Changing the
+  one created in (per workspace, in the browser). A project page presets the project, a milestone page the milestone. Only milestones that fit the resulting area and sub-area are suggested and recognised. Changing the
   area drops the page's sub-area.
 - **Type:** the area's default. **Status:** in an area list the group typed in, mapped to the type,
   else the type's default.
@@ -242,21 +243,21 @@ and the global modal ("Q"). API, MCP server and intake don't know the syntax.
 Session only. Under `/api/workspaces/:workspaceId`; every id in a request is checked against the
 workspace (`400 invalid_reference` with the field).
 
-| Route                                               | Purpose                                                                                                                        |
-| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `GET /work-items?areaId=&subAreaId=`                | all matches, no pagination yet (`areaId`, `projectId`, `q`, `filter` or `viewId` required); `archived=true` only archived ones |
-| `POST /work-items`                                  | create                                                                                                                         |
-| `POST /work-items/:workItemId/archive`, `…/restore` | archive a completed or cancelled work item / restore it (`work_items:write`)                                                   |
-| `GET/PATCH/DELETE /work-items/:workItemId`          | one work item (the list omits the description)                                                                                 |
-| `GET /work-item-types`                              | types with statuses, rules, scale, work item count                                                                             |
-| `POST/PATCH/DELETE /work-item-types[/:typeId]`      | owners; `DELETE ?targetTypeId=`                                                                                                |
-| `PUT /work-item-type-order`                         | the complete list of type ids                                                                                                  |
-| `POST/PATCH/DELETE …/:typeId/statuses[/:statusId]`  | owners; `DELETE ?targetStatusId=`                                                                                              |
-| `PUT …/:typeId/status-order`                        | the complete list of status ids                                                                                                |
-| `GET …/:typeId/usage`                               | numbers for the dialogs                                                                                                        |
-| `GET/POST/PATCH/DELETE /weight-scales[/:id]`        | scales; steps as the complete list                                                                                             |
-| `PATCH /areas/:areaId`                              | also `allowedTypeIds`, `defaultTypeId`, `typeMigrations`, `weightScaleOverrides`, `stepMapping`                                |
-| `GET/POST /labels`, `PATCH/DELETE /labels/:labelId` | labels (with work item counts)                                                                                                 |
+| Route                                               | Purpose                                                                                                                                       |
+| --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /work-items?areaId=&subAreaId=`                | all matches, no pagination yet (`areaId`, `projectId`, `milestoneId`, `q`, `filter` or `viewId` required); `archived=true` only archived ones |
+| `POST /work-items`                                  | create                                                                                                                                        |
+| `POST /work-items/:workItemId/archive`, `…/restore` | archive a completed or cancelled work item / restore it (`work_items:write`)                                                                  |
+| `GET/PATCH/DELETE /work-items/:workItemId`          | one work item (the list omits the description)                                                                                                |
+| `GET /work-item-types`                              | types with statuses, rules, scale, work item count                                                                                            |
+| `POST/PATCH/DELETE /work-item-types[/:typeId]`      | owners; `DELETE ?targetTypeId=`                                                                                                               |
+| `PUT /work-item-type-order`                         | the complete list of type ids                                                                                                                 |
+| `POST/PATCH/DELETE …/:typeId/statuses[/:statusId]`  | owners; `DELETE ?targetStatusId=`                                                                                                             |
+| `PUT …/:typeId/status-order`                        | the complete list of status ids                                                                                                               |
+| `GET …/:typeId/usage`                               | numbers for the dialogs                                                                                                                       |
+| `GET/POST/PATCH/DELETE /weight-scales[/:id]`        | scales; steps as the complete list                                                                                                            |
+| `PATCH /areas/:areaId`                              | also `allowedTypeIds`, `defaultTypeId`, `typeMigrations`, `weightScaleOverrides`, `stepMapping`                                               |
+| `GET/POST /labels`, `PATCH/DELETE /labels/:labelId` | labels (with work item counts)                                                                                                                |
 
 Claim names for tokens (ADR 0103): `work_items:read/write/delete`; types with `config:read` (a token limited to areas reads only its areas' types);
 scales with `config:read`/`config:write`; the work item conversions they cause need no additional `work_items:write`; an area's allowed types and default type go through `structure:write`; labels readable with `work_items:read`, created or changed with `work_items:write` and deleted with `work_items:delete` (all three require whole-workspace scope).

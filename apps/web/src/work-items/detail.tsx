@@ -4,6 +4,7 @@ import {
   isDateOrderValid,
   MAX_TITLE_LENGTH,
   MAX_WORK_ITEM_DESCRIPTION_LENGTH,
+  milestoneAccepts,
   missingRequired,
   normalizeTitle,
   type Priority,
@@ -40,6 +41,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
 import { useFormat } from "../i18n/format.ts";
+import { isAssignableMilestone, MilestoneLink, useMilestones } from "../milestones/shared.tsx";
 import { notify } from "../notify.tsx";
 import { ProjectIcon, useProjects } from "../projects/shared.tsx";
 import { useWorkspaceId } from "../routes/workspaces.tsx";
@@ -61,6 +63,7 @@ import {
   useWorkItemTypes,
   type WorkItemDetail,
 } from "../structure/shared.tsx";
+import { ConfirmDialog } from "../types/shared.tsx";
 import { ActivitySection } from "./activity.tsx";
 import { ConversionDialog, type Target, useConversionPlan } from "./conversion.tsx";
 import { CreateWorkItemModal } from "./create-modal.tsx";
@@ -121,6 +124,8 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
   const archivedAreas = useAreas(true);
   const projects = useProjects();
   const archivedProjects = useProjects(true);
+  const milestones = useMilestones();
+  const [leaving, setLeaving] = useState<{ subAreaId: string | null; name: string } | null>(null);
   const update = useUpdateWorkItem();
   const remove = useDeleteWorkItem();
   const archive = useArchiveWorkItem();
@@ -166,6 +171,13 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
   const status = type?.statuses.find((x) => x.id === item.statusId);
   const allProjects = [...(projects.data ?? []), ...(archivedProjects.data ?? [])];
   const project = allProjects.find((x) => x.id === item.projectId);
+  const milestone = milestones.data?.find((m) => m.id === item.milestoneId);
+  /** A sub-area outside the milestone's scope takes it away: announced first. */
+  const moveToSubArea = (subAreaId: string | null) => {
+    if (milestone && !milestoneAccepts(milestone, { areaId: item.areaId, subAreaId }))
+      setLeaving({ subAreaId, name: milestone.name });
+    else patch({ subAreaId });
+  };
   const allAreas: Area[] = [...(areas.data ?? []), ...(archivedAreas.data ?? [])];
   const area = allAreas.find((a) => a.id === item.areaId);
   const scale = effectiveScale(area, type, scales.data);
@@ -530,8 +542,30 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
                     label: s.archivedAt ? `${s.name} (${t("areas.archived")})` : s.name,
                   }))}
                 value={item.subAreaId}
-                onChange={(subAreaId) => patch({ subAreaId })}
+                onChange={moveToSubArea}
               />
+            </Property>
+            <Property label={t("workItems.milestone")}>
+              <Select
+                variant="quiet"
+                clearable
+                disabled={readOnly}
+                data={(milestones.data ?? [])
+                  .filter(
+                    (m) =>
+                      m.id === item.milestoneId ||
+                      (isAssignableMilestone(m) && milestoneAccepts(m, item)),
+                  )
+                  .map((m) => ({
+                    value: m.id,
+                    label: m.archivedAt ? t("projects.archivedMark", { name: m.name }) : m.name,
+                  }))}
+                value={item.milestoneId}
+                onChange={(milestoneId) =>
+                  milestoneId !== item.milestoneId && patch({ milestoneId })
+                }
+              />
+              {milestone && <MilestoneLink milestone={milestone} />}
             </Property>
             {scale && shows("weight") && (
               <Property label={t("workItems.weight")}>
@@ -602,6 +636,19 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
         </Grid.Col>
       </Grid>
 
+      <ConfirmDialog
+        opened={leaving !== null}
+        color="ink"
+        title={t("milestones.leaveTitle")}
+        confirmLabel={t("milestones.leaveConfirm")}
+        onClose={() => setLeaving(null)}
+        onConfirm={() => {
+          if (leaving) patch({ subAreaId: leaving.subAreaId });
+          setLeaving(null);
+        }}
+      >
+        <Text size="sm">{t("milestones.lost", { name: leaving?.name ?? "" })}</Text>
+      </ConfirmDialog>
       {converting && (
         <ConversionDialog
           item={item}

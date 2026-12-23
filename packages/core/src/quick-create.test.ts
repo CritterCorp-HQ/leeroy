@@ -52,6 +52,7 @@ const catalog: QuickCatalog = {
     { id: "ui", name: "UI" },
   ],
   projects: [{ id: "new", name: "New bathroom" }],
+  milestones: [],
 };
 /** A Wednesday. */
 const context: QuickContext = { areaId: "hl", today: "2026-12-23" };
@@ -209,5 +210,54 @@ describe("quickSuggestions", () => {
   it("is silent outside the syntax", () => {
     expect(suggest("a/b")).toBeNull();
     expect(suggest("x @Pascal ")).toBeNull();
+  });
+});
+
+describe("milestones (%)", () => {
+  const withMilestones: QuickCatalog = {
+    ...catalog,
+    milestones: [
+      { id: "m11", name: "1.1", areaId: "hl", subAreaId: null },
+      { id: "restore", name: "Restore drill", areaId: "hl", subAreaId: "backup" },
+      { id: "house", name: "Move in", areaId: "ho", subAreaId: null },
+    ],
+  };
+  const run = (input: string, over: Partial<QuickContext> = {}) =>
+    parseQuickInput(input, withMilestones, { ...context, ...over });
+
+  it("applies a milestone that fits the resulting area and sub-area", () => {
+    expect(run("Fix export %1.1")).toMatchObject({ title: "Fix export", milestoneId: "m11" });
+    expect(run('x /Backup %"restore drill"')).toMatchObject({
+      title: "x",
+      subAreaId: "backup",
+      milestoneId: "restore",
+    });
+    expect(run("x %1.1 /Backup").milestoneId).toBe("m11");
+  });
+
+  it("keeps a milestone that doesn't fit in the title", () => {
+    expect(run("x %drill")).toMatchObject({ title: "x %drill", milestoneId: null });
+    expect(run("x %1.1 /HO")).toMatchObject({ title: "x %1.1", milestoneId: null });
+    expect(run("x %move")).toMatchObject({ title: "x %move", milestoneId: null });
+    expect(run("save 50% and 50 %")).toMatchObject({ title: "save 50% and 50 %", tokens: [] });
+    expect(run("x \\%1.1")).toMatchObject({ title: "x %1.1", milestoneId: null });
+  });
+
+  it("presets the milestone of the context while the place fits it", () => {
+    expect(run("x", { milestoneId: "m11" }).milestoneId).toBe("m11");
+    expect(run("x /HO", { milestoneId: "m11" }).milestoneId).toBeNull();
+  });
+
+  it("suggests only fitting milestones", () => {
+    const names = (input: string, over: Partial<QuickContext> = {}) =>
+      quickSuggestions(
+        input,
+        input.length,
+        withMilestones,
+        { ...context, ...over },
+        "de",
+      )?.items.map((i) => i.insert);
+    expect(names("x %")).toEqual(["%1.1"]);
+    expect(names("x %", { subAreaId: "backup" })).toEqual(["%1.1", '%"Restore drill"']);
   });
 });

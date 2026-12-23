@@ -51,3 +51,4 @@ Status is one of _Proposed_, _Accepted_, _Superseded by NNNN_.
 | [0109](0109-workspace-ai-connection.md)       | Workspace AI connection: OpenAI-compatible, key sealed        | Accepted           |
 | [0110](0110-intake.md)                        | Intake: no triage queue, secret link, limits, public surface  | Accepted           |
 | [0111](0111-crittercorp-styleguide.md)        | Leeroy follows the CritterCorp styleguide                     | Accepted           |
+| [0112](0112-milestones.md)                    | Milestones within an area or sub-area                         | Accepted           |
