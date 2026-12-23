@@ -2,7 +2,8 @@ import { createHash } from "node:crypto";
 import { count, eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { authAccounts, sessions, users, workspaceMembers } from "../db/schema.ts";
-import { createTestApp, createTestDatabase } from "../test/harness.ts";
+import { APP_URL, createTestApp, createTestDatabase } from "../test/harness.ts";
+import { AUTH_PATHS, createAuth } from "./auth.ts";
 import { clearSignInAttempts } from "./sign-in-lockout.ts";
 
 let database: Awaited<ReturnType<typeof createTestDatabase>>;
@@ -473,5 +474,44 @@ describe("password rules and change", () => {
     const serverError: typeof globalThis.fetch = async () => new Response("", { status: 503 });
     const other = createTestApp(database.db, { breachCheck: { fetch: serverError } }).client;
     expect((await other().signIn("owner@example.com")).status).toBe(200);
+  });
+});
+
+describe("better-auth's own endpoints", () => {
+  it("answers only the ones the web app calls (LR-31)", async () => {
+    const { app } = createTestApp(database.db);
+    const auth = createAuth({ db: database.db, secret: "s".repeat(32), baseURL: APP_URL });
+    const open: string[] = [];
+    for (const endpoint of Object.values(auth.api) as unknown as {
+      path?: string;
+      options?: { method?: string | string[] };
+    }[]) {
+      const { path } = endpoint;
+      if (!path || AUTH_PATHS.has(path)) continue;
+      const method = [endpoint.options?.method ?? "GET"].flat()[0] as string;
+      const res = await app.request(`/api/auth${path.replace(/:\w+/g, "x")}`, {
+        method: method === "*" ? "GET" : method,
+        headers: { "content-type": "application/json", origin: APP_URL },
+        ...(method !== "GET" && { body: "{}" }),
+      });
+      if (res.status !== 404) open.push(`${method} ${path} → ${res.status}`);
+    }
+    expect(Object.keys(auth.api).length).toBeGreaterThan(AUTH_PATHS.size);
+    expect(open).toEqual([]);
+  });
+
+  it("limits the name at sign-up like the invitation does, and trims it", async () => {
+    const client = setup()();
+    const signUp = (name: string) =>
+      client.post("/auth/sign-up/email", {
+        name,
+        email: "owner@example.com",
+        password: "correct horse battery",
+      });
+    for (const name of ["", "   ", "x".repeat(101)]) {
+      expect((await signUp(name)).status, `${name.length} characters`).toBe(400);
+    }
+    expect((await signUp(`  ${"x".repeat(100)}  `)).status).toBe(200);
+    expect((await database.db.select().from(users))[0]?.name).toBe("x".repeat(100));
   });
 });

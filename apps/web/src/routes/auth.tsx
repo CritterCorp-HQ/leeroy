@@ -50,6 +50,7 @@ export function CredentialsForm({
             label={t("auth.name")}
             autoComplete="name"
             required
+            maxLength={100}
             value={name}
             onChange={(e) => setName(e.currentTarget.value)}
           />
