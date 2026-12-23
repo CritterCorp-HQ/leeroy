@@ -2,7 +2,7 @@
  * The part of GitHub's REST API the connection needs. Knows nothing about the database; `fetch`
  * is injected. The token only ever goes to `api.github.com`.
  */
-import type { GitHubErrorCode } from "@leeroy/core";
+import type { GitHubErrorCode, IssueState } from "@leeroy/core";
 import { z } from "zod";
 
 export const GITHUB_API = "https://api.github.com";
@@ -33,10 +33,22 @@ const issue = z.object({
   user,
   repository_url: z.string(),
   created_at: z.string(),
+  /** How many comments it has. */
+  comments: z.number().int().optional(),
   /** Present on pull requests, which the issue endpoints list as well. */
   pull_request: z.unknown().optional(),
 });
 export type GitHubIssue = z.infer<typeof issue>;
+
+const comment = z.object({
+  id: z.number().int(),
+  body: z.string().nullish(),
+  user,
+  html_url: z.string(),
+  issue_url: z.string(),
+  created_at: z.string(),
+});
+export type GitHubComment = z.infer<typeof comment>;
 
 const repository = z.object({
   id: z.number().int(),
@@ -161,6 +173,28 @@ export function createGitHubClient({
         `/repos/${name}/issues?state=all&sort=updated&direction=asc&since=${since.toISOString()}&per_page=${PAGE_SIZE}`,
         issue,
       ),
+
+    comments: (name: string, number: number) =>
+      list(`/repos/${name}/issues/${number}/comments?per_page=${PAGE_SIZE}`, comment),
+
+    /** Comments of all issues (and pull requests) of the repository changed since then. */
+    updatedComments: (name: string, since: Date) =>
+      list(
+        `/repos/${name}/issues/comments?sort=updated&direction=asc&since=${since.toISOString()}&per_page=${PAGE_SIZE}`,
+        comment,
+      ),
+
+    /** The only thing ever written to GitHub: whether an issue is open or closed, and why. */
+    async setIssueState(name: string, number: number, state: IssueState) {
+      const response = await request(`${GITHUB_API}/repos/${name}/issues/${number}`, {
+        method: "PATCH",
+        body:
+          state === "open"
+            ? { state: "open", state_reason: "reopened" }
+            : { state: "closed", state_reason: state },
+      });
+      if (!response.ok) throw await failure(response);
+    },
 
     async issue(name: string, number: number): Promise<IssueLookup> {
       const response = await request(`${GITHUB_API}/repos/${name}/issues/${number}`);

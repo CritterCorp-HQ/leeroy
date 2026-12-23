@@ -244,7 +244,11 @@ export async function presentComments(
     edited: isEditedMarkerShown(row.createdAt, row.editedAt),
     ...(row.editedAt && { editedAt: row.editedAt.toISOString() }),
     ...(row.messageKey === null
-      ? { body: row.body ?? "" }
+      ? {
+          body: row.body ?? "",
+          // Where a comment from GitHub was written.
+          ...(typeof row.params?.url === "string" && { sourceUrl: row.params.url }),
+        }
       : {
           system: {
             key: row.messageKey,

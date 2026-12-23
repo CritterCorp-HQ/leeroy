@@ -34,6 +34,7 @@ export interface Entry {
   kind: string;
   actor: { kind: string; name: string };
   body?: string;
+  sourceUrl?: string;
   system?: { key: string; params: Record<string, unknown> };
   field?: string;
   to?: unknown;
@@ -71,6 +72,8 @@ export async function setupGitHub(database: Awaited<ReturnType<typeof createTest
     areaId: area.id,
     typeId: task.id,
     statusId: defaultStatus.id,
+    completedStatusId: status("Done").id,
+    cancelledStatusId: status("Cancelled").id,
     ...extra,
   });
   const connect = async (extra: Record<string, unknown> = {}) => {

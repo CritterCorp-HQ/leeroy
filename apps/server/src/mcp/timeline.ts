@@ -26,6 +26,8 @@ export interface TimelineEntry {
   editedAt?: string;
   body?: string;
   system?: { key: string; params: Record<string, unknown> };
+  /** Comments from GitHub: where they were written. */
+  sourceUrl?: string;
 }
 
 /** "Anna", "Anna via API token "Home Assistant"", "Leeroy (system)". */
@@ -48,7 +50,9 @@ export function presentComment(entry: TimelineEntry) {
     ...(entry.actor.userId && { authorId: entry.actor.userId }),
     createdAt: entry.at,
     ...(entry.editedAt && { editedAt: entry.editedAt }),
-    ...(entry.system ? { system: entry.system } : { body: entry.body ?? "" }),
+    ...(entry.system
+      ? { system: entry.system }
+      : { body: entry.body ?? "", ...(entry.sourceUrl && { sourceUrl: entry.sourceUrl }) }),
   };
 }
 
@@ -129,7 +133,9 @@ export function presentTimelineEntry(entry: TimelineEntry) {
         ...base,
         kind: "comment",
         ...(entry.editedAt && { editedAt: entry.editedAt }),
-        ...(entry.system ? { system: entry.system } : { body: entry.body ?? "" }),
+        ...(entry.system
+          ? { system: entry.system }
+          : { body: entry.body ?? "", ...(entry.sourceUrl && { sourceUrl: entry.sourceUrl }) }),
       };
     case "created":
       return { ...base, kind: "created", what: "created the work item" };

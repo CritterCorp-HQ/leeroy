@@ -72,6 +72,8 @@ interface Entry {
   edited?: boolean;
   editedAt?: string;
   body?: string;
+  /** Comments from GitHub: where they were written. */
+  sourceUrl?: string;
   system?: { key: string; params: Record<string, unknown> };
 }
 
@@ -593,6 +595,16 @@ function CommentRow({
           <SystemText system={system} />
         ) : (
           <MarkdownText>{entry.body ?? ""}</MarkdownText>
+        )}
+        {entry.sourceUrl && (
+          <Anchor
+            href={entry.sourceUrl}
+            target="_blank"
+            rel="noopener noreferrer nofollow"
+            size="xs"
+          >
+            {t("activity.onGitHub")}
+          </Anchor>
         )}
       </Stack>
     </Group>

@@ -60,6 +60,8 @@ const settings = {
   accessId: id,
   typeId: id,
   statusId: id,
+  completedStatusId: id,
+  cancelledStatusId: id,
   paused: z.boolean(),
 };
 const createConnection = z.object({
@@ -74,6 +76,8 @@ const patchConnection = z.object({
   accessId: settings.accessId.optional(),
   typeId: settings.typeId.optional(),
   statusId: settings.statusId.optional(),
+  completedStatusId: settings.completedStatusId.optional(),
+  cancelledStatusId: settings.cancelledStatusId.optional(),
   paused: settings.paused.optional(),
 });
 
@@ -141,6 +145,8 @@ export function githubRoutes({
     subAreaId: row.subAreaId,
     typeId: row.typeId,
     statusId: row.statusId,
+    completedStatusId: row.completedStatusId,
+    cancelledStatusId: row.cancelledStatusId,
     paused: row.paused,
     lastSyncAt: row.lastSyncAt?.toISOString() ?? null,
     lastErrorCode: row.lastErrorCode,
@@ -150,15 +156,26 @@ export function githubRoutes({
 
   const client = (value: string) => createGitHubClient({ token: value, fetch });
 
-  /** Type and status of a connection, against its area. */
+  /** Type and statuses of a connection, against its area; only the statuses given. */
   async function checkType(
     workspaceId: string,
-    input: { areaId: string; typeId: string; statusId: string },
+    input: {
+      areaId: string;
+      typeId: string;
+      statusId?: string | undefined;
+      completedStatusId?: string | undefined;
+      cancelledStatusId?: string | undefined;
+    },
   ) {
     const config = await loadConfig(db, workspaceId);
     const type = findType(config, input.typeId);
     if (!type || !isAllowedInArea(config, input.areaId, type.id)) return invalidRef("typeId");
-    if (!type.statuses.some((s) => s.id === input.statusId)) return invalidRef("statusId");
+    const has = (statusId: string | undefined, group?: string) =>
+      statusId === undefined ||
+      type.statuses.some((s) => s.id === statusId && (!group || s.group === group));
+    if (!has(input.statusId)) return invalidRef("statusId");
+    if (!has(input.completedStatusId, "completed")) return invalidRef("completedStatusId");
+    if (!has(input.cancelledStatusId, "cancelled")) return invalidRef("cancelledStatusId");
     return null;
   }
 
@@ -348,6 +365,8 @@ export function githubRoutes({
                 subAreaId: input.subAreaId,
                 typeId: input.typeId,
                 statusId: input.statusId,
+                completedStatusId: input.completedStatusId,
+                cancelledStatusId: input.cancelledStatusId,
                 paused: input.paused,
               })
               .returning();
@@ -370,11 +389,18 @@ export function githubRoutes({
           const input = c.req.valid("json");
           if (input.accessId && !(await findAccess(workspaceId, input.accessId)))
             return c.json(invalidRef("accessId"), 400);
-          if (input.typeId || input.statusId) {
+          const typeChanged = !!input.typeId && input.typeId !== connection.typeId;
+          if (typeChanged && !input.statusId) return c.json(invalidRef("statusId"), 400);
+          if (
+            input.typeId ||
+            input.statusId ||
+            input.completedStatusId ||
+            input.cancelledStatusId
+          ) {
             const refused = await checkType(workspaceId, {
+              ...input,
               areaId: connection.areaId,
               typeId: input.typeId ?? connection.typeId,
-              statusId: input.statusId ?? connection.statusId,
             });
             if (refused) return c.json(refused, 400);
           }
@@ -384,6 +410,10 @@ export function githubRoutes({
               ...(input.accessId && { accessId: input.accessId }),
               ...(input.typeId && { typeId: input.typeId }),
               ...(input.statusId && { statusId: input.statusId }),
+              // Another type: target statuses not given fall back to the first of their group.
+              ...(typeChanged && { completedStatusId: null, cancelledStatusId: null }),
+              ...(input.completedStatusId && { completedStatusId: input.completedStatusId }),
+              ...(input.cancelledStatusId && { cancelledStatusId: input.cancelledStatusId }),
               ...(input.paused !== undefined && { paused: input.paused }),
               // Changes take effect at once, and resuming catches up at once.
               nextSyncAt: new Date(),
