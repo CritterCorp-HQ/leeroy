@@ -180,6 +180,7 @@ export function MilestoneDialog({
             />
           </SimpleGrid>
           <MarkdownEditor
+            references={{ workspaceId }}
             label={t("milestones.description")}
             value={description}
             onChange={setDescription}

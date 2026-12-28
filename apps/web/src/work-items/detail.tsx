@@ -377,6 +377,7 @@ function Loaded({ item, onDeleted }: { item: WorkItemDetail; onDeleted: () => vo
             )}
             {shows("description") && !readOnly && (
               <MarkdownEditor
+                references={{ workspaceId, excludeId: item.id }}
                 label={t("workItems.description")}
                 value={description}
                 onChange={setDescription}

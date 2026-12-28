@@ -947,6 +947,8 @@ export const en: Translation = {
       "Reported again through “{{intake}}” on {{time}}.\n\n**{{title}}**\n\n{{text}}\n\nFrom: {{name}} {{email}}\n\nReason for the match: {{reason}}",
   },
   references: {
+    suggestions: "Work item suggestions",
+    open: "Open work item",
     archived: "archived",
   },
   relations: {

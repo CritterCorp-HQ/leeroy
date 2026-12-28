@@ -954,6 +954,8 @@ export const de = {
       "Erneut gemeldet über „{{intake}}“ am {{time}}.\n\n**{{title}}**\n\n{{text}}\n\nVon: {{name}} {{email}}\n\nGrund für die Zuordnung: {{reason}}",
   },
   references: {
+    suggestions: "Vorschläge für Work Items",
+    open: "Work Item öffnen",
     archived: "archiviert",
   },
   relations: {

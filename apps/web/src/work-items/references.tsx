@@ -5,6 +5,7 @@
 import { findReferences, workItemIdFromUrl } from "@leeroy/core";
 import { Anchor, Text, Tooltip } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
+import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
 import { useWorkspaceId } from "../routes/workspaces.tsx";
@@ -102,20 +103,9 @@ function load(workspaceId: string, ref: string, fetch: (refs: string[]) => Promi
   });
 }
 
-/** A reference as a link: status and identifier, the rest on hover. Unknown ones stay text. */
-export function WorkItemReference({
-  target,
-  children,
-}: {
-  /** An identifier or, from a URL, an id. */
-  target: string;
-  children: React.ReactNode;
-}) {
-  const { t } = useTranslation();
-  const workspaceId = useWorkspaceId();
-  const types = useWorkItemTypes();
-  const open = useOpenItem();
-  const found = useQuery({
+/** Resolves one reference; those asked for together share a request. */
+export function referenceQuery(workspaceId: string, target: string, t: TFunction) {
+  return {
     queryKey: ["workspaces", workspaceId, "work-items", "reference", target],
     staleTime: 30_000,
     queryFn: () =>
@@ -131,7 +121,23 @@ export function WorkItemReference({
           t,
         ),
       ),
-  });
+  };
+}
+
+/** A reference as a link: status and identifier, the rest on hover. Unknown ones stay text. */
+export function WorkItemReference({
+  target,
+  children,
+}: {
+  /** An identifier or, from a URL, an id. */
+  target: string;
+  children: React.ReactNode;
+}) {
+  const { t } = useTranslation();
+  const workspaceId = useWorkspaceId();
+  const types = useWorkItemTypes();
+  const open = useOpenItem();
+  const found = useQuery(referenceQuery(workspaceId, target, t));
   const item = found.data;
   if (!item) return <>{children}</>;
   const type = types.data?.find((x) => x.id === item.typeId);

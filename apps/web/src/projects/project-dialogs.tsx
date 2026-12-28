@@ -158,6 +158,7 @@ function ProjectForm({
           />
         </SimpleGrid>
         <MarkdownEditor
+          references={{ workspaceId }}
           label={t("projects.description")}
           value={description}
           onChange={setDescription}
