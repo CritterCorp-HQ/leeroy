@@ -2,11 +2,20 @@
  * A field for Markdown: formatted (Milkdown, loaded on demand) or as source. Markdown is what is
  * edited and stored either way (ADR 0102, ADR 0115).
  */
-import { Box, Group, Loader, SegmentedControl, Text, Textarea } from "@mantine/core";
+import {
+  Box,
+  Group,
+  Loader,
+  SegmentedControl,
+  Text,
+  Textarea,
+  type TextareaProps,
+} from "@mantine/core";
 import { lazy, Suspense, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import classes from "./editor.module.css";
 import type { References } from "./rich-text.tsx";
+import { SourceWithMentions } from "./source-mentions.tsx";
 
 const RichText = lazy(() => import("./rich-text.tsx"));
 
@@ -20,6 +29,13 @@ const storedMode = (): EditorMode => {
     return "formatted";
   }
 };
+
+function PlainSource({
+  onChange,
+  ...props
+}: Omit<TextareaProps, "onChange"> & { onChange: (value: string) => void }) {
+  return <Textarea {...props} onChange={(event) => onChange(event.currentTarget.value)} />;
+}
 
 /** Above this share of the limit the length is shown. */
 const COUNTER_FROM = 0.9;
@@ -98,6 +114,7 @@ export function MarkdownEditor({
     />
   );
   const tooLong = value.length > maxLength;
+  const Source = references ? SourceWithMentions : PlainSource;
   return (
     <Box
       onBlur={(event) => {
@@ -147,7 +164,7 @@ export function MarkdownEditor({
             />
           </Suspense>
         ) : (
-          <Textarea
+          <Source
             variant="unstyled"
             px="sm"
             autosize
@@ -157,7 +174,7 @@ export function MarkdownEditor({
             value={value}
             placeholder={placeholder ?? t("markdown.placeholder")}
             aria-labelledby={labelId}
-            onChange={(e) => onChange(e.currentTarget.value)}
+            onChange={onChange}
           />
         )}
       </div>

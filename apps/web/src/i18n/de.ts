@@ -953,6 +953,11 @@ export const de = {
     "intake.repeat_report":
       "Erneut gemeldet über „{{intake}}“ am {{time}}.\n\n**{{title}}**\n\n{{text}}\n\nVon: {{name}} {{email}}\n\nGrund für die Zuordnung: {{reason}}",
   },
+  mentions: {
+    suggestions: "Vorschläge für Mitglieder",
+    notAMember: "Kein Mitglied dieses Workspace",
+    anonymous: "@Mitglied",
+  },
   references: {
     suggestions: "Vorschläge für Work Items",
     open: "Work Item öffnen",
@@ -1194,6 +1199,7 @@ export const de = {
     count: "{{count}} von {{max}} Zeichen",
     tooLong: "Zu lang: {{count}} von {{max}} Zeichen. So kann nicht gespeichert werden.",
     toolbar: {
+      mention: "Mitglied erwähnen",
       label: "Formatierung",
       heading: "Überschrift",
       text: "Text",

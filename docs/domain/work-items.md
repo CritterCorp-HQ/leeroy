@@ -38,6 +38,24 @@ same.
   suggested; `# ` still makes a heading. The intake explanation has neither suggestions nor
   references.
 
+## Mentions
+
+A member of the workspace is mentioned as `[@Anna](mention:<userId>)`
+([ADR 0116](../adr/0116-mentions.md)); nobody has to type that. Nobody is notified yet (LR-66).
+
+- **Where:** descriptions of work items, areas, sub-areas, projects and milestones, and comments.
+  Not the intake explanation: it is public.
+- **Who:** every current member, viewers and oneself included.
+- **Writing:** `@` at the start of a word (not in e-mail addresses or code) or the toolbar button
+  lists members; typing filters by any part of the name, ignoring case and accents. Arrows select,
+  Enter or Tab inserts, Escape leaves the `@` as text. In the formatted view a mention is one unit;
+  the Markdown source has the same list and inserts the syntax.
+- **Shown** as `@` and the member's current name; your own mention is heavier and framed. An id
+  that belongs to no member shows the stored name, muted, with "Not a member of this workspace".
+  Without signing in only "@member" is shown, and the public intake form doesn't even receive who.
+- A plain `@name` stays text. Text from intake or GitHub may contain the syntax and is shown like
+  any mention.
+
 ## Editing Markdown
 
 Every field whose text is shown as Markdown is edited formatted, with Markdown staying what is

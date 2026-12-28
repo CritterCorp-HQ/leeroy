@@ -37,6 +37,8 @@ to try again. UI texts follow the browser language, German as fallback. It store
 device, sends no cookies (`credentials: "omit"`), is `noindex`, can't be embedded and shows only a
 discreet "Leeroy". The submitter gets no confirmation, ticket id or status link.
 
+Mentions of members in the explanation are removed before the form is served.
+
 ## The link
 
 `/intake/<token>`, 32 random bytes as base64url. Retrievable by owners (copy, QR code as SVG and

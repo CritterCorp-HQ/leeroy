@@ -1,28 +1,46 @@
-/** References in the editor: resolves the ones in the text and suggests work items while typing. */
+/**
+ * What the workspace adds to the editor: resolves the references and names the mentions in the
+ * text, and suggests work items and members while typing.
+ */
 
+import { nameMatches } from "@leeroy/core";
 import { Group, Text } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
+import type { Ctx } from "@milkdown/kit/ctx";
 import type { EditorView } from "@milkdown/kit/prose/view";
 import { keepPreviousData, useQueries, useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
-import { ok, StatusIcon, TypeIcon, useAreas, useWorkItemTypes } from "../structure/shared.tsx";
+import { MemberOption } from "../mentions/member-option.tsx";
+import { type Member as MentionedMember, useMyId } from "../mentions/mention.tsx";
+import {
+  ok,
+  StatusIcon,
+  TypeIcon,
+  useAreas,
+  useMembers,
+  useWorkItemTypes,
+} from "../structure/shared.tsx";
 import { Identifier } from "../work-items/identifier.tsx";
 import { referenceQuery } from "../work-items/references.tsx";
+import { type MentionStore, mentionType } from "./mention-node.ts";
 import { type ReferenceStore, referencesIn, type ShownReference } from "./reference-plugin.ts";
 import { SuggestionList } from "./suggestion-list.tsx";
-import { findReferenceTrigger, type Trigger } from "./triggers.ts";
+import { findMentionTrigger, findReferenceTrigger, type Trigger } from "./triggers.ts";
 
 const MAX_SUGGESTIONS = 20;
 
 /** The trigger at the cursor, with document positions and where to show the list. */
 interface Open extends Trigger {
+  kind: "reference" | "mention";
   end: number;
   top: number;
   left: number;
 }
+
+type Item = { id: string; hit: Suggestion } | { id: string; member: MentionedMember };
 
 interface Suggestion {
   id: string;
@@ -39,7 +57,11 @@ function triggerAt(view: EditorView, keys: string[], box: HTMLElement): Open | n
   if ($from.marks().some((m) => m.type.name === "inlineCode" || m.type.name === "link"))
     return null;
   const before = $from.parent.textBetween(0, $from.parentOffset, "\0", "\0");
-  const found = findReferenceTrigger(before, keys);
+  const reference = findReferenceTrigger(before, keys);
+  const mention = findMentionTrigger(before);
+  // The one typed last, so that a name can follow a `#` and the other way around.
+  const isMention = !!mention && (!reference || mention.start > reference.start);
+  const found = isMention ? mention : reference;
   if (!found) return null;
   const start = $from.start() + found.start;
   let top = 0;
@@ -52,20 +74,25 @@ function triggerAt(view: EditorView, keys: string[], box: HTMLElement): Open | n
   } catch {
     // No layout to measure (tests).
   }
-  return { query: found.query, start, end: from, top, left };
+  const kind = isMention ? "mention" : "reference";
+  return { kind, query: found.query, start, end: from, top, left };
 }
 
-export default function EditorReferences({
+export default function Suggestions({
+  ctx,
   view,
   box,
   store,
+  mentions,
   workspaceId,
   excludeId,
 }: {
+  ctx: Ctx;
   view: EditorView;
   /** Around the text: keys are taken here before the editor sees them. */
   box: HTMLElement;
   store: ReferenceStore;
+  mentions: MentionStore;
   workspaceId: string;
   excludeId: string | undefined;
 }) {
@@ -73,6 +100,13 @@ export default function EditorReferences({
   const listId = useId();
   const types = useWorkItemTypes();
   const areas = useAreas();
+  const members = useMembers();
+  const myId = useMyId();
+  const notAMember = t("mentions.notAMember");
+  useEffect(() => {
+    Object.assign(mentions, { members: members.data, myId, notAMember });
+    for (const redraw of mentions.redraw) redraw();
+  }, [mentions, members.data, myId, notAMember]);
   const [targets, setTargets] = useState<string[]>([]);
   const [open, setOpen] = useState<Open | null>(null);
   const [active, setActive] = useState(0);
@@ -141,7 +175,7 @@ export default function EditorReferences({
     view.dispatch(view.state.tr.setMeta("references", true));
   }, [signature]);
 
-  const [query] = useDebouncedValue(open?.query ?? "", 150);
+  const [query] = useDebouncedValue(open?.kind === "reference" ? open.query : "", 150);
   // `LR-` and `LR-4` list the area's work items; anything else is searched by the server.
   const prefix = /^([A-Za-z][A-Za-z0-9]{1,4})-\d*$/.exec(query)?.[1]?.toUpperCase();
   const area = areas.data?.find((a) => a.key === prefix);
@@ -154,7 +188,7 @@ export default function EditorReferences({
       area ? area.id : query,
       excludeId ?? null,
     ],
-    enabled: open !== null && query !== "",
+    enabled: open?.kind === "reference" && query !== "",
     staleTime: 30_000,
     placeholderData: keepPreviousData,
     queryFn: async () =>
@@ -169,12 +203,21 @@ export default function EditorReferences({
         t,
       ) as Promise<Suggestion[]>,
   });
-  const items =
-    open && query !== ""
+  const hits =
+    open?.kind === "reference" && query !== ""
       ? (found.data ?? [])
           .filter((x) => !area || x.identifier.startsWith(query.toUpperCase()))
           .slice(0, MAX_SUGGESTIONS)
       : [];
+  // Members are here already, so they filter with every key.
+  const people =
+    open?.kind === "mention"
+      ? (members.data ?? []).filter((m) => nameMatches(m.name, open.query))
+      : [];
+  const items: Item[] = [
+    ...hits.map((hit) => ({ id: hit.id, hit })),
+    ...people.map((member) => ({ id: member.userId, member })),
+  ];
   const listed = open !== null && items.length > 0;
   const index = Math.min(active, items.length - 1);
 
@@ -182,11 +225,19 @@ export default function EditorReferences({
     dismissed.at = open?.start ?? null;
     setOpen(null);
   };
-  const pick = (item: Suggestion) => {
+  const pick = (item: Item) => {
     if (!open) return;
     dismissed.at = open.start;
     setOpen(null);
-    view.dispatch(view.state.tr.insertText(item.identifier, open.start, open.end).scrollIntoView());
+    const tr = view.state.tr;
+    if ("hit" in item) tr.insertText(item.hit.identifier, open.start, open.end);
+    else
+      tr.replaceWith(
+        open.start,
+        open.end,
+        mentionType(ctx).create({ userId: item.member.userId, label: `@${item.member.name}` }),
+      );
+    view.dispatch(tr.scrollIntoView());
     view.focus();
   };
 
@@ -228,23 +279,24 @@ export default function EditorReferences({
   return (
     <SuggestionList
       id={listId}
-      label={t("references.suggestions")}
+      label={t(open.kind === "mention" ? "mentions.suggestions" : "references.suggestions")}
       items={items}
       active={index}
       position={{ top: open.top, left: open.left }}
       onPick={pick}
     >
       {(item) => {
-        const type = types.data?.find((x) => x.id === item.typeId);
-        const status = type?.statuses.find((s) => s.id === item.statusId);
+        if (!("hit" in item)) return <MemberOption member={item.member} />;
+        const type = types.data?.find((x) => x.id === item.hit.typeId);
+        const status = type?.statuses.find((s) => s.id === item.hit.statusId);
         return (
           <Group gap="xs" wrap="nowrap">
             {type && <TypeIcon type={type} />}
             <Text size="xs" style={{ flexShrink: 0 }}>
-              <Identifier value={item.identifier} />
+              <Identifier value={item.hit.identifier} />
             </Text>
             <Text size="sm" truncate style={{ flex: 1, minWidth: 0 }}>
-              {item.title}
+              {item.hit.title}
             </Text>
             {status && <StatusIcon status={status} />}
           </Group>

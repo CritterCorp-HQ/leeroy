@@ -1,0 +1,15 @@
+.mention {
+  padding: 0 3px;
+  border-radius: var(--mantine-radius-sm);
+  background: var(--mantine-color-gray-2);
+  white-space: nowrap;
+}
+/* Not by colour alone: heavier and framed. */
+.own {
+  background: var(--mantine-color-yellow-2);
+  font-weight: 800;
+  outline: 1px solid var(--cc-ink);
+}
+.unknown {
+  color: var(--mantine-color-dimmed);
+}

@@ -11,6 +11,9 @@ async function written(markdown: string) {
 }
 
 const UNCHANGED = [
+  // Mentions of members (ADR 0116).
+  "[@Anna](mention:aB3_-x) und [@Tom Müller](mention:u2).",
+  "- [ ] **[@Anna](mention:u1)**",
   "# Heading\n\n## Second\n\ntext",
   "**bold** *emphasis* ~~struck~~ `code`",
   "- a\n- b\n  - nested\n    - deeper",
