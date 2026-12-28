@@ -24,6 +24,7 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   Reflect.deleteProperty(document, "fonts");
+  localStorage.clear();
 });
 
 it("refreshes the timeline in the background and keeps the open comment draft", async () => {
@@ -33,6 +34,8 @@ it("refreshes the timeline in the background and keeps the open comment draft", 
     .mockImplementation(async () => Response.json({ entries: [], nextBefore: "older" }));
   vi.stubGlobal("fetch", request);
   Object.defineProperty(document, "fonts", { configurable: true, value: new EventTarget() });
+  // The source view: a plain field the draft can be typed into.
+  localStorage.setItem("leeroy.editorMode", "source");
   const client = new QueryClient();
   render(
     <QueryClientProvider client={client}>

@@ -31,6 +31,10 @@ export function MarkdownEditor({
   maxLength,
   label,
   minRows = 6,
+  compact = false,
+  hideLabel = false,
+  placeholder,
+  autoFocus = false,
   required,
   error,
   warning,
@@ -39,7 +43,7 @@ export function MarkdownEditor({
   onChange: (value: string) => void;
   /** The focus left the field as a whole, toolbar included. */
   onBlur?: () => void;
-  /** Cmd/Ctrl+Enter. */
+  /** Cmd/Ctrl+Enter. Without it, the surrounding form is submitted through its button. */
   onSubmit?: () => void;
   /**
    * Counts the Markdown. Typing beyond it is possible so that nothing is cut off; the caller
@@ -48,6 +52,12 @@ export function MarkdownEditor({
   maxLength: number;
   label: string;
   minRows?: number;
+  /** A shorter toolbar, for comments. */
+  compact?: boolean;
+  /** The label only names the field for screen readers. */
+  hideLabel?: boolean;
+  placeholder?: string;
+  autoFocus?: boolean;
   /** Marks the field as required (an asterisk). */
   required?: boolean;
   error?: string | undefined;
@@ -87,8 +97,8 @@ export function MarkdownEditor({
         if (!event.currentTarget.contains(event.relatedTarget)) onBlur?.();
       }}
     >
-      <Group justify="space-between" wrap="nowrap" mb={4}>
-        <Text id={labelId} size="sm" fw={500}>
+      <Group justify={hideLabel ? "flex-end" : "space-between"} wrap="nowrap" mb={4}>
+        <Text id={labelId} size="sm" fw={500} {...(hideLabel && { display: "none" })}>
           {label}
           {required && " *"}
         </Text>
@@ -98,10 +108,16 @@ export function MarkdownEditor({
       <div
         className={classes.field}
         onKeyDownCapture={(event) => {
-          if (!onSubmit || event.key !== "Enter" || !(event.metaKey || event.ctrlKey)) return;
+          if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey)) return;
+          // A click on the button respects what disables it.
+          const button = event.currentTarget
+            .closest("form")
+            ?.querySelector<HTMLButtonElement>('button[type="submit"]');
+          const submit = onSubmit ?? (button && (() => button.click()));
+          if (!submit) return;
           event.preventDefault();
           event.stopPropagation();
-          onSubmit();
+          submit();
         }}
       >
         {mode === "formatted" ? (
@@ -117,7 +133,9 @@ export function MarkdownEditor({
               onChange={onChange}
               labelId={labelId}
               minRows={minRows}
-              autoFocus={switched}
+              autoFocus={autoFocus || switched}
+              compact={compact}
+              placeholder={placeholder ?? t("markdown.placeholder")}
             />
           </Suspense>
         ) : (
@@ -127,9 +145,9 @@ export function MarkdownEditor({
             autosize
             minRows={minRows}
             maxRows={24}
-            autoFocus={switched}
+            autoFocus={autoFocus || switched}
             value={value}
-            placeholder={t("markdown.placeholder")}
+            placeholder={placeholder ?? t("markdown.placeholder")}
             aria-labelledby={labelId}
             onChange={(e) => onChange(e.currentTarget.value)}
           />

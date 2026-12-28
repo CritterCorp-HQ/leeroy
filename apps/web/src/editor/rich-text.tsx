@@ -147,12 +147,16 @@ export default function RichText({
   labelId,
   minRows,
   autoFocus,
+  compact,
+  placeholder,
 }: {
   value: string;
   onChange: (value: string) => void;
   labelId: string;
   minRows: number;
   autoFocus: boolean;
+  compact: boolean;
+  placeholder: string;
 }) {
   const { t } = useTranslation();
   const root = useRef<HTMLDivElement>(null);
@@ -373,41 +377,45 @@ export default function RichText({
         onMouseDown={(event) => event.preventDefault()}
       >
         <div className={classes.toolbar} role="toolbar" aria-label={t("markdown.toolbar.label")}>
-          <Menu withinPortal={false} position="bottom-start">
-            <Menu.Target>
-              <ActionIcon
-                variant={inside("heading") ? "light" : "subtle"}
-                size="md"
-                aria-label={t("markdown.toolbar.heading")}
-                title={t("markdown.toolbar.heading")}
-              >
-                <IconHeading size={16} />
-              </ActionIcon>
-            </Menu.Target>
-            <Menu.Dropdown>
-              <Menu.Item
-                leftSection={<IconTypography size={14} />}
-                onClick={command(turnIntoTextCommand.key)}
-              >
-                {t("markdown.toolbar.text")}
-              </Menu.Item>
-              {(
-                [
-                  [1, IconH1],
-                  [2, IconH2],
-                  [3, IconH3],
-                ] as const
-              ).map(([level, Icon]) => (
-                <Menu.Item
-                  key={level}
-                  leftSection={<Icon size={14} />}
-                  onClick={command(wrapInHeadingCommand.key, level)}
+          {!compact && (
+            <Menu withinPortal={false} position="bottom-start">
+              <Menu.Target>
+                <ActionIcon
+                  variant={inside("heading") ? "light" : "subtle"}
+                  size="md"
+                  aria-label={t("markdown.toolbar.heading")}
+                  title={t("markdown.toolbar.heading")}
                 >
-                  {t("markdown.toolbar.headingLevel", { level })}
+                  <IconHeading size={16} />
+                </ActionIcon>
+              </Menu.Target>
+              <Menu.Dropdown>
+                <Menu.Item
+                  data-mantine-stop-propagation
+                  leftSection={<IconTypography size={14} />}
+                  onClick={command(turnIntoTextCommand.key)}
+                >
+                  {t("markdown.toolbar.text")}
                 </Menu.Item>
-              ))}
-            </Menu.Dropdown>
-          </Menu>
+                {(
+                  [
+                    [1, IconH1],
+                    [2, IconH2],
+                    [3, IconH3],
+                  ] as const
+                ).map(([level, Icon]) => (
+                  <Menu.Item
+                    data-mantine-stop-propagation
+                    key={level}
+                    leftSection={<Icon size={14} />}
+                    onClick={command(wrapInHeadingCommand.key, level)}
+                  >
+                    {t("markdown.toolbar.headingLevel", { level })}
+                  </Menu.Item>
+                ))}
+              </Menu.Dropdown>
+            </Menu>
+          )}
           {button(
             t("markdown.toolbar.bold"),
             <IconBold size={16} />,
@@ -420,12 +428,13 @@ export default function RichText({
             command(toggleEmphasisCommand.key),
             inside("emphasis"),
           )}
-          {button(
-            t("markdown.toolbar.strikethrough"),
-            <IconStrikethrough size={16} />,
-            command(toggleStrikethroughCommand.key),
-            inside("strike_through"),
-          )}
+          {!compact &&
+            button(
+              t("markdown.toolbar.strikethrough"),
+              <IconStrikethrough size={16} />,
+              command(toggleStrikethroughCommand.key),
+              inside("strike_through"),
+            )}
           {button(
             t("markdown.toolbar.code"),
             <IconCode size={16} />,
@@ -457,18 +466,19 @@ export default function RichText({
             <IconSourceCode size={16} />,
             command(createCodeBlockCommand.key),
           )}
-          {button(
-            t("markdown.toolbar.table"),
-            <IconTable size={16} />,
-            command(insertTableCommand.key),
-          )}
+          {!compact &&
+            button(
+              t("markdown.toolbar.table"),
+              <IconTable size={16} />,
+              command(insertTableCommand.key),
+            )}
         </div>
       </Group>
       <div
         ref={root}
         className={classes.content}
         style={{ minHeight: minRows * 24 }}
-        data-placeholder={value === "" ? t("markdown.placeholder") : undefined}
+        data-placeholder={value === "" ? placeholder : undefined}
       />
       {(address !== null || cursor.link) && (
         <Paper
@@ -507,6 +517,7 @@ export default function RichText({
               <TextInput
                 size="xs"
                 autoFocus
+                data-mantine-stop-propagation
                 aria-label={t("markdown.link.address")}
                 placeholder="https://"
                 value={address ?? ""}

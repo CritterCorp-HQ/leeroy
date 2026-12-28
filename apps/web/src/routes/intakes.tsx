@@ -23,7 +23,6 @@ import {
   Switch,
   Table,
   Text,
-  Textarea,
   TextInput,
   Title,
 } from "@mantine/core";
@@ -40,6 +39,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
+import { MarkdownEditor } from "../editor/markdown-editor.tsx";
 import { useFormat } from "../i18n/format.ts";
 import { notify } from "../notify.tsx";
 import { allowedTypesOf, ok, okEmpty, useAreas, useWorkItemTypes } from "../structure/shared.tsx";
@@ -187,6 +187,7 @@ export function EditDialog({ intake, onClose }: { intake: Intake | null; onClose
   });
 
   const valid =
+    draft.formExplanation.length <= MAX_FORM_EXPLANATION_LENGTH &&
     draft.name.trim() !== "" &&
     draft.formTitle.trim() !== "" &&
     draft.target !== null &&
@@ -257,14 +258,12 @@ export function EditDialog({ intake, onClose }: { intake: Intake | null; onClose
             value={draft.formEmoji}
             onChange={(e) => set("formEmoji", e.currentTarget.value)}
           />
-          <Textarea
+          <MarkdownEditor
             label={t("intakes.explanation")}
-            description={t("intakes.explanationHint")}
-            autosize
-            minRows={2}
-            maxLength={MAX_FORM_EXPLANATION_LENGTH}
             value={draft.formExplanation}
-            onChange={(e) => set("formExplanation", e.currentTarget.value)}
+            onChange={(value) => set("formExplanation", value)}
+            maxLength={MAX_FORM_EXPLANATION_LENGTH}
+            minRows={2}
           />
           <AiOptionsFields
             modes={DUPLICATE_MODES}
