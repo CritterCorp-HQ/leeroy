@@ -19,3 +19,11 @@ export function findReferenceTrigger(before: string, areaKeys: readonly string[]
   const hash = HASH.exec(before);
   return hash ? { start: hash.index, query: hash[1] as string } : null;
 }
+
+/** `@` at the start of a word, and what is typed of a name. Not in an e-mail address. */
+const MENTION = new RegExp(`${BEFORE}@([^\\s@\\0][^@\\0]{0,40})?$`, "u");
+
+export function findMentionTrigger(before: string): Trigger | null {
+  const match = MENTION.exec(before);
+  return match ? { start: match.index, query: match[1] ?? "" } : null;
+}

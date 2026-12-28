@@ -16,7 +16,7 @@ export function SuggestionList<T extends { id: string }>({
   label: string;
   items: T[];
   active: number;
-  position: { top: number; left: number };
+  position: { top: number | string; left: number };
   onPick: (item: T) => void;
   children: (item: T) => ReactNode;
 }) {

@@ -33,11 +33,15 @@ vi.mock("../api.ts", () => ({
     },
   },
 }));
+vi.mock("../session.ts", () => ({
+  meQuery: { queryKey: ["me"], queryFn: async () => ({ user: { id: "me" } }) },
+}));
 vi.mock("../structure/shared.tsx", () => ({
   ok: async (res: Response) => res.json(),
   StatusIcon: () => <svg data-testid="status" />,
   TypeIcon: () => <svg />,
   useAreas: () => ({ data: [{ id: "area", key: "LR" }] }),
+  useMembers: () => ({ data: [] }),
   useWorkItemTypes: () => ({
     data: [{ id: "type", name: "Task", statuses: [{ id: "todo", name: "Todo" }] }],
   }),

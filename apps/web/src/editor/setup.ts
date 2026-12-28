@@ -16,6 +16,7 @@ import { history } from "@milkdown/kit/plugin/history";
 import { commonmark, remarkPreserveEmptyLinePlugin } from "@milkdown/kit/preset/commonmark";
 import { gfm } from "@milkdown/kit/preset/gfm";
 import type { Node } from "@milkdown/kit/prose/model";
+import { mentionPlugins } from "./mention-node.ts";
 
 /** Without it, empty paragraphs would be written as `<br />`, which `MarkdownText` shows as text. */
 const preset = commonmark.filter(
@@ -43,6 +44,7 @@ export function createEditor(
     })
     .use(preset)
     .use(gfm)
+    .use(mentionPlugins)
     .use(history)
     .use(clipboard);
 }

@@ -26,6 +26,7 @@ import { Plugin } from "@milkdown/kit/prose/state";
 import type { EditorView, NodeView } from "@milkdown/kit/prose/view";
 import { $prose, $view, callCommand, replaceAll } from "@milkdown/kit/utils";
 import {
+  IconAt,
   IconBlockquote,
   IconBold,
   IconCode,
@@ -48,14 +49,15 @@ import {
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import classes from "./editor.module.css";
+import { createMentionStore, mentionNode, mentionView } from "./mention-node.ts";
 import {
   openReference,
   type ReferenceStore,
   referenceAt,
   referencePlugin,
 } from "./reference-plugin.ts";
-import EditorReferences from "./references.tsx";
 import { createEditor, toMarkdown } from "./setup.ts";
+import Suggestions from "./suggestions.tsx";
 
 /** What the toolbar and the popup know about the cursor. */
 interface Cursor {
@@ -67,7 +69,10 @@ interface Cursor {
 }
 const nowhere: Cursor = { active: new Set(), link: null, reference: null };
 
-/** Suggest and show references to work items of this workspace. */
+/**
+ * What a field of a workspace offers its members: references to work items (suggested and shown)
+ * and mentions of members.
+ */
 export interface References {
   workspaceId: string;
   /** The work item being edited: not suggested. */
@@ -210,7 +215,8 @@ export default function RichText({
       focused: false,
       listener: null,
     };
-  const [view, setView] = useState<EditorView | null>(null);
+  const [view, setView] = useState<{ view: EditorView; ctx: Ctx } | null>(null);
+  const [mentions] = useState(createMentionStore);
 
   const run = (action: (ctx: Ctx) => void) => editor.current?.action(action);
 
@@ -266,6 +272,7 @@ export default function RichText({
       }));
     })
       .use($view(imageSchema.node, () => imageView))
+      .use($view(mentionNode, () => (node) => mentionView(node, mentions)))
       .use(
         $view(
           listItemSchema.node,
@@ -284,7 +291,7 @@ export default function RichText({
       instance.action((ctx) => {
         known.current.baseline = toMarkdown(ctx);
         if (autoFocus) ctx.get(editorViewCtx).focus();
-        setView(ctx.get(editorViewCtx));
+        setView({ view: ctx.get(editorViewCtx), ctx });
       });
       syncing.current = false;
       setReady(true);
@@ -396,6 +403,16 @@ export default function RichText({
       view.focus();
     });
   };
+
+  /** Types the `@` that opens the list, mainly for phones. */
+  const mention = () =>
+    run((ctx) => {
+      const view = ctx.get(editorViewCtx);
+      view.focus();
+      const { $from } = view.state.selection;
+      const before = $from.parent.textBetween(0, $from.parentOffset, "\0", "\0");
+      view.dispatch(view.state.tr.insertText(/(^|\s)$/.test(before) ? "@" : " @"));
+    });
 
   const button = (label: string, icon: ReactNode, onClick: () => void, pressed?: boolean) => (
     <ActionIcon
@@ -511,6 +528,7 @@ export default function RichText({
             <IconSourceCode size={16} />,
             command(createCodeBlockCommand.key),
           )}
+          {references && button(t("markdown.toolbar.mention"), <IconAt size={16} />, mention)}
           {!compact &&
             button(
               t("markdown.toolbar.table"),
@@ -526,8 +544,10 @@ export default function RichText({
         data-placeholder={value === "" ? placeholder : undefined}
       />
       {view && box.current && store.current && references && (
-        <EditorReferences
-          view={view}
+        <Suggestions
+          ctx={view.ctx}
+          view={view.view}
+          mentions={mentions}
           box={box.current}
           store={store.current}
           workspaceId={references.workspaceId}

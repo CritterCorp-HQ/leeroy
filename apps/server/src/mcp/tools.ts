@@ -51,6 +51,9 @@ const DEFAULT_LIMIT = 50;
 const many = <T extends z.ZodType>(schema: T) => z.union([schema, z.array(schema).min(1).max(100)]);
 const asList = <T>(value: T | T[]): T[] => (Array.isArray(value) ? value : [value]);
 
+/** How texts name members (ADR 0116), for every field that takes Markdown. */
+const MENTIONS = "Mention a member as `[@Name](mention:<id>)`, with the id from `list_members`.";
+
 // --- REST shapes (only what the tools read) ------------------------------------------------------
 
 interface LabelRow {
@@ -406,7 +409,7 @@ const getWorkItem: Tool = {
 // --- create / update -----------------------------------------------------------------------------
 
 const fields = {
-  description: z.string().optional().describe("Markdown description"),
+  description: z.string().optional().describe(`Markdown description. ${MENTIONS}`),
   type: z
     .string()
     .optional()
@@ -895,7 +898,7 @@ const listMilestones: Tool = {
 };
 
 const milestoneFields = {
-  description: z.string().optional().describe("Markdown description"),
+  description: z.string().optional().describe(`Markdown description. ${MENTIONS}`),
   status: z.enum(PROJECT_STATUSES).optional().describe("Set by hand; progress never changes it"),
 };
 
@@ -1009,7 +1012,7 @@ const listComments: Tool = {
 
 const addCommentInput = z.object({
   item: z.string().describe("Identifier (like HL-42) or id"),
-  body: z.string().describe("Markdown, 1–10,000 characters"),
+  body: z.string().describe(`Markdown, 1–10,000 characters. ${MENTIONS}`),
 });
 
 const addComment: Tool = {
@@ -1073,7 +1076,8 @@ const listMembers: Tool = {
   name: "list_members",
   description:
     "List the members of the workspace with their role (owner, editor, viewer): name, id and role. " +
-    "Only owners and editors can be assigned to work items (assignee takes a name or this id).",
+    "Only owners and editors can be assigned to work items (assignee takes a name or this id). " +
+    "The id is also what a mention in Markdown names: `[@Name](mention:<id>)`.",
   input: z.object({}),
   readOnly: true,
   routes: ["GET /workspaces/:workspaceId/members"],

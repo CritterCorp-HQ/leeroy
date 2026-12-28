@@ -56,6 +56,10 @@ and answers `[{ ref, id, identifier, title, typeId, statusId, archived }]`, also
 identifiers; `ref` is what was asked for, unknown or unreachable ones are left out. Search
 (`GET /work-items?q=HL-42`) finds former identifiers too. Texts are returned as written.
 
+**Mentions** in Markdown texts are links with their own scheme: `[@Anna](mention:<userId>)`
+([ADR 0116](../adr/0116-mentions.md)). The user id names the member (`GET /members`); the name is
+what it was when written, so it can be outdated. The server neither checks nor replaces mentions.
+
 Writing a comment (`POST /work-items/:id/comments`) needs `work_items:write`; it is shown "via API
 token" ([activity](../domain/activity.md#api)). `GET /members` answers a token with
 `[{ userId, name, role }]` for every member of the workspace, also for a token limited to areas and

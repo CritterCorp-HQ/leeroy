@@ -3,9 +3,11 @@
  * (no `rehype-raw`; it is shown as text), so descriptions can't inject markup — also once public
  * views show them. Links open in a new tab without a referrer.
  */
+import { mentionedUserId } from "@leeroy/core";
 import { Typography } from "@mantine/core";
-import Markdown, { type Options } from "react-markdown";
+import Markdown, { defaultUrlTransform, type Options } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { AnonymousMention, Mention } from "../mentions/mention.tsx";
 import { useWorkspaceId } from "../routes/workspaces.tsx";
 import { remarkWorkItemReferences, WorkItemReference } from "../work-items/references.tsx";
 
@@ -50,13 +52,20 @@ function externalImagesAsLinks() {
   return (tree: unknown) => visit(tree as Element, false);
 }
 
+/** `mention:` is allowed for links, and no other scheme beyond the usual ones. */
+const urlTransform = (url: string, key: string) =>
+  key === "href" && mentionedUserId(url) ? url : defaultUrlTransform(url);
+
+/** The text of a mention as stored, without formatting. */
+const textOf = (node: Element): string => node.value ?? (node.children ?? []).map(textOf).join("");
+
 export function MarkdownText({
   children,
   references = false,
 }: {
   children: string;
   /**
-   * Link work item identifiers (ADR 0114). Only for signed-in members of a workspace; off by
+   * Link work item identifiers (ADR 0114) and name mentioned members (ADR 0116). Only for signed-in members of a workspace; off by
    * default, so a public page can't inherit it by accident.
    */
   references?: boolean;
@@ -72,6 +81,7 @@ function LinkedMarkdown({ children }: { children: string }) {
   const workspaceId = useWorkspaceId();
   return (
     <Rendered
+      members
       plugins={[
         remarkGfm,
         [remarkWorkItemReferences, { origin: window.location.origin, workspaceId }],
@@ -85,19 +95,29 @@ function LinkedMarkdown({ children }: { children: string }) {
 function Rendered({
   children,
   plugins,
+  members = false,
 }: {
   children: string;
   plugins: NonNullable<Options["remarkPlugins"]>;
+  /** The reader is a signed-in member: mentions name who is meant. */
+  members?: boolean;
 }) {
   return (
     <Typography>
       <Markdown
         remarkPlugins={plugins}
         rehypePlugins={[externalImagesAsLinks]}
+        urlTransform={urlTransform}
         components={{
-          a: ({ node: _node, ...props }) => (
-            <a {...props} target="_blank" rel="noopener noreferrer nofollow" />
-          ),
+          a: ({ node, ...props }) => {
+            const userId = mentionedUserId(props.href ?? "");
+            if (!userId) return <a {...props} target="_blank" rel="noopener noreferrer nofollow" />;
+            return members ? (
+              <Mention userId={userId} label={textOf(node as Element)} />
+            ) : (
+              <AnonymousMention />
+            );
+          },
           span: ({ node: _node, children, ...props }) => {
             const target = (props as { "data-work-item"?: string })["data-work-item"];
             return target ? (

@@ -4,6 +4,7 @@
  * form's own configuration is all `GET` returns, `POST` answers `{ ok: true }` or a refusal.
  */
 import {
+  anonymizeMentions,
   DAILY_WINDOW_MS,
   type FieldMode,
   isIntakeTokenShape,
@@ -99,7 +100,8 @@ export function publicIntakeRoutes({
       return c.json({
         title: intake.formTitle,
         emoji: intake.formEmoji,
-        explanation: intake.formExplanation,
+        // Who is mentioned is nobody's business without signing in (ADR 0116).
+        explanation: anonymizeMentions(intake.formExplanation),
         nameMode: intake.nameMode as FieldMode,
         emailMode: intake.emailMode as FieldMode,
       });

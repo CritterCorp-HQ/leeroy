@@ -946,6 +946,11 @@ export const en: Translation = {
     "intake.repeat_report":
       "Reported again through “{{intake}}” on {{time}}.\n\n**{{title}}**\n\n{{text}}\n\nFrom: {{name}} {{email}}\n\nReason for the match: {{reason}}",
   },
+  mentions: {
+    suggestions: "Member suggestions",
+    notAMember: "Not a member of this workspace",
+    anonymous: "@member",
+  },
   references: {
     suggestions: "Work item suggestions",
     open: "Open work item",
@@ -1186,6 +1191,7 @@ export const en: Translation = {
     count: "{{count}} of {{max}} characters",
     tooLong: "Too long: {{count}} of {{max}} characters. This can\u2019t be saved.",
     toolbar: {
+      mention: "Mention a member",
       label: "Formatting",
       heading: "Heading",
       text: "Text",

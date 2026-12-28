@@ -218,6 +218,15 @@ describe("the public surface", () => {
     expect(res.headers.get("x-robots-tag")).toContain("noindex");
   });
 
+  it("never tells who the explanation mentions", async () => {
+    const { create, visitor } = await setup();
+    const { intake } = await create({
+      formExplanation: "Fragt [@Anna Muster](mention:user123).",
+    });
+    const res = await visitor().get(`/intake/${intake?.token}`);
+    expect((await json<{ explanation: string }>(res)).explanation).toBe("Fragt [@…](mention:-).");
+  });
+
   it("answers identically for unknown, malformed, replaced, disabled and archived links", async () => {
     const { world, home, area, sub, create, visitor } = await setup();
     const { intake: replaced } = await create({ name: "replaced" });

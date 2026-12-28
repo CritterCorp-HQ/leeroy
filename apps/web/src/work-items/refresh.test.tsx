@@ -28,10 +28,11 @@ afterEach(() => {
 });
 
 it("refreshes the timeline in the background and keeps the open comment draft", async () => {
-  const request = vi
-    .fn()
-    .mockImplementationOnce(async () => Response.json({ entries: [], nextBefore: null }))
-    .mockImplementation(async () => Response.json({ entries: [], nextBefore: "older" }));
+  let served = 0;
+  const request = vi.fn().mockImplementation(async (url: unknown) => {
+    if (!String(url).includes("timeline")) return Response.json([]);
+    return Response.json({ entries: [], nextBefore: served++ === 0 ? null : "older" });
+  });
   vi.stubGlobal("fetch", request);
   Object.defineProperty(document, "fonts", { configurable: true, value: new EventTarget() });
   // The source view: a plain field the draft can be typed into.
@@ -57,7 +58,9 @@ it("refreshes the timeline in the background and keeps the open comment draft", 
   await act(async () => {
     await client.refetchQueries();
   });
-  expect(request).toHaveBeenCalledTimes(2);
+  // The comment field also loads the members, for mentions.
+  const timelines = () => request.mock.calls.filter(([url]) => String(url).includes("timeline"));
+  expect(timelines()).toHaveLength(2);
   await screen.findByRole("button", { name: "Ältere laden" });
   expect(screen.getByRole("textbox")).toBe(draft);
   expect((draft as HTMLTextAreaElement).value).toBe("Mein Entwurf");
