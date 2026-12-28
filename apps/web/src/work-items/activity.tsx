@@ -507,6 +507,7 @@ function CommentRow({
 }) {
   const { t } = useTranslation();
   const { relativeTime, dateTime } = useFormat();
+  const workspaceId = useWorkspaceId();
   const mutations = useCommentMutations(workItemId);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(entry.body ?? "");
@@ -574,6 +575,7 @@ function CommentRow({
         {editing ? (
           <>
             <MarkdownEditor
+              references={{ workspaceId, excludeId: workItemId }}
               compact
               hideLabel
               autoFocus
@@ -620,6 +622,7 @@ function CommentRow({
 
 function CommentForm({ workItemId }: { workItemId: string }) {
   const { t } = useTranslation();
+  const workspaceId = useWorkspaceId();
   const mutations = useCommentMutations(workItemId);
   const [body, setBody] = useState("");
   const send = () => {
@@ -629,6 +632,7 @@ function CommentForm({ workItemId }: { workItemId: string }) {
   return (
     <Stack gap="xs">
       <MarkdownEditor
+        references={{ workspaceId, excludeId: workItemId }}
         compact
         hideLabel
         label={t("activity.commentField")}

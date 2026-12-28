@@ -1,6 +1,6 @@
 /** The formatted editor: Milkdown with a toolbar and a popup at links. Loaded on demand. */
 
-import { ActionIcon, Anchor, Button, Group, Menu, Paper, TextInput } from "@mantine/core";
+import { ActionIcon, Anchor, Button, Group, Menu, Paper, Text, TextInput } from "@mantine/core";
 import { editorViewCtx, editorViewOptionsCtx } from "@milkdown/kit/core";
 import type { Ctx } from "@milkdown/kit/ctx";
 import {
@@ -48,6 +48,13 @@ import {
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import classes from "./editor.module.css";
+import {
+  openReference,
+  type ReferenceStore,
+  referenceAt,
+  referencePlugin,
+} from "./reference-plugin.ts";
+import EditorReferences from "./references.tsx";
 import { createEditor, toMarkdown } from "./setup.ts";
 
 /** What the toolbar and the popup know about the cursor. */
@@ -55,8 +62,17 @@ interface Cursor {
   active: ReadonlySet<string>;
   /** The link the cursor is in, and where to show the popup. */
   link: { href: string; top: number; left: number } | null;
+  /** The same for a work item reference. */
+  reference: { target: string; top: number; left: number } | null;
 }
-const nowhere: Cursor = { active: new Set(), link: null };
+const nowhere: Cursor = { active: new Set(), link: null, reference: null };
+
+/** Suggest and show references to work items of this workspace. */
+export interface References {
+  workspaceId: string;
+  /** The work item being edited: not suggested. */
+  excludeId?: string | undefined;
+}
 
 const openLink = (href: string) => {
   const safe = sanitizeLinkHref(href);
@@ -115,7 +131,12 @@ function listItemView(
   };
 }
 
-function cursorOf(ctx: Ctx, view: EditorView, box: HTMLElement | null): Cursor {
+function cursorOf(
+  ctx: Ctx,
+  view: EditorView,
+  box: HTMLElement | null,
+  store: ReferenceStore | null,
+): Cursor {
   const { $from, empty, from, to } = view.state.selection;
   const marks = empty ? (view.state.storedMarks ?? $from.marks()) : view.state.schema.marks;
   const active = new Set<string>();
@@ -127,7 +148,8 @@ function cursorOf(ctx: Ctx, view: EditorView, box: HTMLElement | null): Cursor {
   const mark = [...$from.marks(), ...($from.nodeAfter?.marks ?? [])].find(
     (m) => m.type === linkSchema.type(ctx),
   );
-  if (!mark || !box) return { active, link: null };
+  const reference = store && !mark && referenceAt(view.state.doc, from, store.workspaceId);
+  if (!(mark || reference) || !box) return { ...nowhere, active };
   let top = 0;
   let left = 0;
   try {
@@ -138,7 +160,11 @@ function cursorOf(ctx: Ctx, view: EditorView, box: HTMLElement | null): Cursor {
   } catch {
     // No layout to measure (tests).
   }
-  return { active, link: { href: mark.attrs.href, top, left } };
+  return {
+    active,
+    link: mark ? { href: mark.attrs.href, top, left } : null,
+    reference: reference ? { target: reference.target, top, left } : null,
+  };
 }
 
 export default function RichText({
@@ -149,6 +175,7 @@ export default function RichText({
   autoFocus,
   compact,
   placeholder,
+  references,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -157,6 +184,7 @@ export default function RichText({
   autoFocus: boolean;
   compact: boolean;
   placeholder: string;
+  references: References | undefined;
 }) {
   const { t } = useTranslation();
   const root = useRef<HTMLDivElement>(null);
@@ -173,6 +201,16 @@ export default function RichText({
   const known = useRef({ value, original: value, baseline: "" });
   const syncing = useRef(true);
   const editLink = useRef(() => {});
+  // Fixed for the life of the editor, like its plugins.
+  const store = useRef<ReferenceStore | null>(null);
+  if (references && !store.current)
+    store.current = {
+      workspaceId: references.workspaceId,
+      resolved: new Map(),
+      focused: false,
+      listener: null,
+    };
+  const [view, setView] = useState<EditorView | null>(null);
 
   const run = (action: (ctx: Ctx) => void) => editor.current?.action(action);
 
@@ -186,7 +224,7 @@ export default function RichText({
         new Plugin({
           view: () => ({
             update: (view, previous) => {
-              setCursor(cursorOf(ctx, view, box.current));
+              setCursor(cursorOf(ctx, view, box.current, store.current));
               if (syncing.current || view.state.doc.eq(previous.doc)) return;
               const written = toMarkdown(ctx, view.state.doc);
               const { original, baseline } = known.current;
@@ -236,12 +274,17 @@ export default function RichText({
         ),
       )
       .use(watch);
+    if (store.current) {
+      const plugin = referencePlugin(store.current);
+      created.use($prose(() => plugin));
+    }
     const done = created.create().then((instance) => {
       if (gone) return;
       editor.current = created;
       instance.action((ctx) => {
         known.current.baseline = toMarkdown(ctx);
         if (autoFocus) ctx.get(editorViewCtx).focus();
+        setView(ctx.get(editorViewCtx));
       });
       syncing.current = false;
       setReady(true);
@@ -368,6 +411,8 @@ export default function RichText({
     </ActionIcon>
   );
 
+  const referred = cursor.reference && store.current?.resolved.get(cursor.reference.target);
+
   return (
     <div ref={box} className={classes.rich}>
       <Group
@@ -480,6 +525,37 @@ export default function RichText({
         style={{ minHeight: minRows * 24 }}
         data-placeholder={value === "" ? placeholder : undefined}
       />
+      {view && box.current && store.current && references && (
+        <EditorReferences
+          view={view}
+          box={box.current}
+          store={store.current}
+          workspaceId={references.workspaceId}
+          excludeId={references.excludeId}
+        />
+      )}
+      {address === null && cursor.reference && referred && (
+        <Paper
+          withBorder
+          shadow="sm"
+          p={6}
+          className={classes.linkPopup}
+          style={{ top: cursor.reference.top, left: cursor.reference.left }}
+          onMouseDown={(event) => event.preventDefault()}
+        >
+          <Group gap="xs" wrap="nowrap">
+            <div>
+              <Text size="xs" fw={600} maw={220} truncate>
+                {referred.title}
+              </Text>
+              <Text size="xs">{referred.details}</Text>
+            </div>
+            {button(t("references.open"), <IconExternalLink size={14} />, () =>
+              openReference(store.current as ReferenceStore, cursor.reference?.target ?? ""),
+            )}
+          </Group>
+        </Paper>
+      )}
       {(address !== null || cursor.link) && (
         <Paper
           withBorder

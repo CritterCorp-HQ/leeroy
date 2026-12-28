@@ -28,7 +28,15 @@ same.
 - **What counts:** upper case and a whole word (`LR-42`, `(LR-42).`), not `lr-42` or `XLR-42b`;
   nothing in inline code, code blocks, URLs or links.
 - Unknown and deleted identifiers stay plain text. No relation or activity is created.
-- The editor shows references as plain text so far.
+- **In the editor** (formatted view, not the Markdown source) references look the same. This is
+  display only: the Markdown stays as written. A former identifier or a URL shows the current
+  identifier until the cursor is in it. Cmd/Ctrl+click or the popup at the reference opens the work
+  item in a new tab, like other links in the editor.
+- **Suggestions:** `#` followed by text searches the workspace by title or identifier; a known area
+  key with a hyphen (`LR-`, `LR-4`) lists that area's work items. Arrows select, Enter or Tab (or a
+  tap) inserts the identifier alone, Escape closes. Archived work items and the edited one are not
+  suggested; `# ` still makes a heading. The intake explanation has neither suggestions nor
+  references.
 
 ## Editing Markdown
 

@@ -29,6 +29,7 @@ import { MarkdownEditor } from "../editor/markdown-editor.tsx";
 import { isAssignableMilestone, useMilestones } from "../milestones/shared.tsx";
 import { notify } from "../notify.tsx";
 import { useProjects } from "../projects/shared.tsx";
+import { useWorkspaceId } from "../routes/workspaces.tsx";
 import { LabelPicker } from "../structure/pickers.tsx";
 import {
   type Area,
@@ -140,6 +141,7 @@ function CreateForm({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
+  const workspaceId = useWorkspaceId();
   const areas = useAreas();
   const projects = useProjects();
   const [areaId, setAreaId] = useState<string | null>(initial?.areaId ?? null);
@@ -280,6 +282,7 @@ function CreateForm({
           />
           {shows("description") && (
             <MarkdownEditor
+              references={{ workspaceId }}
               onSubmit={submit}
               label={t("workItems.description")}
               value={description}

@@ -260,6 +260,7 @@ function AreaForm({
           <ColorInput label={t("areas.color")} value={color} onChange={setColor} />
         </Group>
         <MarkdownEditor
+          references={{ workspaceId }}
           label={t("areas.description")}
           value={description}
           onChange={setDescription}
@@ -480,6 +481,7 @@ function SubAreaForm({
           onChange={(e) => setName(e.currentTarget.value)}
         />
         <MarkdownEditor
+          references={{ workspaceId }}
           label={t("areas.description")}
           value={description}
           onChange={setDescription}

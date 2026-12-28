@@ -6,6 +6,7 @@ import { Box, Group, Loader, SegmentedControl, Text, Textarea } from "@mantine/c
 import { lazy, Suspense, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import classes from "./editor.module.css";
+import type { References } from "./rich-text.tsx";
 
 const RichText = lazy(() => import("./rich-text.tsx"));
 
@@ -35,6 +36,7 @@ export function MarkdownEditor({
   hideLabel = false,
   placeholder,
   autoFocus = false,
+  references,
   required,
   error,
   warning,
@@ -58,6 +60,11 @@ export function MarkdownEditor({
   hideLabel?: boolean;
   placeholder?: string;
   autoFocus?: boolean;
+  /**
+   * Suggest and show work item references (ADR 0114), in the formatted view. Only where the
+   * shown text links them: never for text that is public.
+   */
+  references?: References | undefined;
   /** Marks the field as required (an asterisk). */
   required?: boolean;
   error?: string | undefined;
@@ -136,6 +143,7 @@ export function MarkdownEditor({
               autoFocus={autoFocus || switched}
               compact={compact}
               placeholder={placeholder ?? t("markdown.placeholder")}
+              references={references}
             />
           </Suspense>
         ) : (
