@@ -17,7 +17,6 @@ import {
   SimpleGrid,
   Stack,
   Text,
-  Textarea,
   TextInput,
 } from "@mantine/core";
 import { IconAlertTriangle } from "@tabler/icons-react";
@@ -25,6 +24,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
+import { MarkdownEditor } from "../editor/markdown-editor.tsx";
 import { useWorkspaceId } from "../routes/workspaces.tsx";
 import { ColorInput, EmojiInput } from "../structure/pickers.tsx";
 import { invalidateStructure, ok, okEmpty } from "../structure/shared.tsx";
@@ -77,7 +77,8 @@ function ProjectForm({
   const [targetDate, setTargetDate] = useState(project?.targetDate ?? "");
 
   const datesOk = isProjectDateOrderValid(startDate || null, targetDate || null);
-  const valid = normalizeName(name) !== null && datesOk;
+  const valid =
+    normalizeName(name) !== null && datesOk && description.length <= MAX_DESCRIPTION_LENGTH;
 
   const save = useMutation({
     mutationFn: async () => {
@@ -156,15 +157,12 @@ function ProjectForm({
             onChange={(e) => setTargetDate(e.currentTarget.value)}
           />
         </SimpleGrid>
-        <Textarea
+        <MarkdownEditor
           label={t("projects.description")}
-          description={t("projects.descriptionHint")}
-          autosize
-          minRows={3}
-          maxRows={12}
-          maxLength={MAX_DESCRIPTION_LENGTH}
           value={description}
-          onChange={(e) => setDescription(e.currentTarget.value)}
+          onChange={setDescription}
+          maxLength={MAX_DESCRIPTION_LENGTH}
+          minRows={3}
         />
         {save.isError && (
           <Alert color="danger" icon={<IconAlertTriangle size={16} />}>

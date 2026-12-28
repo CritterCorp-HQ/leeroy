@@ -32,15 +32,18 @@ same.
 
 ## Editing Markdown
 
-Work item descriptions (create dialog and detail) are edited formatted, with Markdown staying what
-is stored ([ADR 0115](../adr/0115-markdown-editor.md)). The other Markdown fields are still plain
-source.
+Every field whose text is shown as Markdown is edited formatted, with Markdown staying what is
+stored ([ADR 0115](../adr/0115-markdown-editor.md)): descriptions of work items, areas, sub-areas,
+projects and milestones, comments, and the explanation of an intake form. The public intake form,
+type and label descriptions and AI hints are plain fields.
 
 - **Formatted / Markdown:** a switch to the source; formatted is the default, the choice is
   remembered per browser.
 - **Toolbar** (while the field has the focus): heading, bold, italic, strikethrough, code, link,
   bulleted, numbered and task list, quote, code block, table. Cmd/Ctrl+B, I and K, and Markdown
-  input (`- `, `## `, `[ ] ` in a list item) work too.
+  input (`- `, `## `, `[ ] ` in a list item) work too. Comments have a shorter toolbar, without
+  headings, strikethrough and tables.
+- **Cmd/Ctrl+Enter** saves: the work item, the comment, or the dialog the field is part of.
 - **Links** open with Cmd/Ctrl+click or through the popup at the link; checkboxes are ticked
   directly.
 - **Saving:** on leaving the field (the toolbar is part of it), with "Save" or Cmd/Ctrl+Enter.

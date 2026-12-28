@@ -158,6 +158,47 @@ describe("MarkdownEditor", () => {
     expect(field.change).not.toHaveBeenCalled();
   });
 
+  it("submits the surrounding form with Ctrl+Enter, unless its button is disabled", async () => {
+    const submit = vi.fn((event: { preventDefault: () => void }) => event.preventDefault());
+    const form = (disabled: boolean) => (
+      <MantineProvider {...providerProps} env="test">
+        <form onSubmit={submit}>
+          <MarkdownEditor label="Text" value="text" maxLength={10} onChange={() => {}} />
+          <button type="submit" disabled={disabled}>
+            save
+          </button>
+        </form>
+      </MantineProvider>
+    );
+    const view = render(form(false));
+    const user = userEvent.setup();
+    await user.click(await textbox());
+    await user.keyboard("{Control>}{Enter}{/Control}");
+    expect(submit).toHaveBeenCalledTimes(1);
+    view.rerender(form(true));
+    await user.keyboard("{Control>}{Enter}{/Control}");
+    expect(submit).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers a shorter toolbar for comments", async () => {
+    render(
+      <MantineProvider {...providerProps} env="test">
+        <MarkdownEditor
+          compact
+          hideLabel
+          label="Text"
+          value=""
+          maxLength={10}
+          onChange={() => {}}
+        />
+      </MantineProvider>,
+    );
+    await textbox();
+    expect(screen.getByRole("button", { name: "Fett" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Tabelle" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Überschrift" })).toBeNull();
+  });
+
   it("counts from 90 % and keeps text above the limit", async () => {
     localStorage.setItem("leeroy.editorMode", "source");
     setup("12345678", { maxLength: 10 });

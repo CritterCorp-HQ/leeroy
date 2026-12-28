@@ -21,7 +21,6 @@ import {
   SimpleGrid,
   Stack,
   Text,
-  Textarea,
   TextInput,
 } from "@mantine/core";
 import { IconAlertTriangle } from "@tabler/icons-react";
@@ -29,6 +28,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
+import { MarkdownEditor } from "../editor/markdown-editor.tsx";
 import { useWorkspaceId } from "../routes/workspaces.tsx";
 import {
   type Area,
@@ -68,7 +68,8 @@ export function MilestoneDialog({
   const [completing, setCompleting] = useState(false);
 
   const datesOk = isDateOrderValid(startDate || null, targetDate || null);
-  const valid = normalizeName(name) !== null && datesOk;
+  const valid =
+    normalizeName(name) !== null && datesOk && description.length <= MAX_DESCRIPTION_LENGTH;
   const open = milestone
     ? milestone.counts.backlog + milestone.counts.unstarted + milestone.counts.started
     : 0;
@@ -178,15 +179,12 @@ export function MilestoneDialog({
               onChange={(e) => setTargetDate(e.currentTarget.value)}
             />
           </SimpleGrid>
-          <Textarea
+          <MarkdownEditor
             label={t("milestones.description")}
-            description={t("projects.descriptionHint")}
-            autosize
-            minRows={3}
-            maxRows={12}
-            maxLength={MAX_DESCRIPTION_LENGTH}
             value={description}
-            onChange={(e) => setDescription(e.currentTarget.value)}
+            onChange={setDescription}
+            maxLength={MAX_DESCRIPTION_LENGTH}
+            minRows={3}
           />
           {save.isError && (
             <Alert color="danger" icon={<IconAlertTriangle size={16} />}>

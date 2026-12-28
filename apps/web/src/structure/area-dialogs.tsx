@@ -17,7 +17,6 @@ import {
   Select,
   Stack,
   Text,
-  Textarea,
   TextInput,
 } from "@mantine/core";
 import { IconAlertTriangle } from "@tabler/icons-react";
@@ -25,6 +24,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
+import { MarkdownEditor } from "../editor/markdown-editor.tsx";
 import { useWorkspaceId } from "../routes/workspaces.tsx";
 import { MappingDialog, raw, type StepUse } from "../types/shared.tsx";
 import { ColorInput, EmojiInput } from "./pickers.tsx";
@@ -200,7 +200,8 @@ function AreaForm({
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (normalizedName && normalizedKey) save.mutate(undefined);
+    if (normalizedName && normalizedKey && description.length <= MAX_DESCRIPTION_LENGTH)
+      save.mutate(undefined);
   };
   const allowedTypes = (types.data ?? []).filter((x) => allowed.includes(x.id));
   const migrationReady =
@@ -258,15 +259,12 @@ function AreaForm({
           <EmojiInput label={t("areas.emoji")} value={emoji} onChange={setEmoji} />
           <ColorInput label={t("areas.color")} value={color} onChange={setColor} />
         </Group>
-        <Textarea
+        <MarkdownEditor
           label={t("areas.description")}
-          description={t("areas.descriptionHint")}
-          autosize
-          minRows={3}
-          maxRows={12}
-          maxLength={MAX_DESCRIPTION_LENGTH}
           value={description}
-          onChange={(e) => setDescription(e.currentTarget.value)}
+          onChange={setDescription}
+          maxLength={MAX_DESCRIPTION_LENGTH}
+          minRows={3}
         />
         {area && (
           <Stack gap="xs">
@@ -365,7 +363,12 @@ function AreaForm({
           <Button
             type="submit"
             loading={save.isPending}
-            disabled={!normalizedName || !normalizedKey || !migrationReady}
+            disabled={
+              !normalizedName ||
+              !normalizedKey ||
+              !migrationReady ||
+              description.length > MAX_DESCRIPTION_LENGTH
+            }
           >
             {t("common.save")}
           </Button>
@@ -432,7 +435,7 @@ function SubAreaForm({
   const queryClient = useQueryClient();
   const [name, setName] = useState(subArea?.name ?? "");
   const [description, setDescription] = useState(subArea?.description ?? "");
-  const valid = normalizeName(name) !== null;
+  const valid = normalizeName(name) !== null && description.length <= MAX_DESCRIPTION_LENGTH;
 
   const save = useMutation({
     mutationFn: async () => {
@@ -476,15 +479,12 @@ function SubAreaForm({
           value={name}
           onChange={(e) => setName(e.currentTarget.value)}
         />
-        <Textarea
+        <MarkdownEditor
           label={t("areas.description")}
-          description={t("areas.descriptionHint")}
-          autosize
-          minRows={3}
-          maxRows={12}
-          maxLength={MAX_DESCRIPTION_LENGTH}
           value={description}
-          onChange={(e) => setDescription(e.currentTarget.value)}
+          onChange={setDescription}
+          maxLength={MAX_DESCRIPTION_LENGTH}
+          minRows={3}
         />
         {save.isError && (
           <Alert color="danger" icon={<IconAlertTriangle size={16} />}>

@@ -1,3 +1,4 @@
+import { MAX_COMMENT_LENGTH } from "@leeroy/core";
 /** The stream of a work item: what changed, when and by whom (docs/domain/activity.md). */
 import {
   ActionIcon,
@@ -12,7 +13,6 @@ import {
   SegmentedControl,
   Stack,
   Text,
-  Textarea,
   Tooltip,
 } from "@mantine/core";
 import {
@@ -30,6 +30,7 @@ import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { api } from "../api.ts";
+import { MarkdownEditor } from "../editor/markdown-editor.tsx";
 import { useFormat } from "../i18n/format.ts";
 import { notify } from "../notify.tsx";
 import { useWorkspaceId } from "../routes/workspaces.tsx";
@@ -77,7 +78,6 @@ interface Entry {
   system?: { key: string; params: Record<string, unknown> };
 }
 
-const MAX_COMMENT = 10_000;
 const FILTERS = ["all", "comments", "activity"] as const;
 type Filter = (typeof FILTERS)[number];
 const FILTER_KEY = "leeroy.activityFilter";
@@ -92,6 +92,9 @@ function readFilter(): Filter {
 }
 
 const PAGE = 100;
+
+/** Whether a comment may be saved as it is. */
+const savable = (body: string) => body.trim() !== "" && body.length <= MAX_COMMENT_LENGTH;
 
 function useTimeline(workItemId: string) {
   const { t } = useTranslation();
@@ -508,6 +511,10 @@ function CommentRow({
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(entry.body ?? "");
   const system = entry.system;
+  const save = () => {
+    if (!savable(draft) || mutations.edit.isPending) return;
+    mutations.edit.mutate({ id: entry.id, body: draft }, { onSuccess: () => setEditing(false) });
+  };
   const canEdit = canWrite && !areaArchived && !!entry.mine && !system;
   // Owners delete any comment, also in an archived area; authors delete their own.
   const canDelete = isOwner || (canWrite && !areaArchived && !!entry.mine && !system);
@@ -566,25 +573,23 @@ function CommentRow({
         </Group>
         {editing ? (
           <>
-            <Textarea
-              variant="quiet"
-              autosize
-              minRows={2}
-              maxLength={MAX_COMMENT}
+            <MarkdownEditor
+              compact
+              hideLabel
+              autoFocus
+              label={t("activity.commentField")}
               value={draft}
-              onChange={(event) => setDraft(event.currentTarget.value)}
+              onChange={setDraft}
+              onSubmit={save}
+              maxLength={MAX_COMMENT_LENGTH}
+              minRows={2}
             />
             <Group gap="xs">
               <Button
                 size="compact-sm"
                 loading={mutations.edit.isPending}
-                disabled={draft.trim() === ""}
-                onClick={() =>
-                  mutations.edit.mutate(
-                    { id: entry.id, body: draft },
-                    { onSuccess: () => setEditing(false) },
-                  )
-                }
+                disabled={!savable(draft)}
+                onClick={save}
               >
                 {t("common.save")}
               </Button>
@@ -617,23 +622,29 @@ function CommentForm({ workItemId }: { workItemId: string }) {
   const { t } = useTranslation();
   const mutations = useCommentMutations(workItemId);
   const [body, setBody] = useState("");
+  const send = () => {
+    if (!savable(body) || mutations.create.isPending) return;
+    mutations.create.mutate(body, { onSuccess: () => setBody("") });
+  };
   return (
     <Stack gap="xs">
-      <Textarea
-        variant="quiet"
-        autosize
-        minRows={2}
-        maxLength={MAX_COMMENT}
+      <MarkdownEditor
+        compact
+        hideLabel
+        label={t("activity.commentField")}
         placeholder={t("activity.commentPlaceholder")}
         value={body}
-        onChange={(event) => setBody(event.currentTarget.value)}
+        onChange={setBody}
+        onSubmit={send}
+        maxLength={MAX_COMMENT_LENGTH}
+        minRows={2}
       />
       <Group>
         <Button
           size="compact-sm"
           loading={mutations.create.isPending}
-          disabled={body.trim() === ""}
-          onClick={() => mutations.create.mutate(body, { onSuccess: () => setBody("") })}
+          disabled={!savable(body)}
+          onClick={send}
         >
           {t("activity.comment")}
         </Button>
