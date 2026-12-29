@@ -28,6 +28,8 @@
  * `POST /api/admin/users/:id/disable` and the like would otherwise accept. Body-less requests
  * from `fetch` (no content type) are fine.
  *
+ * The OAuth token and revocation endpoints are exempt (ADR 0119): no cookie is read there.
+ *
  * API tokens are the exception (ADR 0103): a request to `/api/v1/…` with a readable
  * `Authorization: Bearer <token>` header skips all of this. A browser cannot add that header to a
  * cross-site request without a CORS preflight (never granted), and the request is authenticated
@@ -42,6 +44,12 @@ import type { Context, MiddlewareHandler } from "hono";
 import { bearerToken } from "./bearer.ts";
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+
+/**
+ * OAuth token and revocation endpoints (ADR 0119): form-encoded, called by clients and not by the
+ * app. They never read a cookie, the code, verifier or refresh token in the body authenticates.
+ */
+const WITHOUT_COOKIE = new Set(["/api/oauth/token", "/api/oauth/revoke"]);
 
 /** At most this many distinct rejections are logged, so a hostile page can't flood the log. */
 const MAX_LOGGED = 20;
@@ -101,7 +109,7 @@ export function csrfMiddleware({
   }
 
   return async (c, next) => {
-    if (SAFE_METHODS.has(c.req.method)) return next();
+    if (SAFE_METHODS.has(c.req.method) || WITHOUT_COOKIE.has(c.req.path)) return next();
     const headers = c.req.raw.headers;
     // Only when `requireUser` will authenticate by the token, i.e. it can read it.
     if (c.req.path.startsWith("/api/v1/") && bearerToken(headers) !== null) {

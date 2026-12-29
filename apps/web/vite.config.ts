@@ -16,6 +16,7 @@ export default defineConfig({
     // foreign page posting to the dev server is still refused.
     proxy: {
       "/api": { target: api, headers: { origin: appOrigin } },
+      "/.well-known": { target: api },
     },
   },
 });

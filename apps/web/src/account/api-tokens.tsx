@@ -99,7 +99,7 @@ function useOffered(workspaceId: string) {
 }
 
 /** The grant form for one workspace; keeps only what may be given. */
-function WorkspaceGrant({
+export function WorkspaceGrant({
   workspaceId,
   value,
   onChange,
@@ -443,9 +443,13 @@ function TokenCard({ token, open }: { token: Token; open: (dialog: Dialog) => vo
               {!revoked && expired && <StateBadge>{t("apiTokens.expired")}</StateBadge>}
             </Group>
             <Text size="xs" c="dimmed">
-              <Text span inherit ff="monospace">
-                {token.prefix}…
-              </Text>
+              {token.oauth ? (
+                t("apiTokens.oauth.connected", { client: token.oauth.clientName ?? "?" })
+              ) : (
+                <Text span inherit ff="monospace">
+                  {token.prefix}…
+                </Text>
+              )}
               {" · "}
               {token.expiresAt
                 ? t("apiTokens.expiresOn", { date: dateTime(token.expiresAt) })
@@ -461,9 +465,11 @@ function TokenCard({ token, open }: { token: Token; open: (dialog: Dialog) => vo
               <Button variant="default" size="xs" onClick={() => open({ kind: "identity", token })}>
                 {t("apiTokens.identity.button")}
               </Button>
-              <Button variant="default" size="xs" onClick={() => open({ kind: "renew", token })}>
-                {t("apiTokens.renew")}
-              </Button>
+              {!token.oauth && (
+                <Button variant="default" size="xs" onClick={() => open({ kind: "renew", token })}>
+                  {t("apiTokens.renew")}
+                </Button>
+              )}
               <Button
                 variant="subtle"
                 color="danger"
@@ -596,6 +602,9 @@ export function AccountTokensPage() {
             {t("apiTokens.mcpIntro")}
           </Text>
           <CopyField label={t("apiTokens.mcpTitle")} value={mcpUrl()} />
+          <Text size="sm" c="dimmed" maw={640}>
+            {t("apiTokens.oauth.hint")}
+          </Text>
         </Stack>
       </Card>
 

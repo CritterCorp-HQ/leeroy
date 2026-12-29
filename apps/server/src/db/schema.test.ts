@@ -19,6 +19,9 @@ const OUTSIDE_WORKSPACES = new Set([
   "workspaces",
   "api_token_pictures", // ADR 0118: the picture of an account's token.
   "api_tokens", // ADR 0117: a token belongs to its account, like a session; its grants don't.
+  "oauth_clients", // ADR 0119: a registered client belongs to the instance and holds no data.
+  "oauth_codes", // ADR 0119: belong to an account's token.
+  "oauth_tokens",
 ]);
 
 /**

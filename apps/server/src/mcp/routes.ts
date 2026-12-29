@@ -1,6 +1,6 @@
 /**
  * The MCP endpoint, `POST /api/v1/mcp` (ADR 0106): Streamable HTTP, stateless, authenticated with an
- * API token. A token may reach several workspaces (ADR 0117): each tool takes a `workspace`, or the
+ * API token or an OAuth access token (ADR 0119). A token may reach several workspaces (ADR 0117): each tool takes a `workspace`, or the
  * address `…/mcp/:workspaceId` fixes it for the connection. Every tool call becomes calls to the app's own `/api/v1` routes with the caller's
  * `Authorization` header, so claims, scope and role are decided there and nowhere in this file.
  */
@@ -20,6 +20,7 @@ import type { Database } from "../db/client.ts";
 import { bearerToken } from "../lib/bearer.ts";
 import { appOrigin, type CsrfLog } from "../lib/csrf.ts";
 import { isUuid } from "../lib/uuid.ts";
+import { bearerChallenge } from "../oauth/routes.ts";
 import { InternalFailure, internalClient, ToolError } from "./client.ts";
 import { Lookup, matches } from "./lookup.ts";
 import { TOOLS, type Tool } from "./tools.ts";
@@ -114,10 +115,19 @@ export function mcpRoutes({
   log?: CsrfLog | undefined;
 }) {
   const origin = appOrigin(appUrl);
-  const unauthorized = () =>
+  // Only a well-formed id is repeated in a header: the path is otherwise the caller's text.
+  const ownPath = (c: Context) => {
+    const id = c.req.param("workspaceId");
+    return `/api/v1${MCP_PATH}${id !== undefined && isUuid(id) ? `/${id}` : ""}`;
+  };
+  // Names the metadata of this address, where OAuth starts (ADR 0119).
+  const unauthorized = (c: Context, presented: boolean) =>
     new Response(JSON.stringify({ error: "unauthorized" }), {
       status: 401,
-      headers: { "content-type": "application/json", "www-authenticate": "Bearer" },
+      headers: {
+        "content-type": "application/json",
+        "www-authenticate": bearerChallenge(origin, ownPath(c), presented),
+      },
     });
 
   const handle = async (c: Context) => {
@@ -133,7 +143,7 @@ export function mcpRoutes({
     const authorization = c.req.header("authorization") ?? "";
     const secret = bearerToken(c.req.raw.headers);
     const token = secret === null ? null : await resolveToken(db, secret);
-    if (!token) return unauthorized();
+    if (!token) return unauthorized(c, secret !== null);
 
     // What the connection reaches. Only a convenience for listing tools and picking the
     // workspace: the routes check grant, ceiling and role on every call.

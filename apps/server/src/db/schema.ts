@@ -644,6 +644,18 @@ export const workItemRelations = pgTable(
 // --- API tokens (ADR 0103) ---------------------------------------------------
 
 /**
+ * A client that registered itself (ADR 0119). Registering gives no access. Never authorized
+ * ones are forgotten after a day.
+ */
+export const oauthClients = pgTable("oauth_clients", {
+  id: id(),
+  name: text().notNull(),
+  redirectUris: text().array().notNull(),
+  lastAuthorizedAt: timestamp({ withTimezone: true }),
+  createdAt: createdAt(),
+});
+
+/**
  * A token for other software or AI (ADR 0117). It belongs to an account, like a session, and reaches
  * only the workspaces it has a grant for. Only the SHA-256 of the secret is stored; `prefix` (the
  * first characters) lets the member recognize it in the list. `lifetimeDays` is what was chosen
@@ -657,8 +669,11 @@ export const apiTokens = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     name: text().notNull(),
-    tokenHash: text().notNull().unique(),
-    prefix: text().notNull(),
+    /** `null`, like `prefix`: an OAuth authorization (ADR 0119), which has no static secret. */
+    tokenHash: text().unique(),
+    prefix: text(),
+    /** The client an OAuth authorization was last connected to. */
+    oauthClientId: uuid().references(() => oauthClients.id, { onDelete: "set null" }),
     lifetimeDays: integer(),
     /** The identity the token acts under (ADR 0118); `null`: as the member. */
     identityName: text(),
@@ -670,6 +685,45 @@ export const apiTokens = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index().on(t.userId)],
+);
+
+/** An authorization code (ADR 0119), single use. Only its SHA-256 is stored. */
+export const oauthCodes = pgTable(
+  "oauth_codes",
+  {
+    codeHash: text().primaryKey(),
+    tokenId: uuid()
+      .notNull()
+      .references(() => apiTokens.id, { onDelete: "cascade" }),
+    clientId: uuid()
+      .notNull()
+      .references(() => oauthClients.id, { onDelete: "cascade" }),
+    redirectUri: text().notNull(),
+    codeChallenge: text().notNull(),
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+    usedAt: timestamp({ withTimezone: true }),
+  },
+  (t) => [index().on(t.tokenId)],
+);
+
+/** Access and refresh tokens of an authorization (ADR 0119). Only their SHA-256 is stored. */
+export const oauthTokens = pgTable(
+  "oauth_tokens",
+  {
+    tokenHash: text().primaryKey(),
+    tokenId: uuid()
+      .notNull()
+      .references(() => apiTokens.id, { onDelete: "cascade" }),
+    clientId: uuid()
+      .notNull()
+      .references(() => oauthClients.id, { onDelete: "cascade" }),
+    kind: text({ enum: ["access", "refresh"] }).notNull(),
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+    /** When a refresh token was replaced. */
+    usedAt: timestamp({ withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.tokenId)],
 );
 
 /** The uploaded picture of a token's identity (ADR 0118); account data, like `user_avatars`. */

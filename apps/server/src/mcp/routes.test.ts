@@ -156,7 +156,9 @@ describe("the endpoint", () => {
     for (const secret of [null, "not-a-token", `lrt_${"a".repeat(43)}`]) {
       const res = await rpc(secret, "tools/list");
       expect(res.status).toBe(401);
-      expect(res.headers.get("www-authenticate")).toBe("Bearer");
+      expect(res.headers.get("www-authenticate")).toContain(
+        "/.well-known/oauth-protected-resource/api/v1/mcp",
+      );
     }
     // The signed-in owner's cookie is no credential here.
     const cookie = await world.owner.request("POST", "/v1/mcp", { jsonrpc: "2.0", id: 1 });

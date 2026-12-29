@@ -58,3 +58,4 @@ Status is one of _Proposed_, _Accepted_, _Superseded by NNNN_.
 | [0116](0116-mentions.md)                      | Mentions are Markdown links with the `mention:` scheme        | Accepted           |
 | [0117](0117-account-tokens-with-grants.md)    | API tokens belong to accounts, with a grant per workspace     | Accepted           |
 | [0118](0118-token-identities.md)              | A token can act under an identity of its own                  | Accepted           |
+| [0119](0119-oauth-for-mcp-clients.md)         | MCP clients sign in with OAuth                                | Accepted           |

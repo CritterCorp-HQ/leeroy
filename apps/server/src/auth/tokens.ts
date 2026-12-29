@@ -13,7 +13,7 @@ import {
   looksLikeToken,
   TOKEN_PREFIX,
 } from "@leeroy/core";
-import { and, asc, desc, eq, exists, inArray, isNotNull, isNull, lt, or } from "drizzle-orm";
+import { and, asc, desc, eq, exists, gt, inArray, isNotNull, isNull, lt, or } from "drizzle-orm";
 import { identityPictureUrl } from "../activity/identities.ts";
 import type { Database } from "../db/client.ts";
 import {
@@ -25,12 +25,19 @@ import {
   apiTokens,
   areas,
   comments,
+  oauthClients,
+  oauthTokens,
   users,
   workspaceMembers,
   workspaces,
 } from "../db/schema.ts";
+import { AUTHORIZATION_IDLE_DAYS, looksLikeAccessToken } from "../oauth/rules.ts";
 
-const hash = (token: string) => createHash("sha256").update(token).digest("hex");
+export const hashSecret = (token: string) => createHash("sha256").update(token).digest("hex");
+
+/** When an OAuth authorization used `now` ends (ADR 0119). */
+export const authorizationExpiry = (now: Date) =>
+  new Date(now.getTime() + AUTHORIZATION_IDLE_DAYS * 86_400_000);
 
 /** How often `last used` is written at most, so reading doesn't mean writing on every request. */
 const LAST_USED_RESOLUTION_MS = 60_000;
@@ -53,7 +60,7 @@ function newSecret(lifetimeDays: number | null) {
   return {
     secret,
     columns: {
-      tokenHash: hash(secret),
+      tokenHash: hashSecret(secret),
       prefix: secret.slice(0, TOKEN_PREFIX.length + 6),
       lifetimeDays,
       expiresAt: lifetimeDays ? new Date(Date.now() + lifetimeDays * 86_400_000) : null,
@@ -111,7 +118,27 @@ export async function createToken(
   input: { userId: string; name: string; lifetimeDays: number | null; grants: GrantInput[] },
 ) {
   const { secret, columns } = newSecret(input.lifetimeDays);
-  const id = await db.transaction(async (tx) => {
+  const id = await insertToken(db, input, columns);
+  return id === null ? null : { id, secret };
+}
+
+/** Stores an OAuth authorization (ADR 0119): an entry like a token, without a static secret. */
+export async function createAuthorization(
+  db: Database,
+  input: { userId: string; name: string; clientId: string; grants: GrantInput[] },
+) {
+  return insertToken(db, input, {
+    oauthClientId: input.clientId,
+    expiresAt: authorizationExpiry(new Date()),
+  });
+}
+
+async function insertToken(
+  db: Database,
+  input: { userId: string; name: string; grants: GrantInput[] },
+  columns: Partial<typeof apiTokens.$inferInsert>,
+) {
+  return db.transaction(async (tx) => {
     const workspaceIds = input.grants.map((g) => g.workspaceId);
     if (!(await lockMemberships(tx, input.userId, workspaceIds))) return null;
     const [row] = await tx
@@ -122,7 +149,6 @@ export async function createToken(
     for (const grant of input.grants) await writeGrant(tx, row.id, input.userId, grant);
     return row.id;
   });
-  return id === null ? null : { id, secret };
 }
 
 /** A token of the account that isn't revoked, locked for the rest of the transaction. */
@@ -182,7 +208,13 @@ export async function renewToken(
     .update(apiTokens)
     .set({ ...columns, lastUsedAt: null })
     .where(
-      and(eq(apiTokens.id, tokenId), eq(apiTokens.userId, userId), isNull(apiTokens.revokedAt)),
+      and(
+        eq(apiTokens.id, tokenId),
+        eq(apiTokens.userId, userId),
+        isNull(apiTokens.revokedAt),
+        // An OAuth authorization never gets a static secret.
+        isNotNull(apiTokens.tokenHash),
+      ),
     )
     .returning({ id: apiTokens.id });
   return done.length > 0 ? { id: tokenId, secret } : null;
@@ -361,9 +393,12 @@ export async function listAccountTokens(db: Database, userId: string) {
       identityName: apiTokens.identityName,
       identityIcon: apiTokens.identityIcon,
       pictureAt: apiTokenPictures.updatedAt,
+      tokenHash: apiTokens.tokenHash,
+      clientName: oauthClients.name,
     })
     .from(apiTokens)
     .leftJoin(apiTokenPictures, eq(apiTokenPictures.tokenId, apiTokens.id))
+    .leftJoin(oauthClients, eq(oauthClients.id, apiTokens.oauthClientId))
     .where(eq(apiTokens.userId, userId))
     .orderBy(desc(apiTokens.createdAt));
   const grants = await selectGrants(db)
@@ -373,26 +408,30 @@ export async function listAccountTokens(db: Database, userId: string) {
     db,
     tokens.map((t) => t.id),
   );
-  return tokens.map(({ identityName, identityIcon, pictureAt, ...token }) => ({
-    ...token,
-    /** `null`: the token acts as its member. */
-    identity:
-      identityName === null
-        ? null
-        : {
-            name: identityName,
-            icon: identityIcon,
-            image: pictureAt ? identityPictureUrl(token.id, pictureAt) : null,
-          },
-    grants: grants
-      .filter((g) => g.tokenId === token.id)
-      .map(({ tokenId, allAreas, ceiling, role: _role, ...g }) => ({
-        ...g,
-        areaIds: allAreas ? null : areaIdsOf(tokenId, g.workspaceId),
-        /** Claims the grant has that the workspace's ceiling doesn't allow (now). */
-        limited: claimsAboveCeiling(g.claims, ceiling),
-      })),
-  }));
+  return tokens.map(
+    ({ identityName, identityIcon, pictureAt, tokenHash, clientName, ...token }) => ({
+      ...token,
+      /** Set for an OAuth authorization (ADR 0119), with the client it is connected to. */
+      oauth: tokenHash === null ? { clientName } : null,
+      /** `null`: the token acts as its member. */
+      identity:
+        identityName === null
+          ? null
+          : {
+              name: identityName,
+              icon: identityIcon,
+              image: pictureAt ? identityPictureUrl(token.id, pictureAt) : null,
+            },
+      grants: grants
+        .filter((g) => g.tokenId === token.id)
+        .map(({ tokenId, allAreas, ceiling, role: _role, ...g }) => ({
+          ...g,
+          areaIds: allAreas ? null : areaIdsOf(tokenId, g.workspaceId),
+          /** Claims the grant has that the workspace's ceiling doesn't allow (now). */
+          limited: claimsAboveCeiling(g.claims, ceiling),
+        })),
+    }),
+  );
 }
 
 /**
@@ -512,37 +551,53 @@ export interface ResolvedToken {
 }
 
 /**
- * The token behind a bearer secret, or `null` when it is unknown, revoked, expired, or its
- * account is disabled. Says nothing about workspaces, see {@link resolveGrant}. Notes the use.
+ * The token behind a bearer secret (an API token or an OAuth access token), or `null` when it is
+ * unknown, revoked, expired, or its account is disabled. Says nothing about workspaces, see
+ * {@link resolveGrant}. Notes the use.
  */
 export async function resolveToken(
   db: Database,
   secret: string,
   now = new Date(),
 ): Promise<ResolvedToken | null> {
-  if (!looksLikeToken(secret)) return null;
-  const [row] = await db
-    .select({
-      id: apiTokens.id,
-      expiresAt: apiTokens.expiresAt,
-      revokedAt: apiTokens.revokedAt,
-      lastUsedAt: apiTokens.lastUsedAt,
-      userId: users.id,
-      userName: users.name,
-      email: users.email,
-      instanceRole: users.instanceRole,
-      disabledAt: users.disabledAt,
-    })
-    .from(apiTokens)
-    .innerJoin(users, eq(users.id, apiTokens.userId))
-    .where(eq(apiTokens.tokenHash, hash(secret)));
+  const oauth = looksLikeAccessToken(secret);
+  if (!oauth && !looksLikeToken(secret)) return null;
+  const columns = {
+    id: apiTokens.id,
+    expiresAt: apiTokens.expiresAt,
+    revokedAt: apiTokens.revokedAt,
+    lastUsedAt: apiTokens.lastUsedAt,
+    userId: users.id,
+    userName: users.name,
+    email: users.email,
+    instanceRole: users.instanceRole,
+    disabledAt: users.disabledAt,
+  };
+  const [row] = oauth
+    ? await db
+        .select(columns)
+        .from(oauthTokens)
+        .innerJoin(apiTokens, eq(apiTokens.id, oauthTokens.tokenId))
+        .innerJoin(users, eq(users.id, apiTokens.userId))
+        .where(
+          and(
+            eq(oauthTokens.tokenHash, hashSecret(secret)),
+            eq(oauthTokens.kind, "access"),
+            gt(oauthTokens.expiresAt, now),
+          ),
+        )
+    : await db
+        .select(columns)
+        .from(apiTokens)
+        .innerJoin(users, eq(users.id, apiTokens.userId))
+        .where(eq(apiTokens.tokenHash, hashSecret(secret)));
   if (!row || row.revokedAt || row.disabledAt) return null;
   if (row.expiresAt && row.expiresAt <= now) return null;
 
   if (stale(row.lastUsedAt, now)) {
     await db
       .update(apiTokens)
-      .set({ lastUsedAt: now })
+      .set({ lastUsedAt: now, ...(oauth && { expiresAt: authorizationExpiry(now) }) })
       .where(
         and(
           eq(apiTokens.id, row.id),

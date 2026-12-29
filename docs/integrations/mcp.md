@@ -2,13 +2,53 @@
 
 AI assistants read and change a workspace through the Model Context Protocol (MCP), without an
 adapter to run: Leeroy serves the endpoint itself (requirement R10,
-[ADR 0106](../adr/0106-mcp-server.md)). It uses the [API tokens](api.md) and nothing else:
-what an assistant may see and do is exactly what its token allows (grants, claims, areas, the
-member's role, the workspaces' ceilings). Create a token under **Account → API tokens**; the page
-shows the address and, right after creating a token, a ready command for Claude Code. Give an
-assistant only the workspaces, claims and areas it needs.
+[ADR 0106](../adr/0106-mcp-server.md)). A client signs in with OAuth
+([ADR 0119](../adr/0119-oauth-for-mcp-clients.md)) or sends an [API token](api.md). Either way
+what an assistant may see and do is exactly what its entry under **Account → API tokens** allows
+(grants, claims, areas, the member's role, the workspaces' ceilings). Give an assistant only the
+workspaces, claims and areas it needs.
 
 ## Setup
+
+The address is `https://<your Leeroy>/api/v1/mcp`, the transport is Streamable HTTP. Recommended:
+one global entry per agent at this address, without a workspace, authorized once for all
+workspaces it should reach. The repository's `CLAUDE.md` or `AGENTS.md` names the workspace.
+
+## Sign in with OAuth
+
+The client opens the browser, you sign in to Leeroy and either create a new access (name, optional
+identity, workspaces with claims and areas) or reconnect an existing one, which keeps its grants and
+signs out the client connected before. The access then appears under **Account → API tokens**.
+Access tokens last an hour and the client renews them itself; the authorization ends after 90 days
+without use, or when you revoke it.
+
+**Claude Code**
+
+```sh
+claude mcp add --transport http --scope user leeroy https://leeroy.example.com/api/v1/mcp
+claude mcp login leeroy   # or /mcp inside a session; --no-browser over SSH
+```
+
+**Codex CLI** (`codex mcp add` starts the sign-in)
+
+```sh
+codex mcp add leeroy --url https://leeroy.example.com/api/v1/mcp
+codex mcp login leeroy    # to sign in again
+```
+
+**claude.ai and Claude Desktop:** add a custom connector with the address. The instance must be
+reachable from the internet over HTTPS, since Anthropic's servers make the requests.
+
+Clients store a sign-in per server entry: a second entry, for example one fixed to a workspace,
+is authorized separately.
+
+A reverse proxy must pass `/.well-known/` on to Leeroy, and should be listed in `TRUSTED_PROXIES`
+so that the limits on registration (20 per hour) and token requests (300 per minute) count per
+client address.
+
+## Use a token
+
+For clients without OAuth, or unattended setups that shouldn't involve a browser.
 
 The address is `https://<your Leeroy>/api/v1/mcp`, the transport is Streamable HTTP, and the token
 goes into an `Authorization: Bearer lrt_…` header. Keep the token out of files that are committed:
@@ -64,13 +104,10 @@ bearer_token_env_var = "LEEROY_TOKEN"
 }
 ```
 
-**Claude Desktop and claude.ai** can't send a pasted token (they connect through OAuth); that
-comes with LR-35.
-
 **Any other client:** Streamable HTTP, URL as above, header `Authorization: Bearer <token>`.
 Requests are `POST`ed JSON-RPC and answered as JSON. The server is **stateless**: no session id,
 no event stream; `GET` (and anything but `POST`) answers 405. A missing, invalid, revoked or
-expired token answers 401 with `WWW-Authenticate: Bearer`. A request with an `Origin` header other
+expired token answers 401; its `WWW-Authenticate: Bearer` names the OAuth metadata. A request with an `Origin` header other
 than the app's own is refused (403): browsers can't use the endpoint from a foreign page.
 
 ## Workspaces
@@ -88,7 +125,7 @@ reach any other; without a grant for that workspace it answers 404.
 
 ## Handing work over
 
-To tell an agent's words from yours, give its token an identity (**Account → API tokens →
+To tell an agent's words from yours, give its access an identity (**Account → API tokens →
 Identity**, for example "Claude"): its comments then read "Claude · über Pascal"
 ([ADR 0118](../adr/0118-token-identities.md)). Handing work over needs nothing else:
 
