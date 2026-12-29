@@ -161,24 +161,28 @@ export async function seedDemo({
   await call(owner, "POST", `/workspaces/${main.id}/invitations`, dataset.invitation);
   await seedActivity({ db, owner, partner, workspaceId: main.id, dataset });
   await seedIntake({ owner, workspaceId: main.id });
-  await seedTokens({ owner, mainId: main.id, secondId: second.id });
+  await seedTokens({ db, owner, mainId: main.id, secondId: second.id, dataset });
 
   return { workspaces: 2 };
 }
 
 /** API tokens (ADR 0117): one reaching both workspaces, limited by the second one's ceiling. */
 async function seedTokens({
+  db,
   owner,
   mainId,
   secondId,
+  dataset,
 }: {
+  db: Database;
   owner: ApiClient;
   mainId: string;
   secondId: string;
+  dataset: DemoDataset;
 }) {
   const read = ["work_items:read", "structure:read", "config:read"];
   const write = [...read, "work_items:write"];
-  await call(owner, "POST", "/account/api-tokens", {
+  const claude = await call<{ id: string }>(owner, "POST", "/account/api-tokens", {
     name: "Claude Code",
     expiresInDays: 90,
     grants: [
@@ -192,6 +196,29 @@ async function seedTokens({
     grants: [{ workspaceId: mainId, claims: ["work_items:write"], areaIds: null }],
   });
   await call(owner, "PUT", `/workspaces/${secondId}/api-tokens/ceiling`, { claims: read });
+  // It acts as "Claude" (ADR 0118) and has asked a question.
+  await call(owner, "PUT", `/account/api-tokens/${claude.id}/identity`, {
+    identity: { name: "Claude", picture: { kind: "icon", icon: "robot" } },
+  });
+  const me = await call<{ user: { id: string } }>(owner, "GET", "/me");
+  const [item] = await db
+    .select({ id: workItems.id })
+    .from(workItems)
+    .where(eq(workItems.workspaceId, mainId))
+    .orderBy(workItems.createdAt, workItems.number)
+    .limit(1);
+  if (!item) return;
+  await db.insert(comments).values({
+    workspaceId: mainId,
+    workItemId: item.id,
+    actorKind: "member",
+    userId: me.user.id,
+    apiTokenId: claude.id,
+    actorName: dataset.owner.name,
+    apiTokenName: "Claude Code",
+    identityName: "Claude",
+    body: "Soll das Backup auch die Fotos vom alten NAS übernehmen?",
+  });
 }
 
 interface Step {

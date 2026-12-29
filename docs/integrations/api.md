@@ -35,6 +35,16 @@ manage tokens, grants, ceilings or members: those routes are for signed-in peopl
 `[{ id, name, role, claims, areaIds }]`, with the claims it has right now and `areaIds: null` for
 the whole workspace.
 
+## Identity
+
+A token acts as you, or under an **identity** with a name and an optional picture
+([ADR 0118](../adr/0118-token-identities.md)): set it under **Account → API tokens → Identity**.
+What happens through the token then appears as "Claude · über Pascal" on comments, in the activity
+and as creator. You stay responsible and may edit or delete the comments as your own. Built in is a
+robot icon; other pictures can be uploaded (PNG, JPEG or WebP, at most 256 KB). Renaming doesn't
+change old entries; the picture is always the current one. In the timeline, `actor.identity` is
+`{ name, icon }` or `null`; a work item read on its own carries `createdByIdentity`.
+
 ## Ceiling
 
 Under **Workspace → API tokens** the owners set the most that tokens may do in the workspace: some

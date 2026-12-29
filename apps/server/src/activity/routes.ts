@@ -25,6 +25,7 @@ import { isUuid } from "../lib/uuid.ts";
 import { jsonBody, queryParams } from "../lib/validate.ts";
 import { workItemArchived } from "../work-items/relations.ts";
 import { memberActor } from "./actor.ts";
+import { identityResolver } from "./identities.ts";
 import { recordCommentDeleted } from "./record.ts";
 
 const MAX_LIMIT = 200;
@@ -158,7 +159,11 @@ export const presentActor = (entry: {
 
 async function actorImages(
   db: Pick<Database, "select">,
-  entries: readonly { userId: string | null }[],
+  entries: readonly {
+    userId: string | null;
+    apiTokenId: string | null;
+    identityName: string | null;
+  }[],
   viewerId: string | undefined,
 ) {
   const ids = [...new Set(entries.flatMap(({ userId }) => (userId ? [userId] : [])))];
@@ -170,9 +175,10 @@ async function actorImages(
           .where(and(inArray(users.id, ids), canSeeAccountPicture(db, users.id, viewerId)))
       : [];
   const images = new Map(rows.map(({ id, image }) => [id, image]));
-  return (entry: Parameters<typeof presentActor>[0]) => {
+  const identityOf = await identityResolver(db, entries, viewerId !== undefined);
+  return (entry: Parameters<typeof presentActor>[0] & { identityName: string | null }) => {
     const image = entry.userId ? images.get(entry.userId) : undefined;
-    return { ...presentActor(entry), ...(image && { image }) };
+    return { ...presentActor(entry), identity: identityOf(entry), ...(image && { image }) };
   };
 }
 
@@ -424,6 +430,7 @@ export function activityRoutes({
             apiTokenId: actor.apiTokenId,
             actorName: actor.name,
             apiTokenName: actor.apiTokenName,
+            identityName: actor.identityName,
             body: c.req.valid("json").body,
           })
           .returning();

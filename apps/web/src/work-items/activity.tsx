@@ -29,6 +29,7 @@ import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-q
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
+import { type Identity, IdentityAvatar } from "../account/identity-avatar.tsx";
 import { api } from "../api.ts";
 import { MarkdownEditor } from "../editor/markdown-editor.tsx";
 import { useFormat } from "../i18n/format.ts";
@@ -46,6 +47,8 @@ interface Actor {
   viaToken: string | null;
   intakeId: string | null;
   image?: string;
+  /** The identity the API token acted under. */
+  identity?: Identity | null;
 }
 interface ItemValue {
   id: string;
@@ -124,17 +127,18 @@ function ActorAvatar({ actor }: { actor: Actor }) {
     system: <IconSettings size={14} />,
     github: <IconBrandGithub size={14} />,
   } as const;
-  const avatar =
-    actor.kind === "member" ? (
-      <MemberAvatar
-        member={{ name: actor.name, userId: actor.userId, image: actor.image }}
-        size={24}
-      />
-    ) : (
-      <Avatar size={24} radius="xl" variant="light">
-        {icon[actor.kind]}
-      </Avatar>
-    );
+  const avatar = actor.identity ? (
+    <IdentityAvatar identity={actor.identity} size={24} />
+  ) : actor.kind === "member" ? (
+    <MemberAvatar
+      member={{ name: actor.name, userId: actor.userId, image: actor.image }}
+      size={24}
+    />
+  ) : (
+    <Avatar size={24} radius="xl" variant="light">
+      {icon[actor.kind]}
+    </Avatar>
+  );
   if (!actor.viaToken && actor.viaToken !== "") return avatar;
   return (
     <Box pos="relative" style={{ lineHeight: 0 }}>
@@ -158,16 +162,23 @@ function ActorName({ actor }: { actor: Actor }) {
           : t("activity.actor.deletedIntake")}
       </b>
     );
+  // The member is always named with an identity, so nobody can pose as someone else.
   return (
     <>
-      <b>{actor.name}</b>
+      <b
+        title={actor.viaToken ? t("activity.actor.viaToken", { name: actor.viaToken }) : undefined}
+      >
+        {actor.identity
+          ? t("activity.actor.identity", { identity: actor.identity.name, name: actor.name })
+          : actor.name}
+      </b>
       {!actor.userId && (
         <Text span c="dimmed">
           {" "}
           ({t("activity.actor.deletedAccount")})
         </Text>
       )}
-      {actor.viaToken && (
+      {actor.viaToken && !actor.identity && (
         <Text span c="dimmed">
           {" "}
           {t("activity.actor.viaToken", { name: actor.viaToken })}

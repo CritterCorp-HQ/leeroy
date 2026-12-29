@@ -15,6 +15,8 @@ export interface TimelineEntry {
     userId: string | null;
     /** The API token's name; `""` if only its id is known, `null` if no token was involved. */
     viaToken: string | null;
+    /** The identity the token acted under (ADR 0118). */
+    identity?: { name: string } | null;
   };
   cascaded?: boolean;
   cause?: { kind: string; name: string | null };
@@ -30,7 +32,7 @@ export interface TimelineEntry {
   sourceUrl?: string;
 }
 
-/** "Anna", "Anna via API token "Home Assistant"", "Leeroy (system)". */
+/** "Anna", "Anna via API token "Home Assistant"", "Claude (for Anna via …)", "Leeroy (system)". */
 export function who({ actor }: TimelineEntry): string {
   const kind = actor.kind === "member" ? "" : ` (${actor.kind})`;
   const via =
@@ -39,6 +41,7 @@ export function who({ actor }: TimelineEntry): string {
       : actor.viaToken === ""
         ? " via API token"
         : ` via API token "${actor.viaToken}"`;
+  if (actor.identity) return `${actor.identity.name} (for ${actor.name}${via})`;
   return `${actor.name}${kind}${via}`;
 }
 

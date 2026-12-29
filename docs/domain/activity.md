@@ -42,7 +42,9 @@ happened. Consequences of a type or area change on the **same** work item are or
 
 `member`, `intake`, `ai`, `system`, `github` (changes and comments that came from a
 [GitHub connection](github.md)). A change through an API token is the token's member, shown
-"Anna via API token 'Home Assistant'" (the token name is visible to every member). A member who
+"Anna via API token 'Home Assistant'" (the token name is visible to every member). A token with an
+identity ([ADR 0118](../adr/0118-token-identities.md)) is shown as "Claude · for Anna" instead,
+with its picture. A member who
 left keeps their entries; if the account is deleted the entry keeps the name, marked "deleted
 account".
 

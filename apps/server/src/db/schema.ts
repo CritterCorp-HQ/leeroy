@@ -660,6 +660,10 @@ export const apiTokens = pgTable(
     tokenHash: text().notNull().unique(),
     prefix: text().notNull(),
     lifetimeDays: integer(),
+    /** The identity the token acts under (ADR 0118); `null`: as the member. */
+    identityName: text(),
+    /** A built-in picture; kept, like an uploaded one, while the identity is switched off. */
+    identityIcon: text(),
     expiresAt: timestamp({ withTimezone: true }),
     lastUsedAt: timestamp({ withTimezone: true }),
     revokedAt: timestamp({ withTimezone: true }),
@@ -667,6 +671,16 @@ export const apiTokens = pgTable(
   },
   (t) => [index().on(t.userId)],
 );
+
+/** The uploaded picture of a token's identity (ADR 0118); account data, like `user_avatars`. */
+export const apiTokenPictures = pgTable("api_token_pictures", {
+  tokenId: uuid()
+    .primaryKey()
+    .references(() => apiTokens.id, { onDelete: "cascade" }),
+  contentType: text().notNull(),
+  bytes: bytea().notNull(),
+  updatedAt: updatedAt(),
+});
 
 /**
  * What a token may do in one workspace. It dies with the member's membership (the foreign key),
@@ -813,6 +827,8 @@ export const activityEntries = pgTable(
     /** The actor's name when the entry was made. */
     actorName: text().notNull(),
     apiTokenName: text(),
+    /** The token identity's name when the entry was made (ADR 0118). */
+    identityName: text(),
     createdAt: createdAt(),
     /** The last time the entry was extended by a merge; the merge window runs from here. */
     touchedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
@@ -843,6 +859,8 @@ export const comments = pgTable(
     intakeId: uuid().references((): AnyPgColumn => intakes.id, { onDelete: "set null" }),
     actorName: text().notNull(),
     apiTokenName: text(),
+    /** The token identity's name when the entry was made (ADR 0118). */
+    identityName: text(),
     /** Markdown, ≤ 10,000 characters; null for system comments. */
     body: text(),
     /** System comments: the message and its parameters, rendered in the viewer's language. */

@@ -17,6 +17,7 @@ const OUTSIDE_WORKSPACES = new Set([
   "two_factors",
   "sign_in_attempts",
   "workspaces",
+  "api_token_pictures", // ADR 0118: the picture of an account's token.
   "api_tokens", // ADR 0117: a token belongs to its account, like a session; its grants don't.
 ]);
 
