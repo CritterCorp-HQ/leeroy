@@ -30,6 +30,7 @@ import { SlidingWindowLimiter } from "./lib/sliding-window.ts";
 import { jsonBody } from "./lib/validate.ts";
 import { mcpRoutes } from "./mcp/routes.ts";
 import { milestoneRoutes } from "./milestones/routes.ts";
+import { consentRoutes, oauthRoutes, wellKnownRoutes } from "./oauth/routes.ts";
 import { apiOperations, openApiDocument } from "./openapi.ts";
 import { projectRoutes } from "./projects/routes.ts";
 import { structureRoutes } from "./structure/routes.ts";
@@ -256,6 +257,9 @@ export function createApi({
     .route("/account/sessions", sessionRoutes({ db, requireSession }))
     // The user's own API tokens (ADR 0117).
     .route("/account/api-tokens", accountTokenRoutes({ db, requireSession }))
+    // OAuth for MCP clients (ADR 0119): the consent, and the endpoints clients call without it.
+    .route("/account/oauth", consentRoutes({ db, appUrl, requireSession }))
+    .route("/oauth", oauthRoutes({ db }))
     .route("/", identityPictureRoutes({ db, requireSession }))
     .route("/", avatarRoutes({ db, requireSession }))
     // Public (ADR 0110): the intake form, reachable by anyone who has the link.
@@ -329,6 +333,8 @@ export function createApp(deps: AppDeps) {
     }),
   );
   app.all("/api/*", (c) => c.json({ error: "not_found" }, 404));
+
+  app.route("/.well-known", wellKnownRoutes({ appUrl: deps.appUrl }));
 
   // The public intake page (ADR 0110): not indexed (framing and referrer: security headers above).
   app.use("/intake/*", async (c, next) => {

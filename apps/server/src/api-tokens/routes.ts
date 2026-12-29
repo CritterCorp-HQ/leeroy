@@ -24,7 +24,6 @@ import {
   claimNotAllowed,
   createToken,
   type GrantInput,
-  type IdentityPicture,
   identityPicture,
   listAccountTokens,
   listWorkspaceGrants,
@@ -41,7 +40,7 @@ import { imageType, MAX_PICTURE_BYTES } from "../lib/image.ts";
 import { isUuid } from "../lib/uuid.ts";
 import { jsonBody } from "../lib/validate.ts";
 
-const grantFields = {
+export const grantFields = {
   claims: z.array(z.enum(API_CLAIMS)).min(1).max(API_CLAIMS.length),
   /** `null`: the whole workspace. */
   areaIds: z.array(z.string()).min(1).max(1000).nullable(),
@@ -49,7 +48,7 @@ const grantFields = {
 const lifetime = { expiresInDays: z.int().min(1).max(MAX_TOKEN_LIFETIME_DAYS).nullable() };
 
 /** A token's name, and the name of its identity. */
-const tokenName = z
+export const tokenName = z
   .string()
   .max(1000)
   .transform((value, ctx) => {
@@ -75,7 +74,7 @@ const grantBody = z.object(grantFields);
 const renewBody = z.object(lifetime);
 const ceilingBody = z.object({ claims: z.array(z.enum(API_CLAIMS)).max(API_CLAIMS.length) });
 
-const identityBody = z.object({
+export const identityBody = z.object({
   /** `null`: the token acts as its member. */
   identity: z
     .object({
@@ -92,11 +91,25 @@ const identityBody = z.object({
 
 const notFound = { error: "not_found" as const };
 
+type PictureInput = NonNullable<z.infer<typeof identityBody>["identity"]>["picture"];
+
+/** The picture as stored, or why an upload is refused. */
+export function decodePicture(picture: PictureInput) {
+  if (picture.kind !== "upload") return picture;
+  const bytes = Buffer.from(picture.image, "base64");
+  if (bytes.length > MAX_PICTURE_BYTES) {
+    return { error: "picture_too_large" as const, status: 413 as const };
+  }
+  const contentType = imageType(bytes);
+  if (!contentType) return { error: "invalid_picture" as const, status: 400 as const };
+  return { kind: "upload" as const, contentType, bytes };
+}
+
 /**
  * Whether the account may give a token this grant: a workspace it belongs to, claims within its
  * role and the ceiling, areas of that workspace.
  */
-async function checkGrant(db: Database, userId: string, grant: GrantInput) {
+export async function checkGrant(db: Database, userId: string, grant: GrantInput) {
   const { workspaceId } = grant;
   if (!isUuid(workspaceId)) return { status: 404 as const, body: notFound };
   const [member] = await db
@@ -198,18 +211,8 @@ export function accountTokenRoutes({
       const tokenId = c.req.param("tokenId");
       if (!isUuid(tokenId)) return c.json(notFound, 404);
       const { identity } = c.req.valid("json");
-      let picture: IdentityPicture | undefined;
-      if (identity?.picture.kind === "upload") {
-        const bytes = Buffer.from(identity.picture.image, "base64");
-        if (bytes.length > MAX_PICTURE_BYTES) {
-          return c.json({ error: "picture_too_large" as const }, 413);
-        }
-        const contentType = imageType(bytes);
-        if (!contentType) return c.json({ error: "invalid_picture" as const }, 400);
-        picture = { kind: "upload", contentType, bytes };
-      } else {
-        picture = identity?.picture;
-      }
+      const picture = identity && decodePicture(identity.picture);
+      if (picture && "error" in picture) return c.json({ error: picture.error }, picture.status);
       const done = await setIdentity(
         db,
         c.get("user").id,

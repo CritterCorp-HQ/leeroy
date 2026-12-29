@@ -531,7 +531,30 @@ export const en: Translation = {
       invalid: "Invalid input",
     },
   },
+  consent: {
+    title: "Allow access",
+    intro: "“{{client}}” asks to work with your Leeroy account.",
+    nameWarning:
+      "The client chose this name itself. Only allow it if you just started connecting it.",
+    toThisComputer: "The access is handed to a program on the device this browser runs on.",
+    toAddress: "The access is handed to {{address}}.",
+    which: "Access",
+    create: "Create a new access",
+    reconnect: "Reconnect an existing access",
+    reconnectHint:
+      "It keeps its workspaces, rights and identity. A client connected to it before is signed out.",
+    access: "Existing access",
+    identity: "Act under an identity of its own",
+    allow: "Allow",
+    deny: "Deny",
+    invalid:
+      "This request to connect a client is not valid. Start connecting again from the client.",
+  },
   apiTokens: {
+    oauth: {
+      connected: "Signed in with {{client}}",
+      hint: "Clients that support OAuth need no token: add this address and allow the access in the browser.",
+    },
     title: "API tokens",
     intro:
       "A token lets other software act in your name – only in the workspaces you choose here, and there with exactly the rights and areas you give it. A token can never do more than your role.",

@@ -534,7 +534,30 @@ export const de = {
       invalid: "Ungültige Eingabe",
     },
   },
+  consent: {
+    title: "Zugriff erlauben",
+    intro: "„{{client}}“ möchte mit deinem Leeroy-Konto arbeiten.",
+    nameWarning:
+      "Diesen Namen hat der Client selbst gewählt. Erlaube den Zugriff nur, wenn du gerade dabei bist, ihn zu verbinden.",
+    toThisComputer: "Der Zugriff geht an ein Programm auf dem Gerät, auf dem dieser Browser läuft.",
+    toAddress: "Der Zugriff geht an {{address}}.",
+    which: "Zugriff",
+    create: "Neuen Zugriff anlegen",
+    reconnect: "Bestehenden Zugriff neu verbinden",
+    reconnectHint:
+      "Er behält seine Workspaces, Rechte und Identität. Ein vorher damit verbundener Client wird abgemeldet.",
+    access: "Bestehender Zugriff",
+    identity: "Unter eigener Identität auftreten",
+    allow: "Erlauben",
+    deny: "Ablehnen",
+    invalid:
+      "Diese Anfrage zum Verbinden eines Clients ist ungültig. Starte die Verbindung im Client erneut.",
+  },
   apiTokens: {
+    oauth: {
+      connected: "Angemeldet mit {{client}}",
+      hint: "Clients mit OAuth-Unterstützung brauchen kein Token: Diese Adresse eintragen und den Zugriff im Browser erlauben.",
+    },
     title: "API-Tokens",
     intro:
       "Mit einem Token greift andere Software in deinem Namen zu – nur auf die Arbeitsbereiche, die du hier auswählst, und dort mit genau den Rechten und Bereichen, die du vergibst. Ein Token kann nie mehr als deine Rolle.",

@@ -42,6 +42,7 @@ import {
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { AccountTokensPage } from "./account/api-tokens.tsx";
+import { ConsentPage } from "./account/consent.tsx";
 import { Footer } from "./footer.tsx";
 import { LanguageMenu, LanguageSubMenu } from "./language-menu.tsx";
 import { MilestonePage } from "./milestones/milestone-page.tsx";
@@ -172,6 +173,20 @@ const loginRoute = createRoute({
     const { redirect } = loginRoute.useSearch();
     return <LoginPage redirect={redirect} />;
   },
+});
+
+/** A client's request to be let in (ADR 0119); signing in comes back to the very same address. */
+const consentRoute = createRoute({
+  getParentRoute: () => publicRoute,
+  path: "/oauth/authorize",
+  beforeLoad: async () => {
+    if ((await queryClient.fetchQuery(setupQuery)).needed) throw redirect({ to: "/setup" });
+    if (!(await queryClient.fetchQuery(meQuery))) {
+      const address = window.location.pathname + window.location.search;
+      throw redirect({ to: "/login", search: { redirect: address } });
+    }
+  },
+  component: () => <ConsentPage />,
 });
 
 const inviteRoute = createRoute({
@@ -647,7 +662,7 @@ const usersRoute = createRoute({
 
 export const router = createRouter({
   routeTree: rootRoute.addChildren([
-    publicRoute.addChildren([setupRoute, loginRoute, inviteRoute]),
+    publicRoute.addChildren([setupRoute, loginRoute, inviteRoute, consentRoute]),
     intakeRoute,
     appRoute.addChildren([
       indexRoute,

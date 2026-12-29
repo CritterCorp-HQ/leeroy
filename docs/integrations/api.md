@@ -35,6 +35,10 @@ manage tokens, grants, ceilings or members: those routes are for signed-in peopl
 `[{ id, name, role, claims, areaIds }]`, with the claims it has right now and `areaIds: null` for
 the whole workspace.
 
+An MCP client that signs in with OAuth gets an entry in the same list
+([ADR 0119](../adr/0119-oauth-for-mcp-clients.md), [setup](mcp.md#sign-in-with-oauth)). It has no
+secret to show or renew; everything else below applies to it alike.
+
 ## Identity
 
 A token acts as you, or under an **identity** with a name and an optional picture
