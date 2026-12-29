@@ -10,6 +10,7 @@ import {
   API_CLAIMS,
   claimsAboveCeiling,
   claimsForRole,
+  IDENTITY_ICONS,
   MAX_TOKEN_LIFETIME_DAYS,
   MAX_TOKEN_NAME_LENGTH,
   normalizeName,
@@ -23,6 +24,8 @@ import {
   claimNotAllowed,
   createToken,
   type GrantInput,
+  type IdentityPicture,
+  identityPicture,
   listAccountTokens,
   listWorkspaceGrants,
   removeGrant,
@@ -30,9 +33,11 @@ import {
   revokeToken,
   setCeiling,
   setGrant,
+  setIdentity,
 } from "../auth/tokens.ts";
 import type { Database } from "../db/client.ts";
 import { areas, workspaceMembers } from "../db/schema.ts";
+import { imageType, MAX_PICTURE_BYTES } from "../lib/image.ts";
 import { isUuid } from "../lib/uuid.ts";
 import { jsonBody } from "../lib/validate.ts";
 
@@ -43,21 +48,23 @@ const grantFields = {
 };
 const lifetime = { expiresInDays: z.int().min(1).max(MAX_TOKEN_LIFETIME_DAYS).nullable() };
 
+/** A token's name, and the name of its identity. */
+const tokenName = z
+  .string()
+  .max(1000)
+  .transform((value, ctx) => {
+    const normalized = normalizeName(value);
+    if (normalized === null || normalized.length > MAX_TOKEN_NAME_LENGTH) {
+      ctx.addIssue({
+        code: "custom",
+        message: `name must be 1–${MAX_TOKEN_NAME_LENGTH} characters`,
+      });
+      return z.NEVER;
+    }
+    return normalized;
+  });
 const createBody = z.object({
-  name: z
-    .string()
-    .max(1000)
-    .transform((value, ctx) => {
-      const normalized = normalizeName(value);
-      if (normalized === null || normalized.length > MAX_TOKEN_NAME_LENGTH) {
-        ctx.addIssue({
-          code: "custom",
-          message: `name must be 1–${MAX_TOKEN_NAME_LENGTH} characters`,
-        });
-        return z.NEVER;
-      }
-      return normalized;
-    }),
+  name: tokenName,
   grants: z
     .array(z.object({ workspaceId: z.string(), ...grantFields }))
     .min(1)
@@ -67,6 +74,21 @@ const createBody = z.object({
 const grantBody = z.object(grantFields);
 const renewBody = z.object(lifetime);
 const ceilingBody = z.object({ claims: z.array(z.enum(API_CLAIMS)).max(API_CLAIMS.length) });
+
+const identityBody = z.object({
+  /** `null`: the token acts as its member. */
+  identity: z
+    .object({
+      name: tokenName,
+      picture: z.discriminatedUnion("kind", [
+        z.object({ kind: z.literal("keep") }),
+        z.object({ kind: z.literal("none") }),
+        z.object({ kind: z.literal("icon"), icon: z.enum(IDENTITY_ICONS) }),
+        z.object({ kind: z.literal("upload"), image: z.base64() }),
+      ]),
+    })
+    .nullable(),
+});
 
 const notFound = { error: "not_found" as const };
 
@@ -172,6 +194,31 @@ export function accountTokenRoutes({
       if (!removed) return c.json(notFound, 404);
       return c.body(null, 204);
     })
+    .put("/:tokenId/identity", jsonBody(identityBody), async (c) => {
+      const tokenId = c.req.param("tokenId");
+      if (!isUuid(tokenId)) return c.json(notFound, 404);
+      const { identity } = c.req.valid("json");
+      let picture: IdentityPicture | undefined;
+      if (identity?.picture.kind === "upload") {
+        const bytes = Buffer.from(identity.picture.image, "base64");
+        if (bytes.length > MAX_PICTURE_BYTES) {
+          return c.json({ error: "picture_too_large" as const }, 413);
+        }
+        const contentType = imageType(bytes);
+        if (!contentType) return c.json({ error: "invalid_picture" as const }, 400);
+        picture = { kind: "upload", contentType, bytes };
+      } else {
+        picture = identity?.picture;
+      }
+      const done = await setIdentity(
+        db,
+        c.get("user").id,
+        tokenId,
+        identity && picture ? { name: identity.name, picture } : null,
+      );
+      if (!done) return c.json(notFound, 404);
+      return c.body(null, 204);
+    })
     .post("/:tokenId/renew", jsonBody(renewBody), async (c) => {
       const tokenId = c.req.param("tokenId");
       if (!isUuid(tokenId)) return c.json(notFound, 404);
@@ -187,6 +234,34 @@ export function accountTokenRoutes({
       if (!revoked) return c.json(notFound, 404);
       return c.body(null, 204);
     });
+}
+
+/** `/token-pictures/:tokenId`: the uploaded picture of an identity, for signed-in people. */
+export function identityPictureRoutes({
+  db,
+  requireSession,
+}: {
+  db: Database;
+  requireSession: ReturnType<typeof authMiddleware>["requireSession"];
+}) {
+  return new Hono<SessionEnv>().get("/token-pictures/:tokenId", requireSession, async (c) => {
+    const tokenId = c.req.param("tokenId");
+    const picture = isUuid(tokenId) ? await identityPicture(db, tokenId, c.get("user").id) : null;
+    c.header("Vary", "Cookie");
+    if (!picture) {
+      c.header("Cache-Control", "no-store");
+      return c.json(notFound, 404);
+    }
+    return c.body(new Uint8Array(picture.bytes), 200, {
+      "Content-Type": picture.contentType,
+      "X-Content-Type-Options": "nosniff",
+      // The URL changes with the picture.
+      "Cache-Control":
+        c.req.query("v") === String(picture.updatedAt.getTime())
+          ? "private, max-age=31536000, immutable"
+          : "private, no-cache",
+    });
+  });
 }
 
 export function apiTokenRoutes({

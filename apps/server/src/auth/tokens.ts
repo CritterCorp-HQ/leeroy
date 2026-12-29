@@ -9,17 +9,22 @@ import {
   type AreaScope,
   claimsAboveCeiling,
   effectiveClaims,
+  type IdentityIcon,
   looksLikeToken,
   TOKEN_PREFIX,
 } from "@leeroy/core";
-import { and, asc, desc, eq, inArray, isNull, lt, or } from "drizzle-orm";
+import { and, asc, desc, eq, exists, inArray, isNotNull, isNull, lt, or } from "drizzle-orm";
+import { identityPictureUrl } from "../activity/identities.ts";
 import type { Database } from "../db/client.ts";
 import {
+  activityEntries,
   apiTokenAreas,
   apiTokenCeilings,
   apiTokenGrants,
+  apiTokenPictures,
   apiTokens,
   areas,
+  comments,
   users,
   workspaceMembers,
   workspaces,
@@ -195,6 +200,92 @@ export async function revokeToken(db: Database, userId: string, tokenId: string)
   return done.length > 0;
 }
 
+export type IdentityPicture =
+  | { kind: "keep" }
+  | { kind: "none" }
+  | { kind: "icon"; icon: IdentityIcon }
+  | { kind: "upload"; contentType: string; bytes: Buffer };
+
+/**
+ * Lets the token act under an identity, or (`null`) as its member again; the picture stays then,
+ * for the entries already made. False if there is no such token.
+ */
+export async function setIdentity(
+  db: Database,
+  userId: string,
+  tokenId: string,
+  identity: { name: string; picture: IdentityPicture } | null,
+) {
+  return db.transaction(async (tx) => {
+    if (!(await lockOwnToken(tx, userId, tokenId))) return false;
+    if (identity === null) {
+      await tx.update(apiTokens).set({ identityName: null }).where(eq(apiTokens.id, tokenId));
+      return true;
+    }
+    const { name, picture } = identity;
+    await tx
+      .update(apiTokens)
+      .set({
+        identityName: name,
+        ...(picture.kind !== "keep" && {
+          identityIcon: picture.kind === "icon" ? picture.icon : null,
+        }),
+      })
+      .where(eq(apiTokens.id, tokenId));
+    if (picture.kind === "none" || picture.kind === "icon") {
+      await tx.delete(apiTokenPictures).where(eq(apiTokenPictures.tokenId, tokenId));
+    }
+    if (picture.kind === "upload") {
+      const values = {
+        contentType: picture.contentType,
+        bytes: picture.bytes,
+        updatedAt: new Date(),
+      };
+      await tx
+        .insert(apiTokenPictures)
+        .values({ tokenId, ...values })
+        .onConflictDoUpdate({ target: apiTokenPictures.tokenId, set: values });
+    }
+    return true;
+  });
+}
+
+/**
+ * The uploaded picture of a token's identity, for people who may see it: the token's account, and
+ * members of a workspace with an entry or comment the identity appears on.
+ */
+export async function identityPicture(db: Database, tokenId: string, viewerId: string) {
+  const appearsIn = (table: typeof activityEntries | typeof comments) =>
+    exists(
+      db
+        .select({ id: table.id })
+        .from(table)
+        .innerJoin(
+          workspaceMembers,
+          and(
+            eq(workspaceMembers.workspaceId, table.workspaceId),
+            eq(workspaceMembers.userId, viewerId),
+          ),
+        )
+        .where(and(eq(table.apiTokenId, tokenId), isNotNull(table.identityName))),
+    );
+  const [row] = await db
+    .select({
+      contentType: apiTokenPictures.contentType,
+      bytes: apiTokenPictures.bytes,
+      updatedAt: apiTokenPictures.updatedAt,
+    })
+    .from(apiTokenPictures)
+    .innerJoin(apiTokens, eq(apiTokens.id, apiTokenPictures.tokenId))
+    .where(
+      and(
+        eq(apiTokenPictures.tokenId, tokenId),
+        or(eq(apiTokens.userId, viewerId), appearsIn(activityEntries), appearsIn(comments)),
+      ),
+    );
+  return row ?? null;
+}
+
 /** The ceiling of a workspace; `null` allows everything. */
 export async function ceilingOf(db: Reader, workspaceId: string): Promise<string[] | null> {
   const [row] = await db
@@ -267,8 +358,12 @@ export async function listAccountTokens(db: Database, userId: string) {
       lastUsedAt: apiTokens.lastUsedAt,
       revokedAt: apiTokens.revokedAt,
       createdAt: apiTokens.createdAt,
+      identityName: apiTokens.identityName,
+      identityIcon: apiTokens.identityIcon,
+      pictureAt: apiTokenPictures.updatedAt,
     })
     .from(apiTokens)
+    .leftJoin(apiTokenPictures, eq(apiTokenPictures.tokenId, apiTokens.id))
     .where(eq(apiTokens.userId, userId))
     .orderBy(desc(apiTokens.createdAt));
   const grants = await selectGrants(db)
@@ -278,8 +373,17 @@ export async function listAccountTokens(db: Database, userId: string) {
     db,
     tokens.map((t) => t.id),
   );
-  return tokens.map((token) => ({
+  return tokens.map(({ identityName, identityIcon, pictureAt, ...token }) => ({
     ...token,
+    /** `null`: the token acts as its member. */
+    identity:
+      identityName === null
+        ? null
+        : {
+            name: identityName,
+            icon: identityIcon,
+            image: pictureAt ? identityPictureUrl(token.id, pictureAt) : null,
+          },
     grants: grants
       .filter((g) => g.tokenId === token.id)
       .map(({ tokenId, allAreas, ceiling, role: _role, ...g }) => ({

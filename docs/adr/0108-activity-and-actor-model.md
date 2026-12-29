@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-11
+- **Extended by:** [ADR 0118](0118-token-identities.md): a token can act under an identity of its own
 
 ## Context
 

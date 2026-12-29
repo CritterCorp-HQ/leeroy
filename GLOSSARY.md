@@ -35,4 +35,5 @@ and English names, which may change without touching code. Decisions:
 | claim                 | Berechtigung / Claim              | What a token may do, per resource and action (`work_items:write`).                                                   |
 | grant                 | –                                 | What one API token may do in one workspace: claims and scope.                                                        |
 | ceiling               | Obergrenze / Ceiling              | The most that API tokens may do in a workspace, set by its owners.                                                   |
+| identity              | Identität / Identity              | A name and picture an API token acts under; always shown together with its member.                                   |
 | activity              | Aktivität / Activity              | The stream of changes (and comments) on a work item: who changed what, when, through which path.                     |

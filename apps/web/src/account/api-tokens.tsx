@@ -40,6 +40,8 @@ import {
 } from "../api-tokens/shared.tsx";
 import { useFormat } from "../i18n/format.ts";
 import { meQuery } from "../session.ts";
+import { IdentityAvatar } from "./identity-avatar.tsx";
+import { IdentityDialog } from "./identity-dialog.tsx";
 
 const KEY = ["account", "api-tokens"];
 
@@ -400,6 +402,7 @@ function RevokeDialog({ token, onClose }: { token: Token; onClose: () => void })
 type Dialog =
   | { kind: "grant"; token: Token; grant: Grant | null }
   | { kind: "renew"; token: Token }
+  | { kind: "identity"; token: Token }
   | { kind: "revoke"; token: Token };
 
 function StateBadge({ children }: { children: string }) {
@@ -455,6 +458,9 @@ function TokenCard({ token, open }: { token: Token; open: (dialog: Dialog) => vo
           </div>
           {!revoked && (
             <Group gap="xs">
+              <Button variant="default" size="xs" onClick={() => open({ kind: "identity", token })}>
+                {t("apiTokens.identity.button")}
+              </Button>
               <Button variant="default" size="xs" onClick={() => open({ kind: "renew", token })}>
                 {t("apiTokens.renew")}
               </Button>
@@ -469,6 +475,14 @@ function TokenCard({ token, open }: { token: Token; open: (dialog: Dialog) => vo
             </Group>
           )}
         </Group>
+        {token.identity && (
+          <Group gap="xs">
+            <IdentityAvatar identity={token.identity} />
+            <Text size="sm">
+              {t("apiTokens.identity.current", { identity: token.identity.name })}
+            </Text>
+          </Group>
+        )}
         {!revoked && token.grants.length === 0 && (
           <Text size="sm" c="dimmed">
             {t("apiTokens.noGrants")}
@@ -602,6 +616,7 @@ export function AccountTokensPage() {
       {dialog?.kind === "renew" && (
         <RenewDialog token={dialog.token} onClose={close} onRenewed={show} />
       )}
+      {dialog?.kind === "identity" && <IdentityDialog token={dialog.token} onClose={close} />}
       {dialog?.kind === "revoke" && <RevokeDialog token={dialog.token} onClose={close} />}
     </Stack>
   );

@@ -34,6 +34,10 @@ export const MAX_TOKEN_NAME_LENGTH = 80;
 /** Longest lifetime a token can be given; tokens without an expiry are allowed too. */
 export const MAX_TOKEN_LIFETIME_DAYS = 3650;
 
+/** The built-in pictures a token's identity can use (ADR 0118); they ship with the app. */
+export const IDENTITY_ICONS = ["robot"] as const;
+export type IdentityIcon = (typeof IDENTITY_ICONS)[number];
+
 export const TOKEN_PREFIX = "lrt_";
 
 /** Whether `text` has the shape of a token, so the server doesn't hash arbitrary headers. */

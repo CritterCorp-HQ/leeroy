@@ -32,10 +32,12 @@ import { and, asc, eq, ilike, inArray, isNotNull, isNull, ne, or, sql } from "dr
 import { type Context, Hono } from "hono";
 import { z } from "zod";
 import { memberActor } from "../activity/actor.ts";
+import { identityResolver } from "../activity/identities.ts";
 import { recordArchived, recordCreated, relatedIds, trackChanges } from "../activity/record.ts";
 import type { ApiEnv, authMiddleware, WorkspaceEnv } from "../auth/middleware.ts";
 import type { Database } from "../db/client.ts";
 import {
+  activityEntries,
   areas,
   githubIssues,
   labels,
@@ -362,7 +364,18 @@ export function workItemRoutes({
             state: row.githubState as "open" | "closed",
             gone: row.githubGone as "deleted" | "transferred" | null,
           };
-    return { ...shaped, description: row.description, origin, github };
+    // The identity of the token that created it (ADR 0118), from its "created" entry.
+    const [created] = await db
+      .select({
+        apiTokenId: activityEntries.apiTokenId,
+        identityName: activityEntries.identityName,
+      })
+      .from(activityEntries)
+      .where(and(eq(activityEntries.workItemId, row.id), eq(activityEntries.kind, "created")));
+    const createdByIdentity = created
+      ? (await identityResolver(db, [created], !forToken))(created)
+      : null;
+    return { ...shaped, description: row.description, origin, github, createdByIdentity };
   }
 
   /** A work item of the workspace; with a `scope`, one in another area doesn't exist. */

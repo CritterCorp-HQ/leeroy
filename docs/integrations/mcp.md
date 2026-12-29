@@ -86,6 +86,18 @@ A connection can also be fixed to one workspace by its address,
 `https://<your Leeroy>/api/v1/mcp/<workspace id>` (the id is in the app's address bar). It can't
 reach any other; without a grant for that workspace it answers 404.
 
+## Handing work over
+
+To tell an agent's words from yours, give its token an identity (**Account → API tokens →
+Identity**, for example "Claude"): its comments then read "Claude · über Pascal"
+([ADR 0118](../adr/0118-token-identities.md)). Handing work over needs nothing else:
+
+1. The agent asks its question in a comment and assigns the work item to the member.
+2. The member answers and removes the assignment.
+3. Agents only pick up unassigned work items.
+
+Put this into the repository's `CLAUDE.md` or `AGENTS.md` so agents follow it.
+
 ## Tools
 
 | Tool                | Does                                                                                                                                                                                                                                                                                                         | Claim (of its route) |

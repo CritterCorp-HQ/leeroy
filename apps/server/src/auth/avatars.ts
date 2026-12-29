@@ -4,27 +4,13 @@ import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 import type { Database } from "../db/client.ts";
 import { userAvatars, users } from "../db/schema.ts";
+import { imageType, MAX_PICTURE_BYTES as MAX_BYTES } from "../lib/image.ts";
 import { jsonBody } from "../lib/validate.ts";
 import { type authMiddleware, canSeeAccountPicture, type SessionEnv } from "./middleware.ts";
 
-const MAX_BYTES = 256 * 1024;
 const uploadBody = z.object({ image: z.base64() });
 const tooLarge = { error: "avatar_too_large", message: "Profile pictures must be at most 256 KB." };
 const notFound = { error: "not_found" as const };
-const pngSignature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
-
-function imageType(bytes: Buffer) {
-  if (bytes.subarray(0, 8).equals(pngSignature)) return "image/png";
-  if (bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255) return "image/jpeg";
-  if (
-    bytes.toString("latin1", 0, 4) === "RIFF" &&
-    bytes.toString("latin1", 8, 12) === "WEBP" &&
-    ["VP8 ", "VP8L", "VP8X"].includes(bytes.toString("latin1", 12, 16))
-  )
-    return "image/webp";
-  return null;
-}
-
 function avatarUrl(userId: string, updatedAt: Date) {
   return `/api/users/${encodeURIComponent(userId)}/avatar?v=${updatedAt.getTime()}`;
 }

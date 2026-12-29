@@ -10,7 +10,7 @@ import { z } from "zod";
 import { activityRoutes } from "./activity/routes.ts";
 import { type AiClient, createAiClient } from "./ai/client.ts";
 import { aiRoutes } from "./ai/routes.ts";
-import { accountTokenRoutes, apiTokenRoutes } from "./api-tokens/routes.ts";
+import { accountTokenRoutes, apiTokenRoutes, identityPictureRoutes } from "./api-tokens/routes.ts";
 import { type Auth, MAX_USER_NAME_LENGTH } from "./auth/auth.ts";
 import { avatarRoutes } from "./auth/avatars.ts";
 import { acceptInvitation, findOpenInvitation } from "./auth/invitations.ts";
@@ -256,6 +256,7 @@ export function createApi({
     .route("/account/sessions", sessionRoutes({ db, requireSession }))
     // The user's own API tokens (ADR 0117).
     .route("/account/api-tokens", accountTokenRoutes({ db, requireSession }))
+    .route("/", identityPictureRoutes({ db, requireSession }))
     .route("/", avatarRoutes({ db, requireSession }))
     // Public (ADR 0110): the intake form, reachable by anyone who has the link.
     .route("/intake", publicIntakeRoutes({ db, sourceLimiter }))

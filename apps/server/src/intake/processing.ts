@@ -47,6 +47,7 @@ export const intakeActor = (intake: { id: string; name: string }): Actor => ({
   intakeId: intake.id,
   name: intake.name,
   apiTokenName: null,
+  identityName: null,
 });
 
 /** What went wrong in a way an owner can act on. */

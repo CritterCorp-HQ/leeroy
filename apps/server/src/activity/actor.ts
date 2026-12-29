@@ -15,6 +15,8 @@ export interface Actor {
   intakeId: string | null;
   name: string;
   apiTokenName: string | null;
+  /** The identity the token acted under (ADR 0118), snapshot of its name. */
+  identityName: string | null;
 }
 
 /** Shown for changes without an acting workspace member. */
@@ -27,6 +29,7 @@ export const systemActor = (): Actor => ({
   intakeId: null,
   name: SYSTEM_ACTOR_NAME,
   apiTokenName: null,
+  identityName: null,
 });
 
 /** The AI as an actor: its field changes are ordinary activity of "AI" (ADR 0108). */
@@ -37,6 +40,7 @@ export const aiActor = (): Actor => ({
   intakeId: null,
   name: "AI",
   apiTokenName: null,
+  identityName: null,
 });
 
 export const githubActor = (): Actor => ({
@@ -46,6 +50,7 @@ export const githubActor = (): Actor => ({
   intakeId: null,
   name: "GitHub",
   apiTokenName: null,
+  identityName: null,
 });
 
 /** The member of a request, and the API token it came through, if any. */
@@ -55,12 +60,14 @@ export async function memberActor(
   token?: Pick<ResolvedToken, "id">,
 ): Promise<Actor> {
   let apiTokenName: string | null = null;
+  let identityName: string | null = null;
   if (token) {
     const [row] = await db
-      .select({ name: apiTokens.name })
+      .select({ name: apiTokens.name, identityName: apiTokens.identityName })
       .from(apiTokens)
       .where(eq(apiTokens.id, token.id));
     apiTokenName = row?.name ?? null;
+    identityName = row?.identityName ?? null;
   }
   return {
     kind: "member",
@@ -69,5 +76,6 @@ export async function memberActor(
     intakeId: null,
     name: user.name,
     apiTokenName,
+    identityName,
   };
 }

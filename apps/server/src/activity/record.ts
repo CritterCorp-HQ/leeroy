@@ -41,6 +41,7 @@ const sameActor = (entry: typeof activityEntries.$inferSelect, actor: Actor) =>
   entry.actorKind === actor.kind &&
   entry.userId === actor.userId &&
   entry.apiTokenId === actor.apiTokenId &&
+  entry.identityName === actor.identityName &&
   entry.intakeId === actor.intakeId;
 
 /** Writes one change, merging it into the last entry of the field when that is the same actor's. */
@@ -115,6 +116,7 @@ async function writeChange(
     intakeId: actor.intakeId,
     actorName: actor.name,
     apiTokenName: actor.apiTokenName,
+    identityName: actor.identityName,
     createdAt: now,
     touchedAt: now,
   });
@@ -211,6 +213,7 @@ export async function recordCreated(
     intakeId: actor.intakeId,
     actorName: actor.name,
     apiTokenName: actor.apiTokenName,
+    identityName: actor.identityName,
     createdAt: now,
     touchedAt: now,
   });
@@ -235,6 +238,7 @@ export async function recordArchived(
     intakeId: actor.intakeId,
     actorName: actor.name,
     apiTokenName: actor.apiTokenName,
+    identityName: actor.identityName,
     createdAt: now,
     touchedAt: now,
   });
@@ -287,6 +291,7 @@ export async function recordCommentDeleted(
     intakeId: actor.intakeId,
     actorName: actor.name,
     apiTokenName: actor.apiTokenName,
+    identityName: actor.identityName,
     createdAt: now,
     touchedAt: now,
   });
@@ -314,6 +319,7 @@ export async function recordSystemComment(
     intakeId: actor.intakeId,
     actorName: actor.name,
     apiTokenName: actor.apiTokenName,
+    identityName: actor.identityName,
     messageKey,
     params,
   });
