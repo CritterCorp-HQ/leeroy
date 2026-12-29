@@ -9,21 +9,41 @@ one needs.
 
 ## Tokens
 
-A member creates tokens under **Workspace → API tokens**. A token:
+A token belongs to your **account** and has a **grant** for every workspace it reaches
+([ADR 0117](../adr/0117-account-tokens-with-grants.md)). Manage tokens under **Account → API
+tokens**. A token:
 
-- **acts as that member** and never does more than the member's role allows: a viewer can only give
-  read claims, an editor everything except `config:write`. Role changes apply on the next request;
+- **acts as you** and in each workspace never does more than your role there, the grant and the
+  workspace's ceiling allow together. Role and ceiling changes apply on the next request;
+- reaches **only the workspaces it has a grant for**. Workspaces are an explicit list; new ones are
+  not added by themselves. Any other workspace answers 404;
+- has per grant **claims** (below) and a **scope**: the whole workspace or a chosen set of areas.
+  Grants can be added, changed and removed later without replacing the token;
+- has a name, a last-used time and an optional **expiry** (30, 90, 365 days or never; better not
+  never). **Renew** gives it a new secret and keeps name and grants, also after it expired; the old
+  secret stops working at once. **Revoke** is final;
 - stops working while the account is disabled;
-- is permanently revoked if the member leaves or is removed. After rejoining, create a new token;
-- belongs to **one workspace**; for any other workspace it answers 404;
-- has a **scope**: the whole workspace or a chosen set of areas;
-- has **claims** (below), an optional **expiry** (30, 90, 365 days or none), a name and a
-  last-used time, and can be **revoked** at once (the member, or an owner for all tokens);
-- is `lrt_` followed by 256 random bits. Only its SHA-256 is stored, the secret is **shown once**
-  on creation. Send it as `Authorization: Bearer lrt_…`.
+- loses the grant of a workspace you leave or are removed from, for good. After rejoining, add it
+  again. A token without grants reaches nothing;
+- is `lrt_` followed by 256 random bits. Only its SHA-256 is stored, the secret is **shown once**.
+  Send it as `Authorization: Bearer lrt_…`.
 
 Tokens work only under `/api/v1/`, never on the app's own `/api/…` routes, and a token can't
-create or revoke tokens or manage members: those routes are for signed-in people only.
+manage tokens, grants, ceilings or members: those routes are for signed-in people only.
+
+`GET /api/v1/workspaces` lists what a token reaches, for any token:
+`[{ id, name, role, claims, areaIds }]`, with the claims it has right now and `areaIds: null` for
+the whole workspace.
+
+## Ceiling
+
+Under **Workspace → API tokens** the owners set the most that tokens may do in the workspace: some
+claims, none, or (the default) everything. It applies to all tokens, the owners' own too. A new or
+changed grant can't exceed it. Lowering it below an existing grant keeps the grant stored; it works
+as far as the ceiling allows, is shown as limited, and works fully again when the ceiling is
+raised. A request refused by it answers 403 `claim_not_allowed` with the claim. Owners also see the
+grants for their workspace (token name, member, claims, areas, last use there) and can remove one;
+they see nothing about a token's other workspaces.
 
 ```sh
 curl -H "Authorization: Bearer $LEEROY_TOKEN" \
@@ -112,14 +132,15 @@ A token limited to some areas sees those areas and nothing else:
 
 ## Errors and limits
 
-| Status                 | Meaning                                                                      |
-| ---------------------- | ---------------------------------------------------------------------------- |
-| 401 `unauthorized`     | Unknown, revoked or expired token, or its member is disabled or left         |
-| 403 `missing_claim`    | The token lacks the claim (`claim` names it)                                 |
-| 403 `scope_too_narrow` | The operation needs a whole-workspace token                                  |
-| 403 `forbidden`        | The member's role is too low, or the route isn't available to tokens         |
-| 404 `not_found`        | Doesn't exist, belongs to another workspace, or is outside the token's scope |
-| 429 `rate_limited`     | More than 600 requests per minute for this token; wait `Retry-After` seconds |
+| Status                  | Meaning                                                                      |
+| ----------------------- | ---------------------------------------------------------------------------- |
+| 401 `unauthorized`      | Unknown, revoked or expired token, or its account is disabled                |
+| 403 `missing_claim`     | The token lacks the claim (`claim` names it)                                 |
+| 403 `claim_not_allowed` | The workspace doesn't allow the claim for tokens (`claim` names it)          |
+| 403 `scope_too_narrow`  | The operation needs a whole-workspace token                                  |
+| 403 `forbidden`         | The member's role is too low, or the route isn't available to tokens         |
+| 404 `not_found`         | Doesn't exist, no grant for the workspace, or outside the token's scope      |
+| 429 `rate_limited`      | More than 600 requests per minute for this token; wait `Retry-After` seconds |
 
 Writes that break a type's attribute rules answer 422, with the type and the attributes so a
 caller can fix everything in one go:

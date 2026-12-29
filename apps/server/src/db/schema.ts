@@ -10,6 +10,7 @@ import {
   boolean,
   customType,
   date,
+  foreignKey,
   index,
   integer,
   jsonb,
@@ -643,45 +644,89 @@ export const workItemRelations = pgTable(
 // --- API tokens (ADR 0103) ---------------------------------------------------
 
 /**
- * A token acts as its member (`userId`) inside one workspace. Only the SHA-256 of the secret is
- * stored; `prefix` (the first characters) lets the member recognize it in the list. `allAreas`
- * means the whole workspace, otherwise the areas in `api_token_areas` are the scope.
+ * A token for other software or AI (ADR 0117). It belongs to an account, like a session, and reaches
+ * only the workspaces it has a grant for. Only the SHA-256 of the secret is stored; `prefix` (the
+ * first characters) lets the member recognize it in the list. `lifetimeDays` is what was chosen
+ * when the secret was made, so renewing can offer it again.
  */
 export const apiTokens = pgTable(
   "api_tokens",
   {
     id: id(),
-    workspaceId: workspaceId(),
     userId: text()
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     name: text().notNull(),
     tokenHash: text().notNull().unique(),
     prefix: text().notNull(),
-    claims: text().array().notNull(),
-    allAreas: boolean().notNull(),
+    lifetimeDays: integer(),
     expiresAt: timestamp({ withTimezone: true }),
     lastUsedAt: timestamp({ withTimezone: true }),
     revokedAt: timestamp({ withTimezone: true }),
     createdAt: createdAt(),
   },
-  (t) => [index().on(t.workspaceId), index().on(t.userId)],
+  (t) => [index().on(t.userId)],
 );
 
-/** The areas of a token that is not scoped to the whole workspace. */
-export const apiTokenAreas = pgTable(
-  "api_token_areas",
+/**
+ * What a token may do in one workspace. It dies with the member's membership (the foreign key),
+ * so rejoining never restores it. `allAreas` means the whole workspace, otherwise the areas in
+ * `api_token_areas` are the scope.
+ */
+export const apiTokenGrants = pgTable(
+  "api_token_grants",
   {
     workspaceId: workspaceId(),
     tokenId: uuid()
       .notNull()
       .references(() => apiTokens.id, { onDelete: "cascade" }),
+    userId: text().notNull(),
+    claims: text().array().notNull(),
+    allAreas: boolean().notNull(),
+    lastUsedAt: timestamp({ withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tokenId, t.workspaceId] }),
+    foreignKey({
+      name: "api_token_grants_membership_fk",
+      columns: [t.workspaceId, t.userId],
+      foreignColumns: [workspaceMembers.workspaceId, workspaceMembers.userId],
+    }).onDelete("cascade"),
+    index().on(t.workspaceId, t.userId),
+  ],
+);
+
+/** The areas of a grant that is not for the whole workspace. */
+export const apiTokenAreas = pgTable(
+  "api_token_areas",
+  {
+    workspaceId: workspaceId(),
+    tokenId: uuid().notNull(),
     areaId: uuid()
       .notNull()
       .references(() => areas.id, { onDelete: "cascade" }),
   },
-  (t) => [primaryKey({ columns: [t.tokenId, t.areaId] }), index().on(t.workspaceId)],
+  (t) => [
+    primaryKey({ columns: [t.tokenId, t.areaId] }),
+    foreignKey({
+      name: "api_token_areas_grant_fk",
+      columns: [t.tokenId, t.workspaceId],
+      foreignColumns: [apiTokenGrants.tokenId, apiTokenGrants.workspaceId],
+    }).onDelete("cascade"),
+    index().on(t.workspaceId),
+  ],
 );
+
+/**
+ * The most that tokens may do in a workspace, set by its owners. No row: everything. An empty
+ * list: nothing.
+ */
+export const apiTokenCeilings = pgTable("api_token_ceilings", {
+  workspaceId: workspaceId().primaryKey(),
+  claims: text().array().notNull(),
+  updatedAt: updatedAt(),
+});
 
 /**
  * A saved view (docs/domain/views.md, ADR 0105): a named filter with display options, shared by

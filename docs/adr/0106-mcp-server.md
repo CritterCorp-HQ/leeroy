@@ -2,6 +2,8 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-11
+- **Changed by:** [ADR 0117](0117-account-tokens-with-grants.md): a token may reach several
+  workspaces, so the workspace is a tool parameter or part of the address
 
 ## Context
 

@@ -2,6 +2,8 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-07
+- **Changed by:** [ADR 0117](0117-account-tokens-with-grants.md): a token belongs to the account and
+  has a grant per workspace, within a ceiling the workspace's owners set
 
 ## Context
 

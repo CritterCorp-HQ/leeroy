@@ -1,7 +1,7 @@
 import { API_CLAIMS } from "@leeroy/core";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createTestDatabase } from "../test/harness.ts";
-import { createWorld, json } from "../test/world.ts";
+import { createToken, createWorld, json } from "../test/world.ts";
 import { describeFailure } from "./client.ts";
 
 let database: Awaited<ReturnType<typeof createTestDatabase>>;
@@ -26,7 +26,7 @@ async function setup() {
   await patch(`/work-item-types/${issue.id}`, { attributes: { dueDate: "forbidden" } });
   const area = await world.owner.post(`${home}/areas`, { name: "Homelab", key: "HL" });
   expect(area.status).toBe(201);
-  const minted = await world.owner.post(`${home}/api-tokens`, {
+  const minted = await createToken(world.owner, home, {
     name: "AI",
     claims: [...API_CLAIMS],
     areaIds: null,

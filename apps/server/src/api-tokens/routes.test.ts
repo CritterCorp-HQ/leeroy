@@ -1,8 +1,8 @@
 import { API_CLAIMS, type ApiClaim } from "@leeroy/core";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { apiOperations, SUMMARIES } from "../openapi.ts";
-import { createTestDatabase, type TestClient } from "../test/harness.ts";
-import { createWorld, json } from "../test/world.ts";
+import { APP_URL, createTestDatabase, type TestClient } from "../test/harness.ts";
+import { createToken, createWorld, json } from "../test/world.ts";
 
 let database: Awaited<ReturnType<typeof createTestDatabase>>;
 beforeAll(async () => {
@@ -41,7 +41,7 @@ async function setup(options?: Parameters<typeof createWorld>[1]) {
     areaIds: string[] | null = null,
     extra: Record<string, unknown> = {},
   ) {
-    const res = await who.post(`${home}/api-tokens`, {
+    const res = await createToken(who, home, {
       name: "Automation",
       claims,
       areaIds,
@@ -49,7 +49,9 @@ async function setup(options?: Parameters<typeof createWorld>[1]) {
       ...extra,
     });
     expect(res.status, await res.clone().text()).toBe(201);
-    return json<Created>(res);
+    const { id, token } = await json<Created>(res);
+    const me = await json<{ user: { id: string } }>(await who.get("/me"));
+    return { id, token, userId: me.user.id };
   }
   const tokenFor = async (...args: Parameters<typeof mint>) =>
     world.token((await mint(...args)).token);
@@ -57,62 +59,37 @@ async function setup(options?: Parameters<typeof createWorld>[1]) {
   return { world, home, hl, di, hlItem, diItem, item, mint, tokenFor };
 }
 
-describe("managing tokens", () => {
-  it.each(["owner removal", "self-removal"])(
-    "revokes only this membership's tokens across rejoining after %s",
-    async (action) => {
-      const { world, home, mint, hl } = await setup();
-      const old = await mint(world.editor, ["structure:read"], [hl.id]);
-      const otherMember = await mint(world.viewer, ["structure:read"]);
-      const other = base(world.other);
-      async function join(path: string) {
-        const invite = await json<{ url: string }>(
-          await world.owner.post(`${path}/invitations`, { role: "editor" }),
-        );
-        expect(
-          (await world.editor.post(`/invitations/${invite.url.split("/").pop()}/accept`)).status,
-        ).toBe(200);
-      }
-      await join(other);
-      const second = await json<Created>(
-        await world.editor.post(`${other}/api-tokens`, {
-          name: "Other",
-          claims: ["structure:read"],
-          areaIds: null,
-          expiresInDays: null,
-        }),
-      );
-      const read = async (token: Created, path = home) =>
-        (await world.token(token.token).get(`${path}/areas`)).status;
-      expect(await read(old)).toBe(200);
-      const actor = action === "owner removal" ? world.owner : world.editor;
-      expect((await actor.delete(`${home}/members/${old.userId}`)).status).toBe(204);
-      expect(await json(await world.owner.get(`${home}/api-tokens`))).toContainEqual(
-        expect.objectContaining({ id: old.id, revokedAt: expect.any(String) }),
-      );
-      await join(home);
-      expect(await read(old)).toBe(401);
-      expect(await read(second, other)).toBe(200);
-      expect(await read(otherMember)).toBe(200);
-    },
-  );
+interface Listed {
+  id: string;
+  name: string;
+  expiresAt: string | null;
+  revokedAt: string | null;
+  lifetimeDays: number | null;
+  lastUsedAt: string | null;
+  grants: {
+    workspaceId: string;
+    workspaceName: string;
+    claims: string[];
+    areaIds: string[] | null;
+    limited: string[];
+  }[];
+}
+const mine = async (who: TestClient) => json<Listed[]>(await who.get("/account/api-tokens"));
 
+describe("managing tokens", () => {
   it("shows the secret once and stores only a hash", async () => {
-    const { world, home, mint } = await setup();
+    const { world, mint } = await setup();
     const created = await mint(world.editor, ["work_items:read"]);
     expect(created.token).toMatch(/^lrt_[A-Za-z0-9_-]{43}$/);
 
-    const list = await json<Record<string, unknown>[]>(
-      await world.editor.get(`${home}/api-tokens`),
-    );
+    const list = await mine(world.editor);
     expect(list).toHaveLength(1);
     expect(JSON.stringify(list)).not.toContain(created.token);
     expect(list[0]).toMatchObject({
       name: "Automation",
-      claims: ["work_items:read"],
-      areaIds: null,
       lastUsedAt: null,
       revokedAt: null,
+      grants: [{ workspaceName: "Home", claims: ["work_items:read"], areaIds: null, limited: [] }],
     });
 
     const stored = await database.client.query<{ token_hash: string; prefix: string }>(
@@ -122,40 +99,65 @@ describe("managing tokens", () => {
     expect(created.token.startsWith(stored.rows[0]?.prefix ?? "?")).toBe(true);
   });
 
-  it("lets members see only their own tokens, owners all of them", async () => {
+  it("shows and revokes only the account's own tokens, owners' too", async () => {
     const { world, home, mint } = await setup();
-    await mint(world.editor, ["work_items:read"]);
+    const own = await mint(world.editor, ["work_items:read"]);
     await mint(world.viewer, ["work_items:read"]);
-    const names = async (who: TestClient) =>
-      (await json<unknown[]>(await who.get(`${home}/api-tokens`))).length;
-    expect(await names(world.editor)).toBe(1);
-    expect(await names(world.viewer)).toBe(1);
-    expect(await names(world.owner)).toBe(2);
+    for (const who of [world.editor, world.viewer]) expect(await mine(who)).toHaveLength(1);
+    expect(await mine(world.owner)).toEqual([]);
+    for (const who of [world.owner, world.viewer]) {
+      expect((await who.delete(`/account/api-tokens/${own.id}`)).status).toBe(404);
+      expect(
+        (await who.post(`/account/api-tokens/${own.id}/renew`, { expiresInDays: 1 })).status,
+      ).toBe(404);
+      expect(
+        (
+          await who.put(`/account/api-tokens/${own.id}/grants/${home.split("/")[2]}`, {
+            claims: ["work_items:read"],
+            areaIds: null,
+          })
+        ).status,
+      ).toBe(404);
+    }
+    const client = world.token(own.token);
+    expect((await client.get(`${home}/work-items?q=x`)).status).toBe(200);
+    expect((await world.editor.delete(`/account/api-tokens/${own.id}`)).status).toBe(204);
+    expect((await client.get(`${home}/work-items?q=x`)).status).toBe(401);
+    // Revoking is final.
+    expect((await world.editor.delete(`/account/api-tokens/${own.id}`)).status).toBe(404);
+    expect(
+      (await world.editor.post(`/account/api-tokens/${own.id}/renew`, { expiresInDays: 1 })).status,
+    ).toBe(404);
   });
 
-  it("revokes at once, and only your own (owners any)", async () => {
-    const { world, home, mint, tokenFor } = await setup();
-    const mine = await mint(world.editor, ["work_items:read"]);
-    const client = world.token(mine.token);
-    expect((await client.get(`${home}/areas`)).status).toBe(403);
-    expect((await client.get(`${home}/work-items?q=x`)).status).toBe(200);
+  it("renews the secret, also after expiry, keeping name and grants", async () => {
+    const { world, home, hl, mint } = await setup();
+    const old = await mint(world.editor, ["work_items:read"], [hl.id], { expiresInDays: 30 });
+    await database.client.query("update api_tokens set expires_at = now() - interval '1 second'");
+    const before = await mine(world.editor);
+    const renewed = await json<{ token: string }>(
+      await world.editor.post(`/account/api-tokens/${old.id}/renew`, { expiresInDays: 90 }),
+    );
+    const get = (secret: string) => world.token(secret).get(`${home}/work-items?q=x`);
+    expect((await get(old.token)).status).toBe(401);
+    expect((await get(renewed.token)).status).toBe(200);
+    const [after] = await mine(world.editor);
+    expect(after).toMatchObject({ id: old.id, name: "Automation", lifetimeDays: 90 });
+    expect(after?.grants).toEqual([{ ...before[0]?.grants[0], lastUsedAt: expect.any(String) }]);
+    expect(new Date(after?.expiresAt ?? 0).getTime()).toBeGreaterThan(Date.now());
 
-    expect((await world.viewer.delete(`${home}/api-tokens/${mine.id}`)).status).toBe(404);
-    expect((await world.editor.delete(`${home}/api-tokens/${mine.id}`)).status).toBe(204);
-    expect((await client.get(`${home}/work-items?q=x`)).status).toBe(401);
-    expect((await world.editor.delete(`${home}/api-tokens/${mine.id}`)).status).toBe(404);
-
-    const theirs = await tokenFor(world.viewer, ["work_items:read"]);
-    const list = await json<{ id: string }[]>(await world.owner.get(`${home}/api-tokens`));
-    const second = list.find((t) => t.id !== mine.id) as { id: string };
-    expect((await world.owner.delete(`${home}/api-tokens/${second.id}`)).status).toBe(204);
-    expect((await theirs.get(`${home}/work-items?q=x`)).status).toBe(401);
+    // The old secret stops at once, also while it was still valid.
+    const again = await json<{ token: string }>(
+      await world.editor.post(`/account/api-tokens/${old.id}/renew`, { expiresInDays: null }),
+    );
+    expect((await get(renewed.token)).status).toBe(401);
+    expect((await get(again.token)).status).toBe(200);
   });
 
   it("never gives a token more than its member's role", async () => {
     const { world, home } = await setup();
     const tooMuch = (who: TestClient, claims: ApiClaim[]) =>
-      who.post(`${home}/api-tokens`, { name: "x", claims, areaIds: null, expiresInDays: null });
+      createToken(who, home, { name: "x", claims, areaIds: null, expiresInDays: null });
     expect((await tooMuch(world.viewer, ["work_items:write"])).status).toBe(403);
     expect((await tooMuch(world.viewer, ["config:read", "structure:read"])).status).toBe(201);
     expect((await tooMuch(world.editor, ["config:write"])).status).toBe(403);
@@ -165,37 +167,66 @@ describe("managing tokens", () => {
 
   it("validates the request and the areas", async () => {
     const { world, home, hl } = await setup();
-    const post = (body: Record<string, unknown>) =>
-      world.owner.post(`${home}/api-tokens`, {
+    const workspaceId = home.split("/")[2];
+    const post = (grant: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
+      world.owner.post("/account/api-tokens", {
         name: "x",
-        claims: ["work_items:read"],
-        areaIds: null,
+        grants: [{ workspaceId, claims: ["work_items:read"], areaIds: null, ...grant }],
         expiresInDays: null,
-        ...body,
+        ...extra,
       });
-    expect((await post({ name: " " })).status).toBe(400);
+    expect((await post({}, { name: " " })).status).toBe(400);
     expect((await post({ claims: [] })).status).toBe(400);
     expect((await post({ claims: ["everything"] })).status).toBe(400);
     expect((await post({ areaIds: [] })).status).toBe(400);
-    expect((await post({ expiresInDays: 0 })).status).toBe(400);
+    expect((await post({}, { expiresInDays: 0 })).status).toBe(400);
+    expect((await post({}, { grants: [] })).status).toBe(400);
+    const grant = { workspaceId, claims: ["work_items:read"], areaIds: null };
+    expect((await post({}, { grants: [grant, grant] })).status).toBe(400);
     expect((await post({ areaIds: ["00000000-0000-4000-8000-000000000000"] })).status).toBe(400);
     expect((await post({ areaIds: [hl.id] })).status).toBe(201);
-  });
-
-  it("can't be used to manage tokens or reach other workspace routes", async () => {
-    const { world, home, tokenFor } = await setup();
-    const client = await tokenFor(world.owner, ALL);
-    expect((await client.get(`${home}/api-tokens`)).status).toBe(403);
+    // An area of one workspace can't be put into the grant of another.
+    expect((await post({ workspaceId: world.other, areaIds: [hl.id] })).status).toBe(400);
+    // A workspace the account doesn't belong to is like one that doesn't exist.
     expect(
       (
-        await client.post(`${home}/api-tokens`, {
+        await world.outsider.post("/account/api-tokens", {
           name: "x",
-          claims: ["work_items:read"],
-          areaIds: null,
+          grants: [grant],
           expiresInDays: null,
         })
       ).status,
-    ).toBe(403);
+    ).toBe(404);
+  });
+
+  it("can't be used to manage tokens or reach other workspace routes", async () => {
+    const { world, home, tokenFor, mint } = await setup();
+    const other = await mint(world.owner, ALL);
+    const client = await tokenFor(world.owner, ALL);
+    const workspaceId = home.split("/")[2];
+    expect((await client.get(`${home}/api-tokens`)).status).toBe(403);
+    expect((await client.put(`${home}/api-tokens/ceiling`, { claims: ALL })).status).toBe(403);
+    expect((await client.delete(`${home}/api-tokens/${other.id}`)).status).toBe(403);
+    // The account's token routes take a session cookie only.
+    expect((await client.get("/account/api-tokens")).status).toBe(404);
+    for (const [method, path] of [
+      ["GET", "/api/account/api-tokens"],
+      ["POST", "/api/account/api-tokens"],
+      ["PUT", `/api/account/api-tokens/${other.id}/grants/${workspaceId}`],
+      ["POST", `/api/account/api-tokens/${other.id}/renew`],
+      ["DELETE", `/api/account/api-tokens/${other.id}`],
+    ] as const) {
+      const res = await world.app.request(path, {
+        method,
+        headers: {
+          authorization: `Bearer ${other.token}`,
+          "content-type": "application/json",
+          origin: APP_URL,
+        },
+        ...(method !== "GET" && { body: "{}" }),
+      });
+      expect(res.status, `${method} ${path}`).toBe(401);
+    }
     // Listing the members is open to tokens (work_items:read); managing them is not.
     expect((await client.get(`${home}/members`)).status).toBe(200);
     expect(
@@ -203,7 +234,6 @@ describe("managing tokens", () => {
     ).toBe(403);
     expect((await client.get(`${home}/invitations`)).status).toBe(403);
     expect((await client.get(home)).status).toBe(403);
-    expect((await client.get("/workspaces")).status).toBe(401);
     expect((await client.post("/workspaces", { name: "New" })).status).toBe(401);
   });
 });
@@ -235,7 +265,9 @@ describe("authenticating a token", () => {
     await database.client.query("delete from workspace_members where user_id = $1", [
       id("editor@example.com"),
     ]);
-    expect((await get(editor.token)).status).toBe(401);
+    // The token stays, but reaches nothing (ADR 0117).
+    expect((await get(editor.token)).status).toBe(404);
+    expect(await json(await world.token(editor.token).get("/workspaces"))).toEqual([]);
 
     await database.client.query("update users set disabled_at = now() where id = $1", [
       id("viewer@example.com"),
@@ -260,13 +292,11 @@ describe("authenticating a token", () => {
     const { world, home, mint } = await setup();
     const created = await mint(world.editor, ["work_items:read"]);
     await world.token(created.token).get(`${home}/work-items?q=x`);
-    const [row] = await json<{ lastUsedAt: string | null }[]>(
-      await world.editor.get(`${home}/api-tokens`),
-    );
+    const [row] = await mine(world.editor);
     expect(row?.lastUsedAt).not.toBeNull();
   });
 
-  it("only works in its own workspace", async () => {
+  it("only reaches the workspaces it has a grant for", async () => {
     const { world, mint } = await setup();
     const created = await mint(world.owner, ALL);
     const res = await world.token(created.token).get(`${base(world.other)}/areas`);
@@ -787,7 +817,9 @@ describe("the API description", () => {
       // Exempt: the description (public) and the MCP endpoint (which authenticates the token
       // itself and calls the routes above with it, ADR 0106; mcp/routes.test.ts covers it).
       if (declared.has(key) || seen.has(key)) continue;
-      if (route.path === "/v1/openapi.json" || route.path === "/v1/mcp") continue;
+      if (route.path === "/v1/openapi.json" || route.path.startsWith("/v1/mcp")) continue;
+      // Any token may list the workspaces it has a grant for (ADR 0117).
+      if (key === "GET /workspaces") continue;
       seen.add(key);
       const path = route.path
         .slice(3)
@@ -799,4 +831,183 @@ describe("the API description", () => {
     }
     expect(checked).toBeGreaterThan(8);
   });
+});
+
+describe("several workspaces (ADR 0117)", () => {
+  async function two() {
+    const s = await setup();
+    const { world, home, hl, di } = s;
+    const other = base(world.other);
+    const otherArea = await json<{ id: string }>(
+      await world.owner.post(`${other}/areas`, { name: "Office", key: "OF" }),
+    );
+    await world.owner.post(`${other}/work-items`, { areaId: otherArea.id, title: "In Office" });
+    const created = await json<Created>(
+      await world.owner.post("/account/api-tokens", {
+        name: "Claude",
+        grants: [
+          {
+            workspaceId: world.home,
+            claims: ["work_items:read", "work_items:write"],
+            areaIds: [hl.id],
+          },
+          { workspaceId: world.other, claims: ["work_items:read"], areaIds: null },
+        ],
+        expiresInDays: 90,
+      }),
+    );
+    const client = world.token(created.token);
+    const ceiling = (path: string, claims: ApiClaim[]) =>
+      world.owner.put(`${path}/api-tokens/ceiling`, { claims });
+    return { ...s, other, otherArea, created, client, ceiling, home, hl, di };
+  }
+
+  it("works in each workspace with that grant's claims and areas", async () => {
+    const { client, home, other, hl, di, otherArea } = await two();
+    const create = (path: string, areaId: string) =>
+      client.post(`${path}/work-items`, { areaId, title: "New" });
+    expect((await create(home, hl.id)).status).toBe(201);
+    expect((await create(home, di.id)).status).toBe(400);
+    const refused = await create(other, otherArea.id);
+    expect(refused.status).toBe(403);
+    expect(await json(refused)).toEqual({ error: "missing_claim", claim: "work_items:write" });
+    expect((await client.get(`${other}/work-items?q=In`)).status).toBe(200);
+    const listed = await json<{ name: string; claims: string[]; areaIds: string[] | null }[]>(
+      await client.get("/workspaces"),
+    );
+    expect(listed).toMatchObject([
+      { name: "Home", claims: ["work_items:read", "work_items:write"], areaIds: [hl.id] },
+      { name: "Other", claims: ["work_items:read"], areaIds: null },
+    ]);
+  });
+
+  it("answers 404 for a workspace without a grant, like for an unknown one", async () => {
+    const { world, home, other, tokenFor } = await two();
+    const client = await tokenFor(world.owner, ALL);
+    expect((await client.get(`${home}/areas`)).status).toBe(200);
+    const without = await client.get(`${other}/areas`);
+    const unknown = await client.get(`${base("00000000-0000-4000-8000-000000000000")}/areas`);
+    expect(without.status).toBe(404);
+    expect(unknown.status).toBe(404);
+    expect(await json(without)).toEqual(await json(unknown));
+  });
+
+  it("applies a lowered ceiling to the next request and restores it when raised", async () => {
+    const { world, client, home, other, hl, ceiling } = await two();
+    const create = () => client.post(`${home}/work-items`, { areaId: hl.id, title: "x" });
+    expect((await create()).status).toBe(201);
+    expect((await ceiling(home, ["work_items:read"])).status).toBe(204);
+    const refused = await create();
+    expect(refused.status).toBe(403);
+    expect(await json(refused)).toMatchObject({
+      error: "claim_not_allowed",
+      claim: "work_items:write",
+    });
+    expect((await client.get(`${home}/work-items?q=x`)).status).toBe(200);
+    // Stored, and shown as limited.
+    const [token] = await mine(world.owner);
+    expect(token?.grants[0]).toMatchObject({
+      claims: ["work_items:read", "work_items:write"],
+      limited: ["work_items:write"],
+    });
+    expect((await ceiling(home, [])).status).toBe(204);
+    expect((await client.get(`${home}/work-items?q=x`)).status).toBe(403);
+    expect((await client.get(`${other}/work-items?q=x`)).status).toBe(200);
+    expect((await ceiling(home, ALL)).status).toBe(204);
+    expect((await create()).status).toBe(201);
+  });
+
+  it("refuses a new or changed grant above the ceiling, owners' own too", async () => {
+    const { world, home, created, ceiling } = await two();
+    await ceiling(home, ["work_items:read"]);
+    const workspaceId = home.split("/")[2];
+    const change = (claims: ApiClaim[]) =>
+      world.owner.put(`/account/api-tokens/${created.id}/grants/${workspaceId}`, {
+        claims,
+        areaIds: null,
+      });
+    const refused = await change(["work_items:read", "work_items:write"]);
+    expect(refused.status).toBe(403);
+    expect(await json(refused)).toMatchObject({
+      error: "claim_not_allowed",
+      claim: "work_items:write",
+    });
+    expect((await change(["work_items:read"])).status).toBe(204);
+  });
+
+  it("lets only owners set the ceiling; every member reads it", async () => {
+    const { world, home } = await two();
+    for (const who of [world.editor, world.viewer]) {
+      expect((await who.put(`${home}/api-tokens/ceiling`, { claims: [] })).status).toBe(403);
+      const seen = await json<{ ceiling: string[]; grants: unknown[] }>(
+        await who.get(`${home}/api-tokens`),
+      );
+      expect(seen).toEqual({ ceiling: ALL, grants: [] });
+    }
+    expect((await world.outsider.get(`${home}/api-tokens`)).status).toBe(404);
+  });
+
+  it("shows and lets owners remove only this workspace's grants", async () => {
+    const { world, client, home, other, created, hl } = await two();
+    const seen = await json<{ grants: Record<string, unknown>[] }>(
+      await world.owner.get(`${home}/api-tokens`),
+    );
+    expect(Object.keys(seen.grants[0] ?? {}).sort()).toEqual([
+      "areaIds",
+      "claims",
+      "lastUsedAt",
+      "limited",
+      "name",
+      "tokenId",
+      "userId",
+      "userName",
+    ]);
+    expect(seen.grants).toMatchObject([{ name: "Claude", areaIds: [hl.id] }]);
+    expect(JSON.stringify(seen)).not.toContain(world.other);
+
+    expect((await world.owner.delete(`${home}/api-tokens/${created.id}`)).status).toBe(204);
+    expect((await client.get(`${home}/work-items?q=x`)).status).toBe(404);
+    expect((await client.get(`${other}/work-items?q=x`)).status).toBe(200);
+    expect((await world.owner.delete(`${home}/api-tokens/${created.id}`)).status).toBe(404);
+    // The member can add it again.
+    const again = await world.owner.put(
+      `/account/api-tokens/${created.id}/grants/${home.split("/")[2]}`,
+      { claims: ["work_items:read"], areaIds: null },
+    );
+    expect(again.status).toBe(204);
+    expect((await client.get(`${home}/work-items?q=x`)).status).toBe(200);
+  });
+
+  it.each(["owner removal", "self-removal"])(
+    "deletes only that workspace's grant on %s, also after rejoining",
+    async (action) => {
+      const { world, home, other, hl, mint } = await two();
+      const old = await mint(world.editor, ["structure:read"], [hl.id]);
+      const colleague = await mint(world.viewer, ["structure:read"]);
+      async function join(path: string) {
+        const invite = await json<{ url: string }>(
+          await world.owner.post(`${path}/invitations`, { role: "editor" }),
+        );
+        expect(
+          (await world.editor.post(`/invitations/${invite.url.split("/").pop()}/accept`)).status,
+        ).toBe(200);
+      }
+      await join(other);
+      await world.editor.put(`/account/api-tokens/${old.id}/grants/${world.other}`, {
+        claims: ["structure:read"],
+        areaIds: null,
+      });
+      const read = async (token: Created, path = home) =>
+        (await world.token(token.token).get(`${path}/areas`)).status;
+      expect(await read(old)).toBe(200);
+      const actor = action === "owner removal" ? world.owner : world.editor;
+      expect((await actor.delete(`${home}/members/${old.userId}`)).status).toBe(204);
+      expect(await read(old)).toBe(404);
+      expect(await read(old, other)).toBe(200);
+      await join(home);
+      expect(await read(old)).toBe(404);
+      expect((await mine(world.editor))[0]?.grants.map((g) => g.workspaceName)).toEqual(["Other"]);
+      expect(await read(colleague)).toBe(200);
+    },
+  );
 });

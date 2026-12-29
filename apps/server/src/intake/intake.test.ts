@@ -8,7 +8,7 @@ import { activityEntries, intakeSubmissions, intakes, jobs, workItems } from "..
 import { JobWorker } from "../jobs/worker.ts";
 import { SecretBox } from "../lib/secret-box.ts";
 import { createTestDatabase, TestClient } from "../test/harness.ts";
-import { createWorld, json } from "../test/world.ts";
+import { createToken, createWorld, json } from "../test/world.ts";
 import { INTAKE_JOB, intakeJobHandler } from "./processing.ts";
 
 let database: Awaited<ReturnType<typeof createTestDatabase>>;
@@ -116,7 +116,7 @@ describe("managing intakes", () => {
   it("is not reachable with an API token", async () => {
     const { world, home } = await setup();
     const minted = await json<{ token: string }>(
-      await world.owner.post(`${home}/api-tokens`, {
+      await createToken(world.owner, home, {
         name: "t",
         claims: ["work_items:read", "work_items:write", "work_items:delete", "structure:read"],
         areaIds: null,
@@ -511,7 +511,7 @@ describe("processing", () => {
       { name: "Max", email: "max@example.com" },
     );
     const minted = await json<{ token: string }>(
-      await world.owner.post(`${home}/api-tokens`, {
+      await createToken(world.owner, home, {
         name: "Automation",
         claims: ["work_items:read"],
         areaIds: null,

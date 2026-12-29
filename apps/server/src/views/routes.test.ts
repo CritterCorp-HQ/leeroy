@@ -1,7 +1,7 @@
 import { DEFAULT_DISPLAY } from "@leeroy/core";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createTestDatabase, TestClient } from "../test/harness.ts";
-import { createWorld, json } from "../test/world.ts";
+import { createToken, createWorld, json } from "../test/world.ts";
 
 let database: Awaited<ReturnType<typeof createTestDatabase>>;
 beforeAll(async () => {
@@ -128,7 +128,7 @@ describe("filtering work items", () => {
     await item(hl.id, "In scope");
     await item(ha.id, "Out of scope");
     const created = await json<{ token: string }>(
-      await world.owner.post(`${home}/api-tokens`, {
+      await createToken(world.owner, home, {
         name: "Bot",
         claims: ["work_items:read"],
         areaIds: [hl.id],
@@ -246,7 +246,7 @@ describe("saved views", () => {
       world.token(
         (
           await json<{ token: string }>(
-            await world.owner.post(`${home}/api-tokens`, {
+            await createToken(world.owner, home, {
               name: "Bot",
               claims,
               areaIds,

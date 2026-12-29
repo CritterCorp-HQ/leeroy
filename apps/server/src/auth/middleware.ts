@@ -10,6 +10,8 @@
  *   the route, checks the user's `workspace_members.role` against a minimum (`viewer` < `editor` <
  *   `owner`) and sets `workspace` and `role`. A workspace the user is no member of answers **404**, the
  *   same as one that doesn't exist, so ids can't be probed; a member with too low a role gets 403.
+ *   An API token additionally needs a grant for the workspace (404 without), and the claim must be
+ *   in the grant and within the workspace's ceiling (ADR 0117).
  *
  * Every route that touches workspace data must go through `requireWorkspaceRole`:
  *
@@ -30,7 +32,14 @@ import { workspaceMembers, workspaces } from "../db/schema.ts";
 import { bearerToken, claimsBearer } from "../lib/bearer.ts";
 import type { Auth } from "./auth.ts";
 import { discardIfDead } from "./sessions.ts";
-import { type ResolvedToken, resolveToken, type TokenRateLimiter } from "./tokens.ts";
+import {
+  claimRefusal,
+  type ResolvedGrant,
+  type ResolvedToken,
+  resolveGrant,
+  resolveToken,
+  type TokenRateLimiter,
+} from "./tokens.ts";
 
 export type MemberRole = "owner" | "editor" | "viewer";
 export type InstanceRole = "owner" | "member";
@@ -68,6 +77,8 @@ export interface WorkspaceEnv {
     role: MemberRole;
     /** The areas the request may reach; `null` is the whole workspace (always for a session). */
     areaScope: AreaScope;
+    /** The token's grant for this workspace; unset for a session. */
+    tokenGrant: ResolvedGrant | undefined;
   };
 }
 
@@ -176,7 +187,7 @@ export function authMiddleware({
 
   /**
    * Use after {@link requireUser}. `api` says what an API token needs here (see {@link ApiAccess});
-   * this is the one place where a token's workspace, claims and scope are checked.
+   * this is the one place where a token's grant, the ceiling, claims and scope are checked.
    */
   function requireWorkspaceRole(minimum: MemberRole, api?: ApiAccess, param = "workspaceId") {
     const middleware = createMiddleware<ApiEnv & WorkspaceEnv>(async (c, next) => {
@@ -184,36 +195,45 @@ export function authMiddleware({
       if (!workspaceId || !uuid.test(workspaceId))
         return c.json({ error: "not_found" as const }, 404);
       const token = c.get("token");
-      if (token && token.workspaceId !== workspaceId.toLowerCase())
-        return c.json({ error: "not_found" as const }, 404);
-      const [row] = await db
-        .select({
-          id: workspaces.id,
-          name: workspaces.name,
-          role: workspaceMembers.role,
-        })
-        .from(workspaceMembers)
-        .innerJoin(workspaces, eq(workspaces.id, workspaceMembers.workspaceId))
-        .where(
-          and(
-            eq(workspaceMembers.workspaceId, workspaceId),
-            eq(workspaceMembers.userId, c.get("user").id),
-          ),
-        );
-      if (!row) return c.json({ error: "not_found" as const }, 404);
+      let grant: ResolvedGrant | undefined;
+      let workspace: { id: string; name: string };
+      let role: MemberRole;
       if (token) {
+        const found = await resolveGrant(db, token.id, workspaceId);
+        if (!found) return c.json({ error: "not_found" as const }, 404);
         if (!api) return c.json({ error: "forbidden" as const }, 403);
         const { claim, wholeWorkspace } =
           typeof api === "string" ? { claim: api, wholeWorkspace: false } : api;
-        if (!token.claims.has(claim))
-          return c.json({ error: "missing_claim" as const, claim }, 403);
-        if (wholeWorkspace && token.scope !== null)
+        const refused = claimRefusal(found, claim);
+        if (refused) return c.json(refused, 403);
+        if (wholeWorkspace && found.scope !== null)
           return c.json({ error: "scope_too_narrow" as const }, 403);
+        grant = found;
+        ({ workspace, role } = found);
+      } else {
+        const [row] = await db
+          .select({
+            id: workspaces.id,
+            name: workspaces.name,
+            role: workspaceMembers.role,
+          })
+          .from(workspaceMembers)
+          .innerJoin(workspaces, eq(workspaces.id, workspaceMembers.workspaceId))
+          .where(
+            and(
+              eq(workspaceMembers.workspaceId, workspaceId),
+              eq(workspaceMembers.userId, c.get("user").id),
+            ),
+          );
+        if (!row) return c.json({ error: "not_found" as const }, 404);
+        workspace = { id: row.id, name: row.name };
+        role = row.role;
       }
-      if (!hasRole(row.role, minimum)) return c.json({ error: "forbidden" as const }, 403);
-      c.set("workspace", { id: row.id, name: row.name });
-      c.set("role", row.role);
-      c.set("areaScope", token ? token.scope : null);
+      if (!hasRole(role, minimum)) return c.json({ error: "forbidden" as const }, 403);
+      c.set("workspace", workspace);
+      c.set("role", role);
+      c.set("areaScope", grant ? grant.scope : null);
+      c.set("tokenGrant", grant);
       await next();
     });
     // Lets the API description list exactly what the routes declare (openapi.ts).

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createTestDatabase } from "../test/harness.ts";
-import { createWorld, json } from "../test/world.ts";
+import { createToken, createWorld, json } from "../test/world.ts";
 import { systemActor } from "./actor.ts";
 import { recordSystemComment } from "./record.ts";
 
@@ -51,7 +51,7 @@ async function setup() {
     world.token(
       (
         await json<{ token: string }>(
-          await world.owner.post(`${home}/api-tokens`, {
+          await createToken(world.owner, home, {
             name: "t",
             claims,
             areaIds,

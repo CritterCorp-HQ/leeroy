@@ -1,7 +1,7 @@
 import { API_CLAIMS } from "@leeroy/core";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createTestDatabase } from "../test/harness.ts";
-import { createWorld, json } from "../test/world.ts";
+import { createToken, createWorld, json } from "../test/world.ts";
 
 let database: Awaited<ReturnType<typeof createTestDatabase>>;
 beforeAll(async () => {
@@ -55,7 +55,7 @@ async function setup() {
   const list = async (query: string) =>
     (await json<Item[]>(await world.owner.get(`${home}/work-items?${query}`))).map((i) => i.id);
   const mint = async (claims: string[], areaIds: string[] | null = null) => {
-    const res = await world.owner.post(`${home}/api-tokens`, {
+    const res = await createToken(world.owner, home, {
       name: "t",
       claims,
       areaIds,

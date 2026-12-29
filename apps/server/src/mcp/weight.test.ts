@@ -1,7 +1,7 @@
 import { API_CLAIMS, type ApiClaim } from "@leeroy/core";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createTestDatabase, type TestClient } from "../test/harness.ts";
-import { createWorld, json } from "../test/world.ts";
+import { createToken, createWorld, json } from "../test/world.ts";
 
 let database: Awaited<ReturnType<typeof createTestDatabase>>;
 beforeAll(async () => {
@@ -40,7 +40,7 @@ async function setup(options?: Parameters<typeof createWorld>[1]) {
   const diItem = await post<{ id: string }>("/work-items", { areaId: di.id, title: "In Dienste" });
 
   async function mint(who: TestClient, claims: ApiClaim[], areaIds: string[] | null = null) {
-    const res = await who.post(`${home}/api-tokens`, {
+    const res = await createToken(who, home, {
       name: "AI",
       claims,
       areaIds,

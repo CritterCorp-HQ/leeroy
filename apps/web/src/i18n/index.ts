@@ -64,6 +64,7 @@ i18next.use(initReactI18next).init({
   supportedLngs: LANGUAGES,
   interpolation: { escapeValue: false }, // React escapes
   initAsync: false, // resources are bundled: ready synchronously
+  nsSeparator: false, // one namespace; claim keys contain a colon (`work_items:read`)
 });
 
 document.documentElement.lang = i18next.language;

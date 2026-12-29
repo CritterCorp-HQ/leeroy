@@ -18,6 +18,7 @@ import {
   IconBuildingCommunity,
   IconCheck,
   IconChevronRight,
+  IconKey,
   IconLayoutList,
   IconLogout,
   IconPlus,
@@ -40,6 +41,7 @@ import {
 } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
+import { AccountTokensPage } from "./account/api-tokens.tsx";
 import { Footer } from "./footer.tsx";
 import { LanguageMenu, LanguageSubMenu } from "./language-menu.tsx";
 import { MilestonePage } from "./milestones/milestone-page.tsx";
@@ -294,6 +296,13 @@ function AppLayout() {
                     leftSection={<IconShieldLock size={14} />}
                   >
                     {t("shell.account")}
+                  </Menu.Item>
+                  <Menu.Item
+                    component={Link}
+                    to="/account/api-tokens"
+                    leftSection={<IconKey size={14} />}
+                  >
+                    {t("shell.apiTokens")}
                   </Menu.Item>
                   {isOwner && !singlePerson && (
                     <Menu.Item
@@ -610,6 +619,12 @@ const accountSettingsRoute = createRoute({
   component: AccountPage,
 });
 
+const accountTokensRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/account/api-tokens",
+  component: AccountTokensPage,
+});
+
 const systemRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/admin/system",
@@ -660,6 +675,7 @@ export const router = createRouter({
         workspaceSettingsRoute,
       ]),
       accountSettingsRoute,
+      accountTokensRoute,
       systemRoute,
       usersRoute,
     ]),

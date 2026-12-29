@@ -16,6 +16,7 @@ import { type AnyColumn, and, desc, eq, inArray, lt, or } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { type ApiEnv, type authMiddleware, canSeeAccountPicture } from "../auth/middleware.ts";
+import { claimRefusal } from "../auth/tokens.ts";
 import type { Database } from "../db/client.ts";
 import { activityEntries, areas, comments, users, workItems } from "../db/schema.ts";
 import { revalidate } from "../lib/revalidate.ts";
@@ -480,9 +481,11 @@ export function activityRoutes({
         const own = comment.userId === c.get("user").id && comment.messageKey === null;
         if (!own) {
           // Others' and system comments: owners only, through a token only with its own claim.
-          const token = c.get("token");
-          if (c.get("role") !== "owner" || (token && !token.claims.has("work_items:delete")))
-            return c.json(notYours, 403);
+          const grant = c.get("tokenGrant");
+          const refused = grant && claimRefusal(grant, "work_items:delete");
+          if (refused?.error === "claim_not_allowed" && c.get("role") === "owner")
+            return c.json(refused, 403);
+          if (c.get("role") !== "owner" || refused) return c.json(notYours, 403);
         }
         // An archived area is read-only; only owners can still delete.
         if (found.areaArchivedAt && c.get("role") !== "owner") return c.json(areaArchived, 409);

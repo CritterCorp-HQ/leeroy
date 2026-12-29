@@ -148,6 +148,20 @@
       "when": 1798067767671,
       "tag": "0020_project_displays",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1798538553297,
+      "tag": "0021_api_token_grants",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1798538553841,
+      "tag": "0022_api_tokens_per_account",
+      "breakpoints": true
     }
   ]
 }

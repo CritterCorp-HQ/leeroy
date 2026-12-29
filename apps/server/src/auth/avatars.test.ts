@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { createTestDatabase, TestClient } from "../test/harness.ts";
-import { createWorld, json } from "../test/world.ts";
+import { createToken, createWorld, json } from "../test/world.ts";
 
 let database: Awaited<ReturnType<typeof createTestDatabase>>;
 beforeAll(async () => {
@@ -55,7 +55,7 @@ it("serves current pictures to self and shared workspace sessions with versioned
       expect.objectContaining({ userId: user.id, image }),
     );
   }
-  const minted = await editor.post(`/workspaces/${home}/api-tokens`, {
+  const minted = await createToken(editor, `/workspaces/${home}`, {
     name: "Automation",
     claims: ["work_items:read"],
     areaIds: null,

@@ -1,7 +1,7 @@
 import { API_CLAIMS, type ApiClaim } from "@leeroy/core";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createTestDatabase, type TestClient } from "../test/harness.ts";
-import { createWorld, json } from "../test/world.ts";
+import { createToken, createWorld, json } from "../test/world.ts";
 import { describeFailure } from "./client.ts";
 import { TOOLS } from "./tools.ts";
 
@@ -42,7 +42,7 @@ async function setup(options?: Parameters<typeof createWorld>[1]) {
   const diItem = await post<{ id: string }>("/work-items", { areaId: di.id, title: "In Dienste" });
 
   async function mint(who: TestClient, claims: ApiClaim[], areaIds: string[] | null = null) {
-    const res = await who.post(`${home}/api-tokens`, {
+    const res = await createToken(who, home, {
       name: "AI",
       claims,
       areaIds,
@@ -117,7 +117,7 @@ describe("the endpoint", () => {
     expect(body.result.instructions).toContain("list_structure");
     // No session needed: the next request is a fresh one.
     const list = await json<RpcResult>(await rpc(secret, "tools/list"));
-    expect(list.result?.tools).toHaveLength(TOOLS.length);
+    expect(list.result?.tools).toHaveLength(TOOLS.length + 1); // and list_workspaces
   });
 
   it("answers GET and other methods with 405", async () => {
@@ -152,7 +152,7 @@ describe("the endpoint", () => {
   });
 
   it("answers 401 with WWW-Authenticate without a live token, and never uses a session", async () => {
-    const { world, mint, rpc, home } = await setup();
+    const { world, mint, rpc } = await setup();
     for (const secret of [null, "not-a-token", `lrt_${"a".repeat(43)}`]) {
       const res = await rpc(secret, "tools/list");
       expect(res.status).toBe(401);
@@ -163,8 +163,8 @@ describe("the endpoint", () => {
     expect([401, 404]).toContain(cookie.status);
 
     const revoked = await mint(world.owner, ALL);
-    const list = await json<{ id: string }[]>(await world.owner.get(`${home}/api-tokens`));
-    await world.owner.delete(`${home}/api-tokens/${list[0]?.id}`);
+    const list = await json<{ id: string }[]>(await world.owner.get("/account/api-tokens"));
+    await world.owner.delete(`/account/api-tokens/${list[0]?.id}`);
     expect((await rpc(revoked, "tools/list")).status).toBe(401);
   });
 });
@@ -233,7 +233,7 @@ describe("claims", () => {
       ((await rpcJson(await mint(world.owner, claims), "tools/list")).result?.tools ?? [])
         .map((t) => t.name)
         .sort();
-    expect(await names(ALL)).toEqual(TOOLS.map((t) => t.name).sort());
+    expect(await names(ALL)).toEqual([...TOOLS.map((t) => t.name), "list_workspaces"].sort());
     expect(await names(["work_items:read"])).toEqual([
       "find_work_items",
       "get_activity",
@@ -241,17 +241,20 @@ describe("claims", () => {
       "list_comments",
       "list_labels",
       "list_members",
+      "list_workspaces",
     ]);
     expect(await names(["structure:read", "config:read"])).toEqual([
       "list_milestones",
       "list_structure",
       "list_types",
+      "list_workspaces",
     ]);
     expect(await names(["work_items:write"])).toEqual([
       "add_comment",
       "archive_work_item",
       "create_label",
       "create_work_item",
+      "list_workspaces",
       "remove_relation",
       "restore_work_item",
       "set_relation",
@@ -259,6 +262,7 @@ describe("claims", () => {
     ]);
     expect(await names(["work_items:delete", "structure:write"])).toEqual([
       "create_milestone",
+      "list_workspaces",
       "update_milestone",
     ]);
   });
@@ -822,5 +826,121 @@ describe("failures", () => {
     expect(text(409, { error: "cycle", message: "A and B are related." })).toBe(
       "cycle: A and B are related.",
     );
+  });
+});
+
+describe("several workspaces (ADR 0117)", () => {
+  async function two() {
+    const s = await setup();
+    const { world, hl } = s;
+    const other = base(world.other);
+    const office = await json<{ id: string }>(
+      await world.owner.post(`${other}/areas`, { name: "Office", key: "OF" }),
+    );
+    await world.owner.post(`${other}/work-items`, { areaId: office.id, title: "In Office" });
+    const { token } = await json<{ token: string }>(
+      await world.owner.post("/account/api-tokens", {
+        name: "AI",
+        grants: [
+          { workspaceId: world.home, claims: ["work_items:read"], areaIds: [hl.id] },
+          {
+            workspaceId: world.other,
+            claims: ["work_items:read", "work_items:write"],
+            areaIds: null,
+          },
+        ],
+        expiresInDays: null,
+      }),
+    );
+    return { ...s, token, other, office };
+  }
+  const titles = (result: ToolResult) => {
+    if (!result.ok) throw new Error(result.text);
+    return result.data.items.map((i: { title: string }) => i.title);
+  };
+
+  it("lists the workspaces and works in the named one", async () => {
+    const { world, token, callTool, mustCall } = await two();
+    expect(await mustCall(token, "list_workspaces")).toMatchObject({
+      workspaces: [
+        { name: "Home", claims: ["work_items:read"] },
+        { name: "Other", claims: ["work_items:read", "work_items:write"] },
+      ],
+    });
+    expect(titles(await callTool(token, "find_work_items", { workspace: "Home" }))).toEqual([
+      "In Homelab",
+    ]);
+    expect(titles(await callTool(token, "find_work_items", { workspace: world.other }))).toEqual([
+      "In Office",
+    ]);
+    // Claims are those of the workspace named.
+    expect(
+      await callTool(token, "create_work_item", { workspace: "Home", area: "HL", title: "x" }),
+    ).toMatchObject({ ok: false, text: expect.stringContaining("missing_claim") });
+  });
+
+  it("never guesses the workspace", async () => {
+    const { token, callTool } = await two();
+    for (const args of [{}, { workspace: "Nope" }]) {
+      const result = await callTool(token, "find_work_items", args);
+      expect(result).toMatchObject({ ok: false, text: expect.stringMatching(/Home.*Other/s) });
+    }
+  });
+
+  it("offers a workspace parameter on every other tool", async () => {
+    const { token, rpcJson } = await two();
+    const tools = (await rpcJson(token, "tools/list")).result?.tools as unknown as {
+      name: string;
+      inputSchema: { properties: Record<string, unknown>; required?: string[] };
+    }[];
+    for (const tool of tools) {
+      expect("workspace" in tool.inputSchema.properties, tool.name).toBe(
+        tool.name !== "list_workspaces",
+      );
+      expect(tool.inputSchema.required ?? []).not.toContain("workspace");
+    }
+  });
+
+  it("can fix the workspace in the address", async () => {
+    const { world, token } = await two();
+    const rpc = (path: string, name: string, args: Record<string, unknown> = {}) =>
+      world.app.request(`/api/v1/mcp/${path}`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+          authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/call",
+          params: { name, arguments: args },
+        }),
+      });
+    const text = async (res: Response) => (await json<RpcResult>(res)).result?.content?.[0]?.text;
+    expect(await text(await rpc(world.other, "find_work_items"))).toContain("In Office");
+    const listed = await text(await rpc(world.other, "list_workspaces"));
+    expect(listed).not.toContain(world.home);
+    const elsewhere = await text(
+      await rpc(world.other, "find_work_items", { workspace: world.home }),
+    );
+    expect(elsewhere).toContain("only reaches");
+    expect(elsewhere).not.toContain("In Homelab");
+    for (const path of ["00000000-0000-4000-8000-000000000000", "nope"]) {
+      expect((await rpc(path, "list_workspaces")).status).toBe(404);
+    }
+  });
+
+  it("says when the workspace doesn't allow a claim for tokens", async () => {
+    const { world, token, other, office, callTool } = await two();
+    await world.owner.put(`${other}/api-tokens/ceiling`, { claims: ["work_items:read"] });
+    expect(
+      await callTool(token, "create_work_item", {
+        workspace: "Other",
+        area: office.id,
+        title: "x",
+      }),
+    ).toMatchObject({ ok: false, text: expect.stringContaining("claim_not_allowed") });
   });
 });

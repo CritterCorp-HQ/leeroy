@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { aiConnections } from "../db/schema.ts";
 import { SecretBox } from "../lib/secret-box.ts";
 import { createTestDatabase } from "../test/harness.ts";
-import { createWorld, json } from "../test/world.ts";
+import { createToken, createWorld, json } from "../test/world.ts";
 import { createAiClient } from "./client.ts";
 
 let database: Awaited<ReturnType<typeof createTestDatabase>>;
@@ -87,7 +87,7 @@ describe("settings", () => {
   it("are not reachable with an API token", async () => {
     const { world, url } = await setup();
     const minted = await json<{ token: string }>(
-      await world.owner.post(`/workspaces/${world.home}/api-tokens`, {
+      await createToken(world.owner, `/workspaces/${world.home}`, {
         name: "t",
         claims: ["work_items:read", "work_items:write", "work_items:delete", "structure:read"],
         areaIds: null,

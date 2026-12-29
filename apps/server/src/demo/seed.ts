@@ -125,7 +125,7 @@ export async function seedDemo({
   }
 
   const main = await createWorkspace(owner, dataset.main, log);
-  await createWorkspace(owner, dataset.second, log);
+  const second = await createWorkspace(owner, dataset.second, log);
 
   const invite = await call<{ url: string }>(owner, "POST", `/workspaces/${main.id}/invitations`, {
     role: "editor",
@@ -161,8 +161,37 @@ export async function seedDemo({
   await call(owner, "POST", `/workspaces/${main.id}/invitations`, dataset.invitation);
   await seedActivity({ db, owner, partner, workspaceId: main.id, dataset });
   await seedIntake({ owner, workspaceId: main.id });
+  await seedTokens({ owner, mainId: main.id, secondId: second.id });
 
   return { workspaces: 2 };
+}
+
+/** API tokens (ADR 0117): one reaching both workspaces, limited by the second one's ceiling. */
+async function seedTokens({
+  owner,
+  mainId,
+  secondId,
+}: {
+  owner: ApiClient;
+  mainId: string;
+  secondId: string;
+}) {
+  const read = ["work_items:read", "structure:read", "config:read"];
+  const write = [...read, "work_items:write"];
+  await call(owner, "POST", "/account/api-tokens", {
+    name: "Claude Code",
+    expiresInDays: 90,
+    grants: [
+      { workspaceId: mainId, claims: write, areaIds: null },
+      { workspaceId: secondId, claims: write, areaIds: null },
+    ],
+  });
+  await call(owner, "POST", "/account/api-tokens", {
+    name: "Home Assistant",
+    expiresInDays: null,
+    grants: [{ workspaceId: mainId, claims: ["work_items:write"], areaIds: null }],
+  });
+  await call(owner, "PUT", `/workspaces/${secondId}/api-tokens/ceiling`, { claims: read });
 }
 
 interface Step {

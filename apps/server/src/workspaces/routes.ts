@@ -9,7 +9,7 @@
  */
 
 import { MAX_WORKSPACE_NAME_LENGTH, normalizeWorkspaceName } from "@leeroy/core";
-import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { memberActor } from "../activity/actor.ts";
@@ -20,9 +20,9 @@ import {
   revokeInvitationsOf,
 } from "../auth/invitations.ts";
 import type { ApiEnv, authMiddleware } from "../auth/middleware.ts";
+import { tokenWorkspaces } from "../auth/tokens.ts";
 import type { Database } from "../db/client.ts";
 import {
-  apiTokens,
   invitations,
   memberRole,
   users,
@@ -74,8 +74,11 @@ export function workspaceRoutes({
   return (
     new Hono<ApiEnv>()
       .use("*", requireUser)
-      // Sessions only: no workspace role is involved, so a token must not get here.
-      .get("/", requireSession, async (c) => {
+      // No workspace role is involved. A token gets the workspaces it has a grant for: the one
+      // thing it can do outside of them (ADR 0117).
+      .get("/", async (c) => {
+        const token = c.get("token");
+        if (token) return c.json(await tokenWorkspaces(db, token.id));
         const rows = await db
           .select({
             id: workspaces.id,
@@ -246,16 +249,7 @@ export function workspaceRoutes({
                 eq(workspaceMembers.userId, userId),
               ),
             );
-          await tx
-            .update(apiTokens)
-            .set({ revokedAt: new Date() })
-            .where(
-              and(
-                eq(apiTokens.workspaceId, workspaceId),
-                eq(apiTokens.userId, userId),
-                isNull(apiTokens.revokedAt),
-              ),
-            );
+          // The foreign key deleted the member's token grants for this workspace (ADR 0117).
           await revokeInvitationsOf(tx, workspaceId, userId);
           // Nobody who left stays assigned to work in this workspace.
           await trackChanges(
