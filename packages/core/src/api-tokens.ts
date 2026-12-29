@@ -45,3 +45,25 @@ export function claimsForRole(role: "owner" | "editor" | "viewer"): readonly Api
   if (role === "editor") return API_CLAIMS.filter((claim) => claim !== "config:write");
   return API_CLAIMS.filter((claim) => claim.endsWith(":read"));
 }
+
+/**
+ * The claims of `granted` that the workspace's ceiling doesn't allow (ADR 0117). A `null` ceiling
+ * allows everything.
+ */
+export const claimsAboveCeiling = (
+  granted: readonly string[],
+  ceiling: readonly string[] | null,
+): ApiClaim[] =>
+  ceiling === null ? [] : granted.filter(isApiClaim).filter((claim) => !ceiling.includes(claim));
+
+/** What a grant really allows: what it says, within the ceiling and the member's role. */
+export function effectiveClaims(
+  granted: readonly string[],
+  ceiling: readonly string[] | null,
+  role: "owner" | "editor" | "viewer",
+): ApiClaim[] {
+  const allowed = claimsForRole(role);
+  return allowed.filter(
+    (claim) => granted.includes(claim) && (ceiling === null || ceiling.includes(claim)),
+  );
+}

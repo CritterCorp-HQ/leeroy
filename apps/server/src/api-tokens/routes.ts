@@ -1,11 +1,14 @@
 /**
- * Token management (ADR 0103), under `/workspaces/:workspaceId/api-tokens`. Sessions only: a token
- * can't create or revoke tokens. Every member manages their own tokens; owners see and revoke all
- * tokens of the workspace. A token never exceeds its member's role, so the claims it can be given
- * are limited by the role at creation, and the role is checked again on every request.
+ * Token management (ADR 0103, 0117). Sessions only: a token can't manage tokens, grants or
+ * ceilings.
+ *
+ * - `/account/api-tokens`: every account's own tokens and their grants.
+ * - `/workspaces/:workspaceId/api-tokens`: the workspace's ceiling (any member reads it, owners
+ *   set it) and, for owners, the grants for this workspace.
  */
 import {
   API_CLAIMS,
+  claimsAboveCeiling,
   claimsForRole,
   MAX_TOKEN_LIFETIME_DAYS,
   MAX_TOKEN_NAME_LENGTH,
@@ -14,14 +17,33 @@ import {
 import { and, eq, inArray } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
-import type { ApiEnv, authMiddleware } from "../auth/middleware.ts";
-import { createToken, listTokens, revokeToken } from "../auth/tokens.ts";
+import type { ApiEnv, authMiddleware, SessionEnv } from "../auth/middleware.ts";
+import {
+  ceilingOf,
+  claimNotAllowed,
+  createToken,
+  type GrantInput,
+  listAccountTokens,
+  listWorkspaceGrants,
+  removeGrant,
+  renewToken,
+  revokeToken,
+  setCeiling,
+  setGrant,
+} from "../auth/tokens.ts";
 import type { Database } from "../db/client.ts";
-import { areas } from "../db/schema.ts";
+import { areas, workspaceMembers } from "../db/schema.ts";
 import { isUuid } from "../lib/uuid.ts";
 import { jsonBody } from "../lib/validate.ts";
 
-const createToken_ = z.object({
+const grantFields = {
+  claims: z.array(z.enum(API_CLAIMS)).min(1).max(API_CLAIMS.length),
+  /** `null`: the whole workspace. */
+  areaIds: z.array(z.string()).min(1).max(1000).nullable(),
+};
+const lifetime = { expiresInDays: z.int().min(1).max(MAX_TOKEN_LIFETIME_DAYS).nullable() };
+
+const createBody = z.object({
   name: z
     .string()
     .max(1000)
@@ -36,13 +58,136 @@ const createToken_ = z.object({
       }
       return normalized;
     }),
-  claims: z.array(z.enum(API_CLAIMS)).min(1).max(API_CLAIMS.length),
-  /** `null`: the whole workspace. */
-  areaIds: z.array(z.string()).min(1).max(1000).nullable(),
-  expiresInDays: z.int().min(1).max(MAX_TOKEN_LIFETIME_DAYS).nullable(),
+  grants: z
+    .array(z.object({ workspaceId: z.string(), ...grantFields }))
+    .min(1)
+    .max(100),
+  ...lifetime,
 });
+const grantBody = z.object(grantFields);
+const renewBody = z.object(lifetime);
+const ceilingBody = z.object({ claims: z.array(z.enum(API_CLAIMS)).max(API_CLAIMS.length) });
 
 const notFound = { error: "not_found" as const };
+
+/**
+ * Whether the account may give a token this grant: a workspace it belongs to, claims within its
+ * role and the ceiling, areas of that workspace.
+ */
+async function checkGrant(db: Database, userId: string, grant: GrantInput) {
+  const { workspaceId } = grant;
+  if (!isUuid(workspaceId)) return { status: 404 as const, body: notFound };
+  const [member] = await db
+    .select({ role: workspaceMembers.role })
+    .from(workspaceMembers)
+    .where(and(eq(workspaceMembers.workspaceId, workspaceId), eq(workspaceMembers.userId, userId)));
+  if (!member) return { status: 404 as const, body: notFound };
+  const allowed = claimsForRole(member.role);
+  const tooMuch = grant.claims.filter((claim) => !allowed.includes(claim));
+  if (tooMuch.length > 0) {
+    return {
+      status: 403 as const,
+      body: {
+        error: "claim_exceeds_role" as const,
+        message: "A token can't do more than its member's role.",
+        claims: tooMuch,
+      },
+    };
+  }
+  const [refused] = claimsAboveCeiling(grant.claims, await ceilingOf(db, workspaceId));
+  if (refused) return { status: 403 as const, body: claimNotAllowed(refused) };
+  if (grant.areaIds) {
+    const ids = [...new Set(grant.areaIds)];
+    const known = ids.every(isUuid)
+      ? await db
+          .select({ id: areas.id })
+          .from(areas)
+          .where(and(eq(areas.workspaceId, workspaceId), inArray(areas.id, ids)))
+      : [];
+    if (known.length !== ids.length) {
+      return {
+        status: 400 as const,
+        body: {
+          error: "invalid_reference" as const,
+          field: "areaIds",
+          message: "Unknown area.",
+        },
+      };
+    }
+  }
+  return null;
+}
+
+export function accountTokenRoutes({
+  db,
+  requireSession,
+}: {
+  db: Database;
+  requireSession: ReturnType<typeof authMiddleware>["requireSession"];
+}) {
+  return new Hono<SessionEnv>()
+    .use("*", requireSession)
+    .get("/", async (c) => c.json(await listAccountTokens(db, c.get("user").id)))
+    .post("/", jsonBody(createBody), async (c) => {
+      const userId = c.get("user").id;
+      const input = c.req.valid("json");
+      if (new Set(input.grants.map((g) => g.workspaceId)).size !== input.grants.length) {
+        return c.json(
+          {
+            error: "invalid_reference" as const,
+            field: "grants",
+            message: "A token has one grant per workspace.",
+          },
+          400,
+        );
+      }
+      for (const grant of input.grants) {
+        const refused = await checkGrant(db, userId, grant);
+        if (refused) return c.json(refused.body, refused.status);
+      }
+      const created = await createToken(db, {
+        userId,
+        name: input.name,
+        lifetimeDays: input.expiresInDays,
+        grants: input.grants,
+      });
+      if (!created) return c.json(notFound, 404);
+      // The secret is part of this response and nowhere else, ever.
+      return c.json({ id: created.id, name: input.name, token: created.secret }, 201);
+    })
+    .put("/:tokenId/grants/:workspaceId", jsonBody(grantBody), async (c) => {
+      const userId = c.get("user").id;
+      const { tokenId, workspaceId } = c.req.param();
+      if (!isUuid(tokenId)) return c.json(notFound, 404);
+      const grant = { workspaceId, ...c.req.valid("json") };
+      const refused = await checkGrant(db, userId, grant);
+      if (refused) return c.json(refused.body, refused.status);
+      if (!(await setGrant(db, userId, tokenId, grant))) return c.json(notFound, 404);
+      return c.body(null, 204);
+    })
+    .delete("/:tokenId/grants/:workspaceId", async (c) => {
+      const { tokenId, workspaceId } = c.req.param();
+      if (!isUuid(tokenId) || !isUuid(workspaceId)) return c.json(notFound, 404);
+      const removed = await removeGrant(db, workspaceId, tokenId, c.get("user").id);
+      if (!removed) return c.json(notFound, 404);
+      return c.body(null, 204);
+    })
+    .post("/:tokenId/renew", jsonBody(renewBody), async (c) => {
+      const tokenId = c.req.param("tokenId");
+      if (!isUuid(tokenId)) return c.json(notFound, 404);
+      const { expiresInDays } = c.req.valid("json");
+      const renewed = await renewToken(db, c.get("user").id, tokenId, expiresInDays);
+      if (!renewed) return c.json(notFound, 404);
+      return c.json({ id: renewed.id, token: renewed.secret });
+    })
+    .delete("/:tokenId", async (c) => {
+      const tokenId = c.req.param("tokenId");
+      if (!isUuid(tokenId)) return c.json(notFound, 404);
+      const revoked = await revokeToken(db, c.get("user").id, tokenId);
+      if (!revoked) return c.json(notFound, 404);
+      return c.body(null, 204);
+    });
+}
 
 export function apiTokenRoutes({
   db,
@@ -54,72 +199,27 @@ export function apiTokenRoutes({
   return new Hono<ApiEnv>()
     .use("*", requireUser)
     .get("/:workspaceId/api-tokens", requireWorkspaceRole("viewer"), async (c) => {
-      const own = c.get("role") === "owner" ? undefined : c.get("user").id;
-      return c.json(await listTokens(db, c.get("workspace").id, own));
+      const workspaceId = c.get("workspace").id;
+      return c.json({
+        /** The most tokens may do here. */
+        ceiling: (await ceilingOf(db, workspaceId)) ?? [...API_CLAIMS],
+        grants: c.get("role") === "owner" ? await listWorkspaceGrants(db, workspaceId) : [],
+      });
     })
-    .post(
-      "/:workspaceId/api-tokens",
-      requireWorkspaceRole("viewer"),
-      jsonBody(createToken_),
+    .put(
+      "/:workspaceId/api-tokens/ceiling",
+      requireWorkspaceRole("owner"),
+      jsonBody(ceilingBody),
       async (c) => {
-        const workspaceId = c.get("workspace").id;
-        const input = c.req.valid("json");
-        const allowed = claimsForRole(c.get("role"));
-        const tooMuch = input.claims.filter((claim) => !allowed.includes(claim));
-        if (tooMuch.length > 0) {
-          return c.json(
-            {
-              error: "claim_exceeds_role" as const,
-              message: "A token can't do more than its member's role.",
-              claims: tooMuch,
-            },
-            403,
-          );
-        }
-        const areaIds = input.areaIds && [...new Set(input.areaIds)];
-        if (areaIds) {
-          const known = areaIds.every(isUuid)
-            ? await db
-                .select({ id: areas.id })
-                .from(areas)
-                .where(and(eq(areas.workspaceId, workspaceId), inArray(areas.id, areaIds)))
-            : [];
-          if (known.length !== areaIds.length) {
-            return c.json(
-              {
-                error: "invalid_reference" as const,
-                field: "areaIds",
-                message: "Unknown area.",
-              },
-              400,
-            );
-          }
-        }
-        const expiresAt = input.expiresInDays
-          ? new Date(Date.now() + input.expiresInDays * 86_400_000)
-          : null;
-        const created = await createToken(db, {
-          workspaceId,
-          userId: c.get("user").id,
-          name: input.name,
-          claims: input.claims,
-          areaIds: areaIds ?? null,
-          expiresAt,
-        });
-        if (!created) return c.json(notFound, 404);
-        const summary = (await listTokens(db, workspaceId, c.get("user").id)).find(
-          (token) => token.id === created.id,
-        );
-        // The secret is part of this response and nowhere else, ever.
-        return c.json({ ...summary, token: created.secret }, 201);
+        await setCeiling(db, c.get("workspace").id, c.req.valid("json").claims);
+        return c.body(null, 204);
       },
     )
-    .delete("/:workspaceId/api-tokens/:tokenId", requireWorkspaceRole("viewer"), async (c) => {
+    .delete("/:workspaceId/api-tokens/:tokenId", requireWorkspaceRole("owner"), async (c) => {
       const tokenId = c.req.param("tokenId");
       if (!isUuid(tokenId)) return c.json(notFound, 404);
-      const own = c.get("role") === "owner" ? undefined : c.get("user").id;
-      const revoked = await revokeToken(db, c.get("workspace").id, tokenId, own);
-      if (!revoked) return c.json(notFound, 404);
+      const removed = await removeGrant(db, c.get("workspace").id, tokenId);
+      if (!removed) return c.json(notFound, 404);
       return c.body(null, 204);
     });
 }

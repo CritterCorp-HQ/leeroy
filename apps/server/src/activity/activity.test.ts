@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createTestDatabase } from "../test/harness.ts";
-import { createWorld, json } from "../test/world.ts";
+import { createToken, createWorld, json } from "../test/world.ts";
 
 let database: Awaited<ReturnType<typeof createTestDatabase>>;
 beforeAll(async () => {
@@ -126,7 +126,7 @@ describe("recording", () => {
     const hl = await area("Homelab", "HL");
     const item = await create(hl.id);
     const minted = await json<{ token: string }>(
-      await world.editor.post(`${home}/api-tokens`, {
+      await createToken(world.editor, home, {
         name: "Home Assistant",
         claims: ["work_items:read", "work_items:write"],
         areaIds: null,
@@ -394,7 +394,7 @@ describe("timeline API", () => {
       world.token(
         (
           await json<{ token: string }>(
-            await world.owner.post(`${home}/api-tokens`, {
+            await createToken(world.owner, home, {
               name: "t",
               claims,
               areaIds,

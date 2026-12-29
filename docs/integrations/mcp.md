@@ -3,10 +3,10 @@
 AI assistants read and change a workspace through the Model Context Protocol (MCP), without an
 adapter to run: Leeroy serves the endpoint itself (requirement R10,
 [ADR 0106](../adr/0106-mcp-server.md)). It uses the [API tokens](api.md) and nothing else:
-what an assistant may see and do is exactly what its token allows (claims, areas, the member's
-role). Create a token under **Workspace → API tokens**; the page shows the address and, right
-after creating a token, a ready command for Claude Code. Give an assistant only the claims and
-areas it needs.
+what an assistant may see and do is exactly what its token allows (grants, claims, areas, the
+member's role, the workspaces' ceilings). Create a token under **Account → API tokens**; the page
+shows the address and, right after creating a token, a ready command for Claude Code. Give an
+assistant only the workspaces, claims and areas it needs.
 
 ## Setup
 
@@ -73,10 +73,24 @@ no event stream; `GET` (and anything but `POST`) answers 405. A missing, invalid
 expired token answers 401 with `WWW-Authenticate: Bearer`. A request with an `Origin` header other
 than the app's own is refused (403): browsers can't use the endpoint from a foreign page.
 
+## Workspaces
+
+One token, and so one MCP server entry, can reach several workspaces
+([ADR 0117](../adr/0117-account-tokens-with-grants.md)). `list_workspaces` names them with what the
+token may do in each. Every other tool takes `workspace` (name or id). With one grant it may be
+left out; with several, leaving it out is an error that lists them: the server never guesses, since
+identifiers like `HL-42` are only unique within a workspace. Say in the repository's `CLAUDE.md` or
+`AGENTS.md` which workspace its work belongs to.
+
+A connection can also be fixed to one workspace by its address,
+`https://<your Leeroy>/api/v1/mcp/<workspace id>` (the id is in the app's address bar). It can't
+reach any other; without a grant for that workspace it answers 404.
+
 ## Tools
 
 | Tool                | Does                                                                                                                                                                                                                                                                                                         | Claim (of its route) |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------- |
+| `list_workspaces`   | The workspaces the connection reaches: name, id, role, claims, areas                                                                                                                                                                                                                                         | none                 |
 | `list_structure`    | Areas (key, sub-areas, allowed types) and projects; archived ones with `includeArchived`                                                                                                                                                                                                                     | `structure:read`     |
 | `list_milestones`   | Milestones with their progress, optionally of one area; archived ones with `includeArchived`                                                                                                                                                                                                                 | `structure:read`     |
 | `create_milestone`  | A milestone on an area or sub-area (fixed afterwards)                                                                                                                                                                                                                                                        | `structure:write`    |

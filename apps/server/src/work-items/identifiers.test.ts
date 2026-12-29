@@ -4,7 +4,7 @@ import { API_CLAIMS } from "@leeroy/core";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { migrationsFolder } from "../db/migrate.ts";
 import { createTestDatabase } from "../test/harness.ts";
-import { createWorld, json } from "../test/world.ts";
+import { createToken, createWorld, json } from "../test/world.ts";
 
 let database: Awaited<ReturnType<typeof createTestDatabase>>;
 beforeAll(async () => {
@@ -56,12 +56,14 @@ async function setup() {
     ).map((hit) => hit.id);
   const mint = async (areaIds: string[] | null) =>
     (
-      await post<{ token: string }>("/api-tokens", {
-        name: "t",
-        claims: [...API_CLAIMS].filter((c) => !c.startsWith("config")),
-        areaIds,
-        expiresInDays: null,
-      })
+      await json<{ token: string }>(
+        await createToken(world.owner, home, {
+          name: "t",
+          claims: [...API_CLAIMS].filter((c) => !c.startsWith("config")),
+          areaIds,
+          expiresInDays: null,
+        }),
+      )
     ).token;
   const mcp = async (secret: string, ref: string) =>
     (

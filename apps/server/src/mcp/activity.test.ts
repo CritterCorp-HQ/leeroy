@@ -2,7 +2,7 @@
 import { API_CLAIMS, type ApiClaim } from "@leeroy/core";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createTestDatabase, type TestClient } from "../test/harness.ts";
-import { createWorld, json } from "../test/world.ts";
+import { createToken, createWorld, json } from "../test/world.ts";
 
 let database: Awaited<ReturnType<typeof createTestDatabase>>;
 beforeAll(async () => {
@@ -37,7 +37,7 @@ async function setup() {
     areaIds: string[] | null = null,
     name = "Home Assistant",
   ) {
-    const res = await who.post(`${home}/api-tokens`, {
+    const res = await createToken(who, home, {
       name,
       claims,
       areaIds,

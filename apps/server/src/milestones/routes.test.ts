@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createTestDatabase } from "../test/harness.ts";
-import { createWorld, json } from "../test/world.ts";
+import { createToken, createWorld, json } from "../test/world.ts";
 
 let database: Awaited<ReturnType<typeof createTestDatabase>>;
 beforeAll(async () => {
@@ -306,7 +306,7 @@ describe("tokens limited to areas", () => {
     const moved = await item({ areaId: ho.id, milestoneId: foreign.id });
     await patchItem(moved.id, { areaId: hl.id });
     const token = await json<{ token: string }>(
-      await world.owner.post(`${home}/api-tokens`, {
+      await createToken(world.owner, home, {
         name: "t",
         claims: ["structure:read", "structure:write", "work_items:read", "work_items:write"],
         areaIds: [hl.id],

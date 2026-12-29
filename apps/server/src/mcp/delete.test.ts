@@ -1,7 +1,7 @@
 import { API_CLAIMS, type ApiClaim } from "@leeroy/core";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createTestDatabase } from "../test/harness.ts";
-import { createWorld, json } from "../test/world.ts";
+import { createToken, createWorld, json } from "../test/world.ts";
 
 let database: Awaited<ReturnType<typeof createTestDatabase>>;
 beforeAll(async () => {
@@ -43,7 +43,7 @@ async function setup() {
     claims: ApiClaim[],
     areaIds: string[] | null = null,
   ) => {
-    const res = await who.post(`${home}/api-tokens`, {
+    const res = await createToken(who, home, {
       name: "AI",
       claims,
       areaIds,
@@ -157,7 +157,8 @@ describe("delete_work_item", () => {
     );
     // Without read access the item can't be shown first, so the tool isn't offered.
     const deleteOnly = await mint(world.owner, ["work_items:delete"]);
-    expect((await rpc(deleteOnly, "tools/list")).result?.tools).toEqual([]);
+    const offered = (await rpc(deleteOnly, "tools/list")).result?.tools ?? [];
+    expect(offered.map((t) => t.name)).toEqual(["list_workspaces"]);
   });
 
   it("answers not_found for work items outside the token's areas", async () => {

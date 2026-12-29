@@ -3,7 +3,7 @@ import { githubAccesses, jobs } from "../db/schema.ts";
 import { SecretBox } from "../lib/secret-box.ts";
 import { bot, person } from "../test/fake-github.ts";
 import { createTestDatabase } from "../test/harness.ts";
-import { json } from "../test/world.ts";
+import { createToken, json } from "../test/world.ts";
 import { setupGitHub, type TypeInfo } from "./setup.test-helper.ts";
 import { scheduleGitHubSyncs, syncConnection } from "./sync.ts";
 
@@ -44,7 +44,7 @@ describe("managing accesses and connections", () => {
   it("refuses API tokens", async () => {
     const { world, home } = await setup();
     const minted = await json<{ token: string }>(
-      await world.owner.post(`${home}/api-tokens`, {
+      await createToken(world.owner, home, {
         name: "t",
         claims: ["work_items:read", "work_items:write", "structure:read"],
         areaIds: null,

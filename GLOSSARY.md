@@ -3,7 +3,8 @@
 The domain's terms. Code, tables, routes and docs use the English term; the UI uses the German
 and English names, which may change without touching code. Decisions:
 [ADR 0100](docs/adr/0100-shared-workspaces.md), [ADR 0102](docs/adr/0102-work-item-model.md),
-[ADR 0103](docs/adr/0103-api-tokens-and-mcp.md).
+[ADR 0103](docs/adr/0103-api-tokens-and-mcp.md),
+[ADR 0117](docs/adr/0117-account-tokens-with-grants.md).
 
 | Term                  | UI (de / en)                      | Meaning                                                                                                              |
 | --------------------- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
@@ -29,7 +30,9 @@ and English names, which may change without touching code. Decisions:
 | repository connection | Verbindung / Connection           | Issues of one GitHub repository become work items of one area and stay linked to them.                               |
 | issue link            | –                                 | The lasting link between a GitHub issue and its work item; independent of the connection.                            |
 | public view           | Öffentliche Ansicht / Public view | A list of selected work items, readable without signing in, showing only the fields chosen for it.                   |
-| API token             | API-Token / API token             | Access for a program or AI: acts as its member, limited by scope and claims.                                         |
+| API token             | API-Token / API token             | Access for a program or AI: belongs to an account, acts as that member, reaches the workspaces it has a grant for.   |
 | scope                 | Umfang / Scope                    | What a token can reach: the whole workspace or some areas.                                                           |
 | claim                 | Berechtigung / Claim              | What a token may do, per resource and action (`work_items:write`).                                                   |
+| grant                 | –                                 | What one API token may do in one workspace: claims and scope.                                                        |
+| ceiling               | Obergrenze / Ceiling              | The most that API tokens may do in a workspace, set by its owners.                                                   |
 | activity              | Aktivität / Activity              | The stream of changes (and comments) on a work item: who changed what, when, through which path.                     |

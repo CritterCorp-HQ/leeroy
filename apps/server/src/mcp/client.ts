@@ -30,6 +30,8 @@ export function describeFailure(status: number, retryAfter: string | null, body:
   switch (code) {
     case "missing_claim":
       return `missing_claim: the token lacks the claim "${body.claim ?? "?"}" this needs.`;
+    case "claim_not_allowed":
+      return `claim_not_allowed: this workspace doesn't allow the claim "${body.claim ?? "?"}" for API tokens.`;
     case "scope_too_narrow":
       return "scope_too_narrow: this needs a token for the whole workspace, not one limited to areas.";
     case "not_found":

@@ -61,3 +61,25 @@ export async function createWorld(
 }
 
 export type World = Awaited<ReturnType<typeof createWorld>>;
+
+/** Creates an API token with one grant for the workspace at `path` (`/workspaces/<id>`). */
+export const createToken = (
+  who: TestClient,
+  path: string,
+  {
+    name,
+    claims,
+    areaIds,
+    expiresInDays,
+  }: {
+    name: string;
+    claims: readonly string[];
+    areaIds: string[] | null;
+    expiresInDays: number | null;
+  },
+) =>
+  who.post("/account/api-tokens", {
+    name,
+    grants: [{ workspaceId: path.split("/")[2], claims, areaIds }],
+    expiresInDays,
+  });

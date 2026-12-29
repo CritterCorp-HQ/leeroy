@@ -26,13 +26,20 @@ const fastPasswordHasher: NonNullable<AuthOptions["passwordHasher"]> = {
 
 export const APP_URL = "http://localhost:3000";
 
-export async function createTestDatabase() {
+export async function createTestDatabase({
+  folder = migrationsFolder,
+}: {
+  /** Another set of migration files, to test a data migration from an earlier state. */
+  folder?: string;
+} = {}) {
   const client = new PGlite();
   const pglite = drizzle(client, drizzleOptions);
-  await migrate(pglite, { migrationsFolder });
+  await migrate(pglite, { migrationsFolder: folder });
   const db = pglite as unknown as Database;
   return {
     db,
+    /** Applies the remaining migrations. */
+    migrate: () => migrate(pglite, { migrationsFolder }),
     /** The raw PGlite handle, for DDL and assertions on stored data. */
     client,
     /** Empties all data (keeps the schema). Cascades from users and workspaces reach everything. */

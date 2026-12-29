@@ -188,20 +188,37 @@ export function openApiDocument(
         "204": { description: "Done, no content" },
         "400": { description: "Invalid request" },
         "401": { description: "Unknown, revoked or expired token" },
-        "403": { description: "The token lacks the claim or the scope, or the member's role" },
-        "404": { description: "Doesn't exist, or outside the token's scope" },
+        "403": {
+          description:
+            "The token lacks the claim (`missing_claim`) or the scope, the workspace doesn't allow the claim for tokens (`claim_not_allowed`), or the member's role is too low",
+        },
+        "404": { description: "Doesn't exist, no grant for the workspace, or outside its scope" },
         "429": { description: "Too many requests; wait `Retry-After` seconds" },
         ...RESPONSES[key],
       },
     };
   }
+  // Not a workspace route, so nothing is declared for it: any token may list what it reaches.
+  paths["/workspaces"] = {
+    get: {
+      summary: "List the workspaces the token has a grant for",
+      description: "Needs no claim. The only operation outside a granted workspace.",
+      parameters: [],
+      security: [{ bearer: [] }],
+      responses: {
+        "200": { description: "`[{ id, name, role, claims, areaIds }]`" },
+        "401": { description: "Unknown, revoked or expired token" },
+        "429": { description: "Too many requests; wait `Retry-After` seconds" },
+      },
+    },
+  };
   return {
     openapi: "3.1.0",
     info: {
       title: "Leeroy API",
       version,
       description:
-        "Access for other software with an API token (created in the workspace's token settings). " +
+        "Access for other software with an API token (created in your account settings). " +
         "See docs/integrations/api.md.",
     },
     servers: [{ url: `${new URL(appUrl).origin}/api/v1` }],
